@@ -5,7 +5,7 @@
 // idempotency, consent checks, retries) are tested without a network.
 // =====================================================================
 import { PRAYER_LABELS, computeDay, zonedDateString, zonedParts, addDays, planReminders, formatClock, renderTemplate } from "./prayerCore.js";
-import { effectiveJamaatPrefs, jamaatTimesForDay, mosqueForDate, reminderOffsets, waqtReminderOffsets } from "./jamaatCore.js";
+import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatTimesForDay, mosqueForDate, prayerStream, reminderOffsets } from "./jamaatCore.js";
 
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
@@ -74,13 +74,16 @@ export function planJobsForUser(adhan, { user, prefs, location, settings, overri
 }
 
 /**
- * Jamaat reminders for one user, every `repeat_minutes` until the jamaat starts.
- * With `start_from_waqt` (the one-tap default) they begin right when the waqt
- * begins: the first one carries the adhan message and opens the adhan in the
- * app. Otherwise they begin `lead_minutes` before the jamaat. Push repeats
- * (each one replaces the last on the device); email and in-app go once, on the
- * first reminder, so inboxes are not flooded. Stops early when the user answers
- * (checked at send time). `calendar` holds the admin's date-wise jamaat times.
+ * Jamaat reminders for one user. With `start_from_waqt` (the one-tap default)
+ * they follow the prayer stream: every `repeat_minutes` from the start of the
+ * waqt (Maghrib: `maghrib_lead_minutes` before it) until the jamaat. Before the
+ * adhan the message asks the user to get ready; at the adhan time the message
+ * opens the adhan pop-up; then reminders continue until the jamaat starts.
+ * Otherwise they begin `lead_minutes` before the jamaat (old behaviour).
+ * Push repeats (each one replaces the last on the device); email (Gmail) and
+ * in-app go once, at the adhan, so inboxes are not flooded. Stops early when
+ * the user answers (checked at send time). `calendar` holds the admin's
+ * date-wise jamaat and adhan times.
  * @param {any} adhan
  * @param {Record<string, any>} opts
  */
@@ -108,25 +111,30 @@ export function planJamaatJobsForUser(adhan, { user, prefs, jamaat: rawJamaat, p
     const dayMosque = mosqueForDate(mosque, calendar, date);
     const place = dayMosque?.name || location.label || location.city || "";
     const jt = jamaatTimesForDay({ times, date, timeZone: tz, weekday, custom: jamaat.custom_times || {}, mosque: dayMosque });
-    for (const [prayer, at] of Object.entries(jt)) {
+    const at = adhanTimesForDay({ times, date, timeZone: tz, weekday, mosque: dayMosque, jamaatTimes: jt, adhanBefore: jamaat.adhan_before_jamaat_minutes });
+    for (const [prayer, jamaatAt] of Object.entries(jt)) {
       const isJumuah = prayer === "dhuhr" && weekday === 5;
-      const offsets = fromWaqt ? waqtReminderOffsets(times[prayer], at, jamaat.repeat_minutes, jamaat.max_window_minutes) : fixed;
-      const first = offsets[0];
-      for (const off of offsets) {
-        const fire = at.getTime() - off * 60000;
+      const events = fromWaqt
+        ? prayerStream({ prayer, waqt: times[prayer], adhanAt: at[prayer], jamaatAt, repeat: jamaat.repeat_minutes, maghribLead: jamaat.maghrib_lead_minutes, maxWindow: jamaat.max_window_minutes })
+        : fixed.map((off, i) => ({ at: new Date(jamaatAt.getTime() - off * 60000), step: off === 0 ? "now" : i === 0 ? "first" : "reminder", minutes: off }));
+      for (const ev of events) {
+        const fire = ev.at.getTime();
         if (fire < from || fire > to) continue;
-        const adhanCall = fromWaqt && off === first && off > 0;
+        const isAdhan = ev.step === "adhan";
+        // Email and in-app go once: at the adhan (or the first reminder in the old mode).
+        const once = fromWaqt ? isAdhan : ev.step === "first";
         for (const channel of chans) {
-          if (channel !== "push" && off !== first) continue;
+          if (channel !== "push" && !once) continue;
           rows.push({
             user_id: user.id, channel, kind: "jamaat_reminder",
-            template_key: off === 0 ? "jamaat_now" : adhanCall ? "jamaat_adhan" : "jamaat_reminder",
-            scheduled_at: new Date(fire).toISOString(), max_attempts: 1,
-            idempotency_key: idempotencyKey(user.id, channel, `jamaat:${date}:${prayer}:${off}`),
+            template_key: STEP_TEMPLATE[ev.step] || "jamaat_reminder",
+            scheduled_at: ev.at.toISOString(), max_attempts: 1,
+            idempotency_key: idempotencyKey(user.id, channel, `jamaat:${date}:${prayer}:${ev.minutes}`),
             payload: {
               prayer, prayer_label: PRAYER_LABELS[lang][isJumuah ? "jumuah" : prayer],
-              prayer_time: at.toISOString(), minutes: off, date, timezone: tz, location: place, language: lang,
-              tag: `jamaat:${date}:${prayer}`, ...(adhanCall ? { adhan: true, waqt_time: times[prayer].toISOString() } : {}),
+              prayer_time: jamaatAt.toISOString(), minutes: ev.minutes, date, timezone: tz, location: place, language: lang,
+              step: ev.step === "first" ? "reminder" : ev.step, tag: `jamaat:${date}:${prayer}`,
+              ...(isAdhan ? { adhan: true, waqt_time: times[prayer].toISOString(), adhan_time: ev.at.toISOString() } : {}),
             },
           });
         }

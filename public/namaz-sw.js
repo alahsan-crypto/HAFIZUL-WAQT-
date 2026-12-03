@@ -1,4 +1,6 @@
-/* Al Ahsan Namaz Portal service worker: Web Push + notification clicks. Scope: /namaz */
+/* Al Ahsan Namaz Portal service worker: Web Push + notification clicks. Scope: /namaz
+ * Works the same in the browser and in the installed app (PWA): the server sends the
+ * push, so reminders arrive even when the app is closed. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
@@ -6,7 +8,11 @@ self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   const title = data.title || "Al Ahsan Namaz Portal";
-  event.waitUntil(self.registration.showNotification(title, {
+  // Tell an open portal window right away, so it shows the pop-up (and plays the adhan) without waiting.
+  const tellWindows = self.clients.matchAll({ type: "window", includeUncontrolled: true })
+    .then((all) => all.forEach((c) => c.postMessage({ type: "namaz-push", adhan: Boolean(data.adhan), url: data.url || "/namaz" })))
+    .catch(() => {});
+  event.waitUntil(Promise.all([tellWindows, self.registration.showNotification(title, {
     body: data.body || "",
     icon: "/namaz-icon-192.png",
     badge: "/namaz-icon-192.png",
@@ -17,7 +23,7 @@ self.addEventListener("push", (event) => {
     silent: false,
     actions: Array.isArray(data.actions) ? data.actions.slice(0, 2) : undefined,
     data: { url: data.url || "/namaz", respond: data.respond || null },
-  }));
+  })]));
 });
 
 const openUrl = async (target) => {

@@ -30,3 +30,20 @@
 .text-primary { color: var(--site-primary) !important; }
 .border-primary { border-color: var(--site-primary) !important; }
 .outline-primary { outline-color: var(--site-primary) !important; }
+
+/* Progress report as a clean PDF (browser "Save as PDF"): black text on white,
+   no colours, no emojis, only the report itself. */
+#report-print { display: none; }
+@media print {
+  body.printing-report * { visibility: hidden; }
+  body.printing-report #report-print, body.printing-report #report-print * { visibility: visible; }
+  body.printing-report #report-print { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; color: #000; background: #fff; }
+  body.printing-report { background: #fff !important; }
+  @page { size: A4; margin: 14mm; }
+}
+#report-print table { width: 100%; border-collapse: collapse; font-size: 11px; }
+#report-print th, #report-print td { border: 1px solid #555; padding: 4px 6px; text-align: center; }
+#report-print th:first-child, #report-print td:first-child { text-align: left; }
+#report-print h1 { font-size: 20px; font-weight: 700; margin: 0 0 2px; }
+#report-print h2 { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
+#report-print .avoid-break { break-inside: avoid; }

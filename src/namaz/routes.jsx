@@ -9,7 +9,6 @@ import { Spinner } from "./components/ui";
 const Today = lazy(() => import("./pages/Today"));
 const Calendar = lazy(() => import("./pages/Calendar"));
 const Tracker = lazy(() => import("./pages/Tracker"));
-const Settings = lazy(() => import("./pages/Settings"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Inbox = lazy(() => import("./pages/Inbox"));
 const JamaatRespond = lazy(() => import("./pages/JamaatRespond"));
@@ -25,12 +24,12 @@ const Profile = auth("NamazProfile");
 
 const S = ({ children }) => <Suspense fallback={<div className="py-16 text-center"><Spinner /></div>}>{children}</Suspense>;
 
-/** Only signed-in admins / super admins (roles from the database, enforced again by RLS). */
+/** Signed-in admins / super admins, or mosque managers (roles from the database, enforced again by RLS). */
 function RequireAdmin({ children }) {
-  const { ready, user, roles, isAdmin } = useNamaz();
-  if (!ready || (user && roles.length === 0)) return <div className="py-16 text-center"><Spinner /></div>;
+  const { ready, user, userLoaded, isAdmin, managedMosques } = useNamaz();
+  if (!ready || (user && !userLoaded)) return <div className="py-16 text-center"><Spinner /></div>;
   if (!user) return <Navigate to="/namaz/login" replace />;
-  if (!isAdmin) return <Navigate to="/namaz" replace />;
+  if (!isAdmin && !managedMosques.length) return <Navigate to="/namaz" replace />;
   return children;
 }
 
@@ -45,7 +44,8 @@ export const namazRoute = {
     { path: "tracker", element: <S><Tracker /></S> },
     { path: "report", element: <S><Report /></S> },
     { path: "jamaat", element: <S><JamaatCalendar /></S> },
-    { path: "settings", element: <S><Settings /></S> },
+    // Location now lives on the Reminders page (district + mosque); old links still work.
+    { path: "settings", element: <Navigate to="/namaz/notifications" replace /> },
     { path: "notifications", element: <S><Notifications /></S> },
     { path: "inbox", element: <S><Inbox /></S> },
     { path: "respond", element: <S><JamaatRespond /></S> },

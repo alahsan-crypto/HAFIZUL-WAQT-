@@ -20,6 +20,24 @@ and keeps the current theme (blue primary, gold accent, light/dark).
 
 Languages: Bengali (default), English, Arabic (RTL).
 
+## 0a. Adhan time, 5-minute alerts and mosque managers (Dec 2026, migration 008)
+
+- **Reminders page is the only user setting.** One "Allow" tap turns on push; the user picks
+  division, district and mosque. Calculation method, offsets and repeat interval are admin-only.
+  The old Settings page and per-user jamaat settings were removed; `/namaz/settings` redirects.
+- **Alert stream per prayer** (`prayerStream` in `_shared/jamaatCore.js`):
+  - from the waqt start, a gentle "prepare for prayer" notification every 5 minutes;
+  - at the **adhan time** the adhan plays (pop-up + sound + vibration);
+  - after the adhan, "jamaat soon" every 5 minutes until the jamaat.
+  - Maghrib: the stream starts 30 minutes **before** the waqt; the adhan plays at the waqt.
+- **Adhan time** per mosque: `mosques.adhan_times` (`"12:45"` or `"+N"` minutes after the waqt),
+  with date-specific overrides in `mosque_jamaat_calendar.adhan_times`. When empty: 15 minutes
+  before the jamaat (Maghrib: at the waqt). Both defaults live in the `jamaat_policy` setting.
+- **Mosque managers** (`mosque_managers`, assigned by a super admin from the Mosques tab) can
+  edit only their mosque's adhan/jamaat times and calendar; they cannot rename, pause or delete it.
+- **Progress report → PDF:** "Download PDF" prints a plain black-and-white A4 report
+  (summary, per prayer, day by day / month by month) with no colours or emojis.
+
 ## 0. One-tap reminders, adhan and jamaat calendar (Dec 2026)
 
 * **Users only give permission.** The Today page shows one card, "নামাজের রিমাইন্ডার পেতে চাই" with a single **অনুমতি দিন** button. It turns on push for this device (falls back to in-app if the browser blocks it), in-app notifications, an at-time reminder for all five prayers and jamaat reminders. Signed-out visitors are sent to sign in first.

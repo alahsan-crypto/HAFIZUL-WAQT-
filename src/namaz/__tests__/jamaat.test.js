@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as adhan from "adhan";
 import {
-  effectiveJamaatPrefs, effectiveSpec, isValidJamaatSpec, jamaatPolicy, jamaatTimesForDay, mosqueForDate, pickMosque, reminderOffsets, resolveJamaatSpec, signJamaatToken, verifyJamaatToken, waqtReminderOffsets,
+  adhanTimesForDay, effectiveJamaatPrefs, effectiveSpec, prayerStream, isValidJamaatSpec, jamaatPolicy, jamaatTimesForDay, mosqueForDate, pickMosque, reminderOffsets, resolveJamaatSpec, signJamaatToken, verifyJamaatToken, waqtReminderOffsets,
 } from "../../../supabase/functions/_shared/jamaatCore.js";
 import { planJamaatJobsForUser, planUserJobs, renderJob, skipReason } from "../../../supabase/functions/_shared/notifyCore.js";
 import { computeDay } from "../../../supabase/functions/_shared/prayerCore.js";
@@ -122,18 +122,31 @@ describe("reminders from the start of the waqt (one-tap)", () => {
   const now = new Date("2026-12-03T05:00:00Z"); // 11:00 in Dhaka (Thursday)
   const times = computeDay(adhan, { ...DHAKA, date: "2026-12-03", timeZone: TZ });
 
-  it("opens with the adhan message at the waqt and uses the calendar time", () => {
+  it("asks to get ready from the waqt, calls the adhan before the jamaat and uses the calendar time", () => {
     const calendar = [{ mosque_id: "m1", jamaat_date: "2026-12-03", jamaat_times: { dhuhr: "12:40" } }];
     const rows = planJamaatJobsForUser(adhan, { user, prefs, jamaat, mosque, calendar, location: DHAKA, settings: {}, now, lookaheadHours: 6 });
     const push = rows.filter((r) => r.channel === "push" && r.payload.prayer === "dhuhr");
     expect(push[0].scheduled_at).toBe(times.dhuhr.toISOString());
-    expect(push[0].template_key).toBe("jamaat_adhan");
-    expect(push[0].payload.adhan).toBe(true);
+    expect(push[0].template_key).toBe("jamaat_prepare");
+    const adhanRow = push.find((r) => r.payload.adhan);
+    // No adhan time set for the mosque: 15 minutes before the 12:40 jamaat.
+    expect(adhanRow.scheduled_at).toBe("2026-12-03T06:25:00.000Z");
+    expect(adhanRow.template_key).toBe("jamaat_adhan");
+    expect(push.filter((r) => new Date(r.scheduled_at) < new Date(adhanRow.scheduled_at)).every((r) => r.template_key === "jamaat_prepare")).toBe(true);
     expect(push.at(-1).payload.prayer_time).toBe("2026-12-03T06:40:00.000Z");
     expect(push.at(-1).template_key).toBe("jamaat_now");
-    const gaps = push.slice(0, -1).map((r, i, a) => (i ? (new Date(r.scheduled_at) - new Date(a[i - 1].scheduled_at)) / 60000 : 5));
-    expect(gaps.every((g) => g === 5)).toBe(true);
-    expect(rows.filter((r) => r.channel === "email" && r.payload.prayer === "dhuhr")).toHaveLength(1);
+    // Email (Gmail) and in-app go once, at the adhan.
+    const email = rows.filter((r) => r.channel === "email" && r.payload.prayer === "dhuhr");
+    expect(email).toHaveLength(1);
+    expect(email[0].scheduled_at).toBe(adhanRow.scheduled_at);
+  });
+
+  it("uses the mosque's own adhan time", () => {
+    const m2 = { ...mosque, jamaat_times: { dhuhr: "13:00" }, adhan_times: { dhuhr: "12:45" } };
+    const rows = planJamaatJobsForUser(adhan, { user, prefs, jamaat, mosque: m2, location: DHAKA, settings: {}, now, lookaheadHours: 6 });
+    const push = rows.filter((r) => r.channel === "push" && r.payload.prayer === "dhuhr");
+    expect(push.find((r) => r.payload.adhan).scheduled_at).toBe("2026-12-03T06:45:00.000Z");
+    expect(push.at(-1).scheduled_at).toBe("2026-12-03T07:00:00.000Z");
   });
 
   it("does not send the regular 'prayer time' message on top of the adhan message", () => {
@@ -159,7 +172,8 @@ describe("reminders from the start of the waqt (one-tap)", () => {
 
 describe("one rule from the admin panel", () => {
   it("reads the admin's rule with safe defaults", () => {
-    expect(jamaatPolicy(undefined)).toEqual({ admin_controlled: true, start_from_waqt: true, repeat_minutes: 5, max_window_minutes: 120 });
+    expect(jamaatPolicy(undefined)).toEqual({ admin_controlled: true, start_from_waqt: true, repeat_minutes: 5, max_window_minutes: 120, maghrib_lead_minutes: 30, adhan_before_jamaat_minutes: 15 });
+    expect(jamaatPolicy({ maghrib_lead_minutes: 99, adhan_before_jamaat_minutes: 10 })).toMatchObject({ maghrib_lead_minutes: 30, adhan_before_jamaat_minutes: 10 });
     expect(jamaatPolicy({ repeat_minutes: 7, max_window_minutes: 9999 })).toMatchObject({ repeat_minutes: 5, max_window_minutes: 120 });
     expect(jamaatPolicy({ repeat_minutes: 10, max_window_minutes: 60, admin_controlled: false })).toMatchObject({ repeat_minutes: 10, max_window_minutes: 60, admin_controlled: false });
   });
@@ -183,7 +197,55 @@ describe("one rule from the admin panel", () => {
     const now = new Date("2026-12-03T05:00:00Z");
     const rows = planJamaatJobsForUser(adhan, { user, prefs, jamaat: old, policy: {}, mosque, location: DHAKA, settings: {}, now, lookaheadHours: 6 });
     const push = rows.filter((r) => r.channel === "push" && r.payload.prayer === "dhuhr");
-    expect(push[0].template_key).toBe("jamaat_adhan");
+    expect(push[0].template_key).toBe("jamaat_prepare");
+    expect(push.some((r) => r.template_key === "jamaat_adhan")).toBe(true);
     expect(push.length).toBeGreaterThan(3);
+  });
+});
+
+describe("prayer stream: get ready, adhan, jamaat", () => {
+  const at = (hm) => new Date(`2026-12-03T${hm}:00Z`);
+  it("Dhuhr: every 5 minutes from the waqt; the adhan at its own time; the jamaat call last", () => {
+    const ev = prayerStream({ prayer: "dhuhr", waqt: at("05:30"), adhanAt: at("06:45"), jamaatAt: at("07:00"), repeat: 5 });
+    expect(ev[0]).toMatchObject({ step: "prepare", minutes: 90 });
+    expect(ev.find((e) => e.step === "adhan").at).toEqual(at("06:45"));
+    expect(ev.filter((e) => e.step === "adhan")).toHaveLength(1);
+    expect(ev.at(-1)).toMatchObject({ step: "now", minutes: 0 });
+    expect(ev.filter((e) => e.step === "reminder").map((e) => e.minutes)).toEqual([10, 5]);
+    const gaps = ev.slice(1).map((e, i) => (e.at - ev[i].at) / 60000);
+    expect(gaps.every((g) => g === 5)).toBe(true);
+  });
+
+  it("Maghrib: starts 30 minutes before the waqt; the adhan right at the waqt", () => {
+    const ev = prayerStream({ prayer: "maghrib", waqt: at("11:15"), adhanAt: at("11:15"), jamaatAt: at("11:20"), repeat: 5, maghribLead: 30 });
+    expect(ev[0]).toMatchObject({ step: "prepare", minutes: 35 });
+    expect(ev[0].at).toEqual(at("10:45"));
+    expect(ev.find((e) => e.step === "adhan").at).toEqual(at("11:15"));
+    expect(ev.map((e) => e.step)).toEqual(["prepare", "prepare", "prepare", "prepare", "prepare", "prepare", "adhan", "now"]);
+  });
+
+  it("drops a slot that would ring within two minutes of the adhan", () => {
+    const ev = prayerStream({ prayer: "asr", waqt: at("10:00"), adhanAt: at("10:11"), jamaatAt: at("10:30"), repeat: 5 });
+    expect(ev.map((e) => e.at.toISOString().slice(11, 16))).toEqual(["10:00", "10:05", "10:11", "10:15", "10:20", "10:25", "10:30"]);
+  });
+
+  it("without a jamaat only the adhan is called, at the waqt", () => {
+    expect(prayerStream({ prayer: "isha", waqt: at("12:30"), adhanAt: null, jamaatAt: null })).toEqual([{ at: at("12:30"), step: "adhan", minutes: 0 }]);
+  });
+
+  it("adhan times: the mosque's time, else before the jamaat, Maghrib at the waqt, never before the waqt", () => {
+    const times = { fajr: at("23:10"), dhuhr: at("05:45"), asr: at("08:55"), maghrib: at("11:15"), isha: at("12:35") };
+    const jt = { dhuhr: at("07:00"), asr: at("09:00"), maghrib: at("11:20") };
+    const out = adhanTimesForDay({ times, date: "2026-12-03", timeZone: "UTC", weekday: 4, mosque: { adhan_times: { isha: "12:50" } }, jamaatTimes: jt, adhanBefore: 15 });
+    expect(out.dhuhr).toEqual(at("06:45"));
+    expect(out.asr).toEqual(at("08:55")); // 08:45 would be before the waqt
+    expect(out.maghrib).toEqual(at("11:15"));
+    expect(out.isha).toEqual(at("12:50"));
+  });
+
+  it("the admin's calendar can change the adhan time for one date", () => {
+    const m = { id: "m1", jamaat_times: { dhuhr: "13:00" }, adhan_times: { dhuhr: "12:45" } };
+    const cal = [{ mosque_id: "m1", jamaat_date: "2026-12-03", jamaat_times: {}, adhan_times: { dhuhr: "12:30" } }];
+    expect(mosqueForDate(m, cal, "2026-12-03").adhan_times).toEqual({ dhuhr: "12:30" });
   });
 });

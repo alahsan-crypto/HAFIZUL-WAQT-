@@ -95,9 +95,72 @@ const Report = () => {
   const diff = cur.pct - prev.pct;
   const worst = PRAYERS.reduce((w, p) => (cur.per[p].missed > (cur.per[w]?.missed ?? -1) ? p : w), PRAYERS[0]);
   const notPrayed = cur.c.missed + cur.c.unmarked;
+  const periodName = mode === "week" ? L("সাপ্তাহিক", "Weekly") : mode === "year" ? L("বার্ষিক", "Yearly") : L("মাসিক", "Monthly");
+  const STATUS_WORD = { on_time: L("সময়মতো", "On time"), jamaat: L("জামাতে", "Jamaat"), late: L("দেরিতে", "Late"), qada: L("কাযা", "Qada"), missed: L("পড়েননি", "Missed") };
+  const personName = user.user_metadata?.full_name || user.user_metadata?.name || user.email || "";
+
+  /** Opens the browser's print dialog with only the plain report; choose "Save as PDF". */
+  const downloadPdf = () => {
+    const oldTitle = document.title;
+    document.title = `${L("নামাজের-অগ্রগতি", "prayer-progress")}-${from}-${to}`;
+    document.body.classList.add("printing-report");
+    const done = () => { document.body.classList.remove("printing-report"); document.title = oldTitle; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    setTimeout(() => window.print(), 50);
+  };
+
+  const printable = (
+    <section id="report-print" aria-hidden="true">
+      <h1>{L("নামাজের অগ্রগতির রিপোর্ট", "Prayer progress report")}</h1>
+      <p>{L("আল-আহসান নামাজ পোর্টাল", "Al Ahsan Namaz Portal")}</p>
+      <p>{L("নাম", "Name")}: {personName} &nbsp; | &nbsp; {periodName}: {title} &nbsp; | &nbsp; {L("তৈরির তারিখ", "Generated")}: {longDate(today, lang)}</p>
+      <h2>{L("সারসংক্ষেপ", "Summary")}</h2>
+      <table className="avoid-break"><tbody>
+        <tr><td>{L("মোট ওয়াক্ত", "Total prayers")}</td><td>{n(cur.c.total)}</td></tr>
+        <tr><td>{L("নামাজ পড়েছেন", "Prayed")}</td><td>{n(cur.prayed)}</td></tr>
+        <tr><td>{L("জামাতে", "In jamaat")}</td><td>{n(cur.c.jamaat)}</td></tr>
+        <tr><td>{L("সময়মতো (একা)", "On time (alone)")}</td><td>{n(cur.c.on_time)}</td></tr>
+        <tr><td>{L("দেরিতে", "Late")}</td><td>{n(cur.c.late)}</td></tr>
+        <tr><td>{L("কাযা", "Qada")}</td><td>{n(cur.c.qada)}</td></tr>
+        <tr><td>{L("পড়েননি / চিহ্ন নেই", "Missed / not marked")}</td><td>{n(notPrayed)}</td></tr>
+        <tr><td>{L("নিয়মিততা", "Consistency")}</td><td>{n(cur.pct)}%{prev.c.total > 0 ? ` (${L("আগের তুলনায়", "vs previous")} ${diff >= 0 ? "+" : "-"}${n(Math.abs(diff))}%)` : ""}</td></tr>
+      </tbody></table>
+      <p style={{ marginTop: 8 }}>{lv.text}</p>
+      <h2>{L("ওয়াক্ত অনুযায়ী", "By prayer")}</h2>
+      <table className="avoid-break">
+        <thead><tr><th>{L("ওয়াক্ত", "Prayer")}</th><th>{L("পড়েছেন", "Prayed")}</th><th>{L("পড়েননি", "Missed")}</th><th>%</th></tr></thead>
+        <tbody>{PRAYERS.map((p) => { const tot = cur.days.length; return (
+          <tr key={p}><td>{prayerLabel(p, lang)}</td><td>{n(cur.per[p].prayed)}</td><td>{n(cur.per[p].missed)}</td><td>{n(tot ? Math.round((cur.per[p].prayed / tot) * 100) : 0)}%</td></tr>
+        ); })}</tbody>
+      </table>
+      {mode === "year" ? (
+        <>
+          <h2>{L("মাসভিত্তিক হিসাব", "Month by month")}</h2>
+          <table>
+            <thead><tr><th>{L("মাস", "Month")}</th><th>{L("পড়েছেন", "Prayed")}</th><th>{L("জামাতে", "Jamaat")}</th><th>{L("পড়েননি", "Missed")}</th><th>%</th></tr></thead>
+            <tbody>{months.map(({ m, st }) => (
+              <tr key={m}><td>{monthName(m)}</td><td>{n(st.prayed)}/{n(st.c.total)}</td><td>{n(st.c.jamaat)}</td><td>{n(st.c.missed + st.c.unmarked)}</td><td>{n(st.pct)}%</td></tr>
+            ))}</tbody>
+          </table>
+        </>
+      ) : (
+        <>
+          <h2>{L("দিনভিত্তিক হিসাব", "Day by day")}</h2>
+          <table>
+            <thead><tr><th>{L("তারিখ", "Date")}</th>{PRAYERS.map((p) => <th key={p}>{prayerLabel(p, lang)}</th>)}</tr></thead>
+            <tbody>{cur.days.map((d) => (
+              <tr key={d}><td>{longDate(d, lang)}</td>{PRAYERS.map((p) => { const st = byKey[`${d}:${p}`]; return <td key={p}>{st ? STATUS_WORD[st] : "-"}</td>; })}</tr>
+            ))}</tbody>
+          </table>
+          <p style={{ marginTop: 6, fontSize: 10 }}>- = {L("চিহ্ন দেওয়া হয়নি", "not marked")}</p>
+        </>
+      )}
+    </section>
+  );
 
   return (
     <>
+      {cur.c.total > 0 && printable}
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <div className="inline-flex rounded-xl border border-gray-200 p-1 dark:border-slate-700" role="tablist">
           {[["week", L("সাপ্তাহিক", "Weekly")], ["month", L("মাসিক", "Monthly")], ["year", L("বার্ষিক", "Yearly")]].map(([k, label]) => (
@@ -108,12 +171,12 @@ const Report = () => {
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => shift(-1)}>‹ {L("আগের", "Previous")}</Button>
           <Button variant="outline" onClick={() => shift(1)} disabled={to >= today}>{L("পরের", "Next")} ›</Button>
-          <Button variant="ghost" onClick={() => window.print()}>{L("প্রিন্ট", "Print")}</Button>
+          <Button onClick={downloadPdf} disabled={cur.c.total === 0}>{L("PDF ডাউনলোড", "Download PDF")}</Button>
         </div>
       </div>
 
       <Card>
-        <SectionTitle>📊 {mode === "week" ? L("সাপ্তাহিক রিপোর্ট", "Weekly report") : mode === "year" ? L("বার্ষিক রিপোর্ট", "Yearly report") : L("মাসিক রিপোর্ট", "Monthly report")}</SectionTitle>
+        <SectionTitle>{mode === "week" ? L("সাপ্তাহিক রিপোর্ট", "Weekly report") : mode === "year" ? L("বার্ষিক রিপোর্ট", "Yearly report") : L("মাসিক রিপোর্ট", "Monthly report")}</SectionTitle>
         <p className="-mt-2 mb-4 text-sm text-gray-500 dark:text-slate-400">{title}</p>
         {cur.c.total === 0 ? <Notice tone="blue">{L("এই সময়ের এখনো কোনো দিন আসেনি।", "This period hasn't started yet.")}</Notice> : (
           <>
@@ -122,7 +185,7 @@ const Report = () => {
               <div className="rounded-2xl bg-red-50 p-4 dark:bg-red-950/30"><p className="text-sm text-gray-600 dark:text-slate-300">{L("পড়েননি / চিহ্ন নেই", "Missed / not marked")}</p><p className="text-3xl font-bold text-red-600">{n(notPrayed)}</p></div>
               <div className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950/30"><p className="text-sm text-gray-600 dark:text-slate-300">{L("জামাতে", "In jamaat")}</p><p className="text-3xl font-bold text-emerald-700">{n(cur.c.jamaat)}</p></div>
               <div className="rounded-2xl bg-amber-50 p-4 dark:bg-amber-950/30"><p className="text-sm text-gray-600 dark:text-slate-300">{L("নিয়মিততা", "Consistency")}</p><p className="text-3xl font-bold text-[#C9A227]">{n(cur.pct)}%</p>
-                {prev.c.total > 0 && <p className={`text-xs ${diff >= 0 ? "text-green-700" : "text-red-600"}`}>{diff >= 0 ? "▲" : "▼"} {n(Math.abs(diff))}% {L("আগের তুলনায়", "vs previous")}</p>}</div>
+                {prev.c.total > 0 && <p className={`text-xs ${diff >= 0 ? "text-green-700" : "text-red-600"}`}>{diff >= 0 ? "+" : "-"}{n(Math.abs(diff))}% {L("আগের তুলনায়", "vs previous")}</p>}</div>
             </div>
             <div className="mt-4"><Notice tone={lv.tone}>{lv.text}{cur.per[worst].missed > 0 && <> {L(`সবচেয়ে বেশি ছুটেছে ${prayerLabel(worst, lang)}।`, `Most missed: ${prayerLabel(worst, lang)}.`)}</>}</Notice></div>
           </>
@@ -184,7 +247,7 @@ const Report = () => {
               ))}
               <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-full border border-dashed border-gray-400" />{L("চিহ্ন দেওয়া হয়নি", "Not marked")}</span>
             </p>
-            <Link to="/namaz/tracker" className="mt-3 inline-block text-sm text-primary hover:underline print:hidden">{L("ট্র্যাকারে চিহ্ন দিন →", "Mark prayers in the tracker →")}</Link>
+            <Link to="/namaz/tracker" className="mt-3 inline-block text-sm text-primary hover:underline print:hidden">{L("ট্র্যাকারে চিহ্ন দিন", "Mark prayers in the tracker")}</Link>
           </Card>
           )}
         </>

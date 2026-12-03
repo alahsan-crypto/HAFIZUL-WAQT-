@@ -42,7 +42,7 @@ const Today = () => {
   return (
     <>
       {!locationChosen && (
-        <Notice tone="gold" action={<Link to="/namaz/settings" className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white">{t("chooseLocation")}</Link>}>
+        <Notice tone="gold" action={<Link to="/namaz/notifications" className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white">{t("chooseLocation")}</Link>}>
           {t("defaultLocationNotice")}
         </Notice>
       )}

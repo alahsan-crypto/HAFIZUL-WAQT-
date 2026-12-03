@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Helmet } from "react-helmet";
-import { Link, Outlet } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { FaMoon, FaSun } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
 import { LANGS } from "../i18n";
@@ -49,13 +49,6 @@ const PortalLayout = () => {
         <main className="mt-4 space-y-6 border-t border-gray-200 p-4 dark:border-slate-700 sm:p-6">
           <Outlet />
         </main>
-        <nav aria-label="portal" className="flex flex-wrap justify-center gap-2 border-t border-gray-200 px-4 py-3 text-sm dark:border-slate-700 print:hidden">
-          {[["/namaz", "🕐", lang === "en" ? "Today" : "আজ"], ["/namaz/jamaat", "🕌", lang === "en" ? "Jamaat calendar" : "জামাত ক্যালেন্ডার"],
-            ["/namaz/tracker", "✅", lang === "en" ? "Tracker" : "ট্র্যাকার"], ["/namaz/report", "📊", lang === "en" ? "Report" : "রিপোর্ট"],
-            ["/namaz/notifications", "🔔", lang === "en" ? "Reminders" : "রিমাইন্ডার"]].map(([to, icon, label]) => (
-            <Link key={to} to={to} className="rounded-full border border-gray-200 px-3 py-1.5 hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-800">{icon} {label}</Link>
-          ))}
-        </nav>
       </div>
       <PrayerAlert />
     </div>

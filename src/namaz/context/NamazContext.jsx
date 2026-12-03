@@ -26,6 +26,8 @@ export function NamazProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState(null);
   const [roles, setRoles] = useState([]);
+  const [managedMosques, setManagedMosques] = useState([]);
+  const [loadedFor, setLoadedFor] = useState(null);
   const [profile, setProfile] = useState(null);
   const [ui, setUi] = useState(() => readJSON(UI_KEY, { lang: "bn", theme: "system" }));
   const [guest, setGuest] = useState(() => readJSON(GUEST_KEY, { settings: {}, locations: [] }));
@@ -71,14 +73,18 @@ export function NamazProvider({ children }) {
 
   // ---- Per-user data ----
   const loadUserData = useCallback(async () => {
-    if (!supabase || !user) { setRoles([]); setProfile(null); setDbSettings(null); setDbLocations([]); return; }
-    const [r, p, s, l] = await Promise.all([
+    if (!supabase || !user) { setRoles([]); setManagedMosques([]); setProfile(null); setDbSettings(null); setDbLocations([]); return; }
+    const [r, p, s, l, mm] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", user.id),
       supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
       supabase.from("prayer_settings").select("*").eq("user_id", user.id).maybeSingle(),
       supabase.from("user_locations").select("*").eq("user_id", user.id).order("created_at"),
+      // Mosques this user may manage (adhan / jamaat times) without being an admin.
+      supabase.from("mosque_managers").select("mosque_id").eq("user_id", user.id),
     ]);
     setRoles((r.data || []).map((x) => x.role));
+    setManagedMosques((mm.data || []).map((x) => x.mosque_id));
+    setLoadedFor(user.id);
     setProfile(p.data || null);
     setDbSettings(s.data || null);
     setDbLocations(l.data || []);
@@ -205,7 +211,7 @@ export function NamazProvider({ children }) {
   }), [activeLocation, timeZone, settings, overrides]);
 
   const value = {
-    supabase, ready, configured: Boolean(supabase), session, user, profile, roles,
+    supabase, ready, configured: Boolean(supabase), session, user, profile, roles, managedMosques, userLoaded: Boolean(user && loadedFor === user.id),
     emailVerified: Boolean(user?.email_confirmed_at || user?.confirmed_at),
     isAdmin: roles.includes("admin") || roles.includes("super_admin"), isSuperAdmin: roles.includes("super_admin"),
     lang: ui.lang, setLang, theme: ui.theme, setTheme, isDark, t, locale: meta.locale, dir: meta.dir,

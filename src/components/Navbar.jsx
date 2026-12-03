@@ -71,14 +71,6 @@ const Navbar = () => {
         </NavLink>
       </li>
       <li>
-        <NavLink
-          to="/namaz/settings"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
-          {settings.navSettingsText || "লোকেশন ও সেটিংস"}
-        </NavLink>
-      </li>
-      <li>
         <a
           href="https://alahsanfoundation.site"
           target="_blank"
@@ -105,16 +97,6 @@ const Navbar = () => {
           {settings.navContactText || "যোগাযোগ"}
         </NavLink>
       </li>
-      {user?.email && (
-        <li>
-          <NavLink
-            to="/dashboard"
-            className={({ isActive }) => (isActive ? activeStyle : "")}
-          >
-            ড্যাশবোর্ড
-          </NavLink>
-        </li>
-      )}
     </>
   );
 
@@ -193,9 +175,6 @@ const Navbar = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/namaz/tracker">আমার নামাজ ট্র্যাকার</Link>
-              </li>
-              <li>
                 <Link to="/namaz/inbox">নোটিফিকেশন</Link>
               </li>
               {isAdminUser(user) && (
@@ -204,7 +183,6 @@ const Navbar = () => {
                   <li><Link to="/namaz/admin">নামাজ পোর্টাল অ্যাডমিন</Link></li>
                 </>
               )}
-              <li><Link to="/dashboard">ড্যাশবোর্ড</Link></li>
               <li className="border-t border-gray-100 mt-1 pt-1">
                 <button onClick={signOutUser} className="text-red-600">
                   লগআউট
