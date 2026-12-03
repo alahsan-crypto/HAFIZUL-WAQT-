@@ -4,23 +4,26 @@ import toast from "react-hot-toast";
 import { FaTrash } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../components/ui";
-import { PRAYERS } from "../lib/prayer";
-import { prayerLabel } from "../lib/format";
 import { VAPID_PUBLIC_KEY, currentSubscription, pushSupported, subscribePush, unsubscribePush } from "../lib/push";
-import { localNumber } from "../i18n";
+import { adhanSoundOn, adhanUrl, playAdhan, setAdhanSound, stopAdhan } from "../lib/adhan";
 import JamaatSettings from "../components/JamaatSettings";
 import SetupGuide from "../components/SetupGuide";
 
-const OFFSETS = [60, 30, 15, 5, 0];
+// Kept simple on purpose: one notification at the start of every waqt (with the
+// adhan), then the jamaat stream every few minutes until the jamaat. The old
+// per-prayer offset grid, email, Jumu'ah/Sehri/Iftar extras and delivery log
+// were removed from this page.
+const AT_WAQT = { fajr: [0], dhuhr: [0], asr: [0], maghrib: [0], isha: [0] };
 
 const Notifications = () => {
-  const { t, lang, user, supabase, emailVerified, platform } = useNamaz();
+  const { t, lang, user, supabase, platform } = useNamaz();
   const [prefs, setPrefs] = useState(null);
   const [consent, setConsent] = useState(false);
   const [devices, setDevices] = useState([]);
   const [thisEndpoint, setThisEndpoint] = useState(null);
   const [busy, setBusy] = useState(false);
   const [logs, setLogs] = useState([]);
+  const [soundOn, setSoundOn] = useState(adhanSoundOn());
   const [jamaat, setJamaat] = useState(null);
 
   const load = useCallback(async () => {
@@ -45,22 +48,13 @@ const Notifications = () => {
   if (!prefs) return <Card>{t("loading")}</Card>;
 
   const set = (k, v) => setPrefs((p) => ({ ...p, [k]: v }));
-  const toggleOffset = (prayer, off) => setPrefs((p) => {
-    const cur = new Set(p.prayer_offsets?.[prayer] || []);
-    cur.has(off) ? cur.delete(off) : cur.add(off);
-    return { ...p, prayer_offsets: { ...p.prayer_offsets, [prayer]: [...cur].sort((a, b) => b - a) } };
-  });
-
   const save = async () => {
-    if ((prefs.email_enabled || prefs.push_enabled) && !consent) return toast.error(t("consent"));
-    if (prefs.email_enabled && !emailVerified) return toast.error(t("emailNotVerified"));
+    if (prefs.push_enabled && !consent) return toast.error(t("consent"));
     setBusy(true);
     const row = {
-      user_id: user.id, email_enabled: !!prefs.email_enabled, push_enabled: !!prefs.push_enabled, in_app_enabled: !!prefs.in_app_enabled,
-      language: prefs.language || "bn", prayer_offsets: prefs.prayer_offsets,
-      jumuah_enabled: !!prefs.jumuah_enabled, jumuah_offset_minutes: Number(prefs.jumuah_offset_minutes ?? 60),
-      sehri_enabled: !!prefs.sehri_enabled, sehri_offset_minutes: Number(prefs.sehri_offset_minutes ?? 30),
-      iftar_enabled: !!prefs.iftar_enabled, iftar_offset_minutes: Number(prefs.iftar_offset_minutes ?? 10),
+      user_id: user.id, email_enabled: false, push_enabled: !!prefs.push_enabled, in_app_enabled: !!prefs.in_app_enabled,
+      language: prefs.language || "bn", prayer_offsets: AT_WAQT,
+      jumuah_enabled: false, sehri_enabled: false, iftar_enabled: false,
       announcements_enabled: !!prefs.announcements_enabled,
     };
     const { error } = await supabase.from("notification_preferences").upsert(row, { onConflict: "user_id" });
@@ -77,6 +71,11 @@ const Notifications = () => {
   };
   const disablePush = async () => { setBusy(true); try { await unsubscribePush(supabase); await load(); } finally { setBusy(false); } };
   const removeDevice = async (id) => { await supabase.from("push_subscriptions").delete().eq("id", id); load(); };
+  const toggleSound = (v) => { setAdhanSound(v); setSoundOn(v); if (!v) stopAdhan(); };
+  const testAdhan = async () => {
+    const ok = await playAdhan(adhanUrl(platform));
+    if (!ok) toast.error(L("ব্রাউজার শব্দ চালাতে দেয়নি। আবার চাপুন।", "The browser blocked the sound. Tap again."));
+  };
   const sendTest = async () => {
     setBusy(true);
     const { data, error } = await supabase.functions.invoke("notification-test", { body: { language: prefs.language } });
@@ -116,7 +115,7 @@ const Notifications = () => {
     },
     {
       title: L("জামাতের রিমাইন্ডার চালু করে মসজিদ বেছে নিন", "Turn on jamaat reminders and pick your mosque"),
-      body: L("নিচের \"জামাতের রিমাইন্ডার\" অংশে টগল চালু করুন, তালিকা থেকে আপনার মসজিদ বেছে নিন (না থাকলে নিজে সময় লিখুন), কত আগে থেকে ও কত মিনিট পর পর মনে করাবে ঠিক করে \"সংরক্ষণ\" চাপুন।", "In the Jamaat reminders card, switch it on, pick your mosque (or type your own times), choose how early and how often to remind, then press Save."),
+      body: L("নিচের \"জামাতের রিমাইন্ডার\" অংশে টগল চালু করুন, তালিকা থেকে আপনার মসজিদ বেছে নিন, তারপর \"সংরক্ষণ\" চাপুন। ওয়াক্ত শুরু থেকে জামাত পর্যন্ত কত মিনিট পর পর মনে করাবে, তা অ্যাডমিন ঠিক করেন।", "In the Jamaat reminders card, switch it on, pick your mosque, then press Save. How often it reminds from the waqt to the jamaat is set by the admin."),
       done: jamaatReady,
     },
     {
@@ -141,9 +140,10 @@ const Notifications = () => {
       <Card>
         <SectionTitle>{t("channels")}</SectionTitle>
         <div className="divide-y divide-gray-100 dark:divide-slate-700">
-          <Toggle label={t("inApp")} description={t("inAppHelp")} checked={prefs.in_app_enabled} onChange={(v) => set("in_app_enabled", v)} />
-          <Toggle label={t("email")} description={emailVerified ? `${t("emailHelp")} (${user.email})` : t("emailNotVerified")} checked={prefs.email_enabled} disabled={!emailVerified} onChange={(v) => set("email_enabled", v)} />
-          <Toggle label={t("push")} description={t("pushHelp")} checked={prefs.push_enabled} onChange={(v) => set("push_enabled", v)} />
+          <Toggle label={t("push")} description={L("ফোন বা কম্পিউটারে নোটিফিকেশন — অ্যাপ বন্ধ থাকলেও আসবে।", "Notifications on your phone or computer, even when the app is closed.")} checked={prefs.push_enabled} onChange={(v) => set("push_enabled", v)} />
+          <Toggle label={L("অ্যাপের ভেতরে পপ-আপ ও ইনবক্স", "In-app pop-up and inbox")} description={L("অ্যাপ খোলা থাকলে \"নামাজের সময় হয়েছে\" পপ-আপ আসবে, বার্তা ইনবক্সে জমা থাকবে।", "While the app is open a \"Time for prayer\" pop-up appears; messages are kept in the inbox.")} checked={prefs.in_app_enabled} onChange={(v) => set("in_app_enabled", v)} />
+          <Toggle label={L("আজানের ধ্বনি", "Adhan sound")} description={L("অ্যাপ খোলা থাকলে প্রতিটি রিমাইন্ডারের সাথে আজান বাজবে (এই ডিভাইসে)।", "Plays the adhan with every reminder while the app is open (this device).")} checked={soundOn} onChange={toggleSound} />
+          <Toggle label={t("announcements")} checked={prefs.announcements_enabled} onChange={(v) => set("announcements_enabled", v)} />
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Field label={t("emailLang")}>
@@ -156,49 +156,14 @@ const Notifications = () => {
           <input type="checkbox" className="checkbox checkbox-primary checkbox-sm mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>{t("consent")}</span>
         </label>
-      </Card>
-
-      <Card>
-        <SectionTitle>{t("timing")}</SectionTitle>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead><tr><th className="p-2 text-start" />{OFFSETS.map((o) => <th key={o} className="p-2 text-center font-medium">{o === 0 ? t("atTime") : `${localNumber(o, lang)} ${t("minBefore")}`}</th>)}</tr></thead>
-            <tbody>
-              {PRAYERS.map((p) => (
-                <tr key={p} className="border-t border-gray-100 dark:border-slate-700">
-                  <td className="p-2 font-semibold">{prayerLabel(p, lang)}</td>
-                  {OFFSETS.map((o) => (
-                    <td key={o} className="p-2 text-center">
-                      <input type="checkbox" className="checkbox checkbox-primary checkbox-sm" aria-label={`${prayerLabel(p, lang)} ${o}`}
-                        checked={(prefs.prayer_offsets?.[p] || []).includes(o)} onChange={() => toggleOffset(p, o)} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="mt-4 grid gap-2 divide-y divide-gray-100 dark:divide-slate-700">
-          {[["jumuah", t("jumuah")], ["sehri", t("sehri")], ["iftar", t("iftar")]].map(([k, label]) => (
-            <div key={k} className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <Toggle label={label} checked={prefs[`${k}_enabled`]} onChange={(v) => set(`${k}_enabled`, v)} />
-              <label className="flex items-center gap-2 text-sm">{t("minutesBefore")}
-                <select className="select select-bordered select-sm dark:bg-slate-900" value={prefs[`${k}_offset_minutes`] ?? (k === "jumuah" ? 60 : k === "sehri" ? 30 : 10)}
-                  onChange={(e) => set(`${k}_offset_minutes`, Number(e.target.value))}>
-                  {[120, 90, 60, 45, 30, 20, 15, 10, 5, 0].map((n) => <option key={n} value={n}>{localNumber(n, lang)}</option>)}
-                </select>
-              </label>
-            </div>
-          ))}
-          <Toggle label={t("announcements")} checked={prefs.announcements_enabled} onChange={(v) => set("announcements_enabled", v)} />
-        </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button onClick={save} disabled={busy}>{t("save")}</Button>
           <Button variant="outline" onClick={sendTest} disabled={busy}>{t("sendTest")}</Button>
+          <Button variant="ghost" onClick={testAdhan}>▶ {L("আজান পরীক্ষা করুন", "Test adhan")}</Button>
         </div>
       </Card>
 
-      <JamaatSettings onSaved={load} channelsOn={Boolean(prefs.id && (prefs.push_enabled || prefs.email_enabled || prefs.in_app_enabled))} />
+      <JamaatSettings onSaved={load} channelsOn={Boolean(prefs.id && (prefs.push_enabled || prefs.in_app_enabled))} />
 
       <Card>
         <SectionTitle>{t("devices")}</SectionTitle>
@@ -217,22 +182,6 @@ const Notifications = () => {
         )}
       </Card>
 
-      <Card>
-        <SectionTitle>{t("deliveryHistory")}</SectionTitle>
-        {logs.length === 0 ? <p className="text-sm text-gray-500">{t("noData")}</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-gray-500"><th className="p-2 text-start">{t("time")}</th><th className="p-2 text-start">{t("channel")}</th><th className="p-2 text-start">{t("status")}</th></tr></thead>
-              <tbody>{logs.map((l) => (
-                <tr key={l.id} className="border-t border-gray-100 dark:border-slate-700">
-                  <td className="p-2">{new Date(l.created_at).toLocaleString()}</td><td className="p-2">{l.channel}</td>
-                  <td className={`p-2 ${l.status === "sent" ? "text-green-600" : l.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{l.status}{l.error ? ` — ${l.error}` : ""}</td>
-                </tr>))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
     </>
   );
 };

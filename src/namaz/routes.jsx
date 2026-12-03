@@ -8,7 +8,6 @@ import { Spinner } from "./components/ui";
 // Portal pages are code-split so the donation site does not download them.
 const Today = lazy(() => import("./pages/Today"));
 const Calendar = lazy(() => import("./pages/Calendar"));
-const Qibla = lazy(() => import("./pages/Qibla"));
 const Tracker = lazy(() => import("./pages/Tracker"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Notifications = lazy(() => import("./pages/Notifications"));
@@ -41,7 +40,8 @@ export const namazRoute = {
   children: [
     { index: true, element: <S><Today /></S> },
     { path: "calendar", element: <S><Calendar /></S> },
-    { path: "qibla", element: <S><Qibla /></S> },
+    // The Qibla compass was removed; old links open the jamaat calendar instead.
+    { path: "qibla", element: <Navigate to="/namaz/jamaat" replace /> },
     { path: "tracker", element: <S><Tracker /></S> },
     { path: "report", element: <S><Report /></S> },
     { path: "jamaat", element: <S><JamaatCalendar /></S> },

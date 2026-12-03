@@ -22,7 +22,7 @@ const Footer = () => {
           </div>
 
           <p className="text-sm md:text-base text-gray-100 leading-relaxed">
-            {contact.footerDescription || "আল-আহসান নামাজ পোর্টাল — দৈনন্দিন নামাজের নির্ভুল সময়সূচি, কিবলা দিকনির্দেশনা, নামাজ ট্র্যাকার ও ওয়াক্তের রিমাইন্ডার সুবিধা।"}
+            {contact.footerDescription || "আল-আহসান নামাজ পোর্টাল — দৈনন্দিন নামাজের নির্ভুল সময়সূচি, জামাতের ক্যালেন্ডার, নামাজ ট্র্যাকার ও ওয়াক্তের রিমাইন্ডার সুবিধা।"}
           </p>
         </div>
 
@@ -32,7 +32,7 @@ const Footer = () => {
           <ul className="space-y-2 flex flex-col text-sm text-gray-100">
             <li><NavLink to="/namaz" className="hover:underline">আজকের নামাজের সময়</NavLink></li>
             <li><NavLink to="/namaz/calendar" className="hover:underline">মাসিক নামাজের ক্যালেন্ডার</NavLink></li>
-            <li><NavLink to="/namaz/qibla" className="hover:underline">কিবলা কম্পাস</NavLink></li>
+            <li><NavLink to="/namaz/jamaat" className="hover:underline">জামাতের ক্যালেন্ডার</NavLink></li>
             <li><NavLink to="/namaz/tracker" className="hover:underline">ব্যক্তিগত নামাজ ট্র্যাকার</NavLink></li>
             <li><NavLink to="/namaz/notifications" className="hover:underline">রিমাইন্ডার ও নোটিফিকেশন</NavLink></li>
             <li><NavLink to="/namaz/settings" className="hover:underline">লোকেশন ও হিসাব সেটিংস</NavLink></li>

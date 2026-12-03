@@ -1,7 +1,7 @@
 {
   "name": "Al Ahsan Namaz Portal",
   "short_name": "Namaz Portal",
-  "description": "নামাজের সময়, কিবলা, ট্র্যাকার ও রিমাইন্ডার",
+  "description": "নামাজের সময়, জামাতের ক্যালেন্ডার, ট্র্যাকার ও রিমাইন্ডার",
   "lang": "bn",
   "start_url": "/namaz",
   "scope": "/namaz",

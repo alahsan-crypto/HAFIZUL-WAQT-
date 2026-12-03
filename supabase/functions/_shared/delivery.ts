@@ -98,12 +98,13 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
           : [{ action: "going", title: "✅ নামাজে যাচ্ছি" }, { action: "later", title: "⏰ পরে পড়ব" }])
         : (en ? [{ action: "preparing", title: "🧎 Getting ready" }, { action: "later", title: "⏰ I'll pray later" }]
           : [{ action: "preparing", title: "🧎 প্রস্তুত হচ্ছি" }, { action: "later", title: "⏰ পরে পড়ব" }]);
-      // The adhan message opens the app on the adhan player.
-      const openUrl = job.payload?.adhan ? `/namaz?adhan=${job.payload.prayer}` : msg.link;
+      // Every jamaat reminder (from the waqt until the jamaat) opens the app on the
+      // "time for prayer" pop-up, which plays the adhan.
+      const openUrl = job.payload?.prayer ? `/namaz?adhan=${job.payload.prayer}` : msg.link;
       const payload = JSON.stringify(job.kind === "jamaat_reminder" && msg.token
         ? {
           title: msg.title, body: msg.body, url: openUrl, tag: job.payload?.tag || job.idempotency_key, requireInteraction: true,
-          vibrate: job.payload?.adhan ? [300, 150, 300, 150, 600] : [200, 100, 200], actions,
+          vibrate: [300, 150, 300, 150, 600], actions,
           respond: { url: respondFn, body: msg.token },
         }
         : { title: msg.title, body: msg.body, url: job.kind === "prayer_reminder" && Number(job.payload?.minutes) === 0 ? `/namaz?adhan=${job.payload?.prayer}` : msg.link, tag: job.idempotency_key });

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Notice, SectionTitle, inputCls } from "../components/ui";
 import { PRAYERS, computeMonth, zonedParts } from "../lib/prayer";
@@ -8,7 +9,7 @@ import { localNumber, langMeta } from "../i18n";
 
 /** Month view of a mosque's jamaat times, with the admin's date-wise changes. */
 const JamaatCalendar = () => {
-  const { lang, user, supabase, prayerOpts, timeZone } = useNamaz();
+  const { lang, user, supabase, prayerOpts, timeZone, isAdmin } = useNamaz();
   const L = (bn, en) => (lang === "en" ? en : bn);
   const now = zonedParts(new Date(), timeZone);
   const [ym, setYm] = useState({ year: now.year, month: now.month });
@@ -63,6 +64,11 @@ const JamaatCalendar = () => {
           <Button variant="outline" onClick={() => shift(-1)}>{L("আগের মাস", "Previous")}</Button>
           <Button variant="outline" onClick={() => shift(1)}>{L("পরের মাস", "Next")}</Button>
           <Button variant="ghost" onClick={() => window.print()}>{L("প্রিন্ট", "Print")}</Button>
+          {isAdmin && (
+            <Link to="/namaz/admin/jamaat-calendar" className="btn btn-sm rounded-xl bg-primary text-white hover:bg-primary/90">
+              ✏️ {L("জামাত এডিট করুন", "Edit jamaat")}
+            </Link>
+          )}
         </div>
       }>
         🕌 {L("জামাতের ক্যালেন্ডার", "Jamaat calendar")} — {title}

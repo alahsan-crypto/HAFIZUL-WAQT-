@@ -40,10 +40,10 @@ const Navbar = () => {
       </li>
       <li>
         <NavLink
-          to="/namaz/qibla"
+          to="/namaz/jamaat"
           className={({ isActive }) => (isActive ? activeStyle : "")}
         >
-          {settings.navQiblaText || "কিবলা"}
+          {settings.navJamaatText || "জামাতের ক্যালেন্ডার"}
         </NavLink>
       </li>
       <li>
@@ -52,6 +52,14 @@ const Navbar = () => {
           className={({ isActive }) => (isActive ? activeStyle : "")}
         >
           {settings.navTrackerText || "ট্র্যাকার"}
+        </NavLink>
+      </li>
+      <li>
+        <NavLink
+          to="/namaz/report"
+          className={({ isActive }) => (isActive ? activeStyle : "")}
+        >
+          {settings.navReportText || "রিপোর্ট"}
         </NavLink>
       </li>
       <li>

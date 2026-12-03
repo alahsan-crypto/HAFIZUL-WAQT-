@@ -61,10 +61,11 @@ const PrayerAlert = () => {
         if (now < start) continue;
         const slot = Math.floor((now - start) / (repeat * 60000));
         const key = `${today}:${p}:${slot}`;
-        if (!seen[key]) return { key, prayer: p, jamaatAt: at, adhan: slot === 0 && sinceWaqt < 5 };
+        // Every slot (every `repeat` minutes from the waqt until the jamaat) brings the pop-up, a notification and the adhan.
+        if (!seen[key]) return { key, prayer: p, jamaatAt: at, adhan: slot === 0 && sinceWaqt < 5, sound: true };
       } else if (!at && sinceWaqt >= 0 && sinceWaqt < 10) {
         const key = `${today}:${p}:adhan`;
-        if (!seen[key]) return { key, prayer: p, jamaatAt: null, adhan: true };
+        if (!seen[key]) return { key, prayer: p, jamaatAt: null, adhan: true, sound: true };
       }
     }
     return null;
@@ -85,16 +86,22 @@ const PrayerAlert = () => {
   useEffect(() => {
     if (!alert || autoPlayed.current[alert.key]) return;
     autoPlayed.current[alert.key] = true;
-    if (alert.adhan && !alert.forced && adhanEnabled(platform) && adhanSoundOn()) {
+    if ((alert.sound || alert.adhan) && adhanEnabled(platform) && adhanSoundOn()) {
       playAdhan(adhanUrl(platform)).then(setPlaying);
     }
-    if (!alert.forced && document.hidden && "Notification" in window && Notification.permission === "granted") {
+    if (!alert.forced && "Notification" in window && Notification.permission === "granted") {
       currentSubscription().then(async (sub) => {
-        if (sub) return; // push from the server already covers this device
+        if (sub && document.hidden) return; // server push already covers a device in the background
         const reg = await navigator.serviceWorker?.getRegistration("/namaz");
-        reg?.showNotification(title(alert), { body: body(alert), icon: "/namaz-icon-192.png", tag: alert.key, data: { url: `/namaz?adhan=${alert.prayer}` } });
+        // Same tag as the server push, so a repeat replaces the last one instead of piling up.
+        reg?.showNotification(title(alert), {
+          body: body(alert), icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png",
+          tag: `jamaat:${today}:${alert.prayer}`, renotify: true, requireInteraction: true, vibrate: [300, 150, 300, 150, 600],
+          data: { url: `/namaz?adhan=${alert.prayer}` },
+        });
       }).catch(() => {});
     }
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alert?.key]);
 

@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import { AuthContext } from "../context/AuthProvider";
 import { DEFAULT_BRANDING, useBranding } from "../context/BrandingContext";
 import { API_BASE as API } from "../utils/apiConfig";
-import { FaClock, FaCompass, FaBell, FaUserShield, FaExternalLinkAlt } from "react-icons/fa";
+import { FaClock, FaMosque, FaBell, FaUserShield, FaExternalLinkAlt } from "react-icons/fa";
 
 const tabs = [
   ["overview", "১. সাইট পরিচিতি ও থিম"],
@@ -314,11 +314,11 @@ const AdminSettings = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600">কিবলা মেনু</label>
+                <label className="block text-xs font-semibold text-gray-600">জামাতের ক্যালেন্ডার মেনু</label>
                 <input
                   type="text"
-                  value={form.navQiblaText || ""}
-                  onChange={(e) => setForm({ ...form, navQiblaText: e.target.value })}
+                  value={form.navJamaatText || ""}
+                  onChange={(e) => setForm({ ...form, navJamaatText: e.target.value })}
                   className={inputClass}
                 />
               </div>
@@ -995,16 +995,16 @@ const AdminSettings = () => {
               </Link>
 
               <Link
-                to="/namaz/qibla"
+                to="/namaz/admin/jamaat-calendar"
                 className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-sky-50/40 transition flex flex-col justify-between"
               >
                 <div>
-                  <FaCompass className="text-2xl text-primary mb-2" />
-                  <h3 className="font-bold text-gray-900">কিবলা কম্পাস</h3>
-                  <p className="text-xs text-gray-600 mt-1">কাবার দিক ও দূরত্বের লাইভ হিসাব যাচাই।</p>
+                  <FaMosque className="text-2xl text-primary mb-2" />
+                  <h3 className="font-bold text-gray-900">জামাতের ক্যালেন্ডার</h3>
+                  <p className="text-xs text-gray-600 mt-1">মসজিদের তারিখভিত্তিক জামাতের সময় যোগ ও পরিবর্তন।</p>
                 </div>
                 <span className="text-xs font-semibold text-primary mt-4 inline-flex items-center gap-1">
-                  কিবলা দেখুন →
+                  জামাত ক্যালেন্ডার এডিট →
                 </span>
               </Link>
 
