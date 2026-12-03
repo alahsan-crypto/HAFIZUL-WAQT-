@@ -238,4 +238,41 @@ do $$ begin
   raise notice 'PASS jamaat calendar admin write';
 end $$;
 reset role;
+-- ---------- mosque managers ----------
+insert into public.mosques (id, name, jamaat_times) values ('00000000-0000-0000-0000-0000000000a2', 'Other Masjid', '{"dhuhr":"13:00"}')
+  on conflict (id) do nothing;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  begin
+    insert into public.mosque_managers (user_id, mosque_id) values ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000a1');
+    raise exception 'FAIL: B made themself a mosque manager';
+  exception when insufficient_privilege then null; end;
+  raise notice 'PASS only the super admin assigns mosque managers';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+insert into public.mosque_managers (user_id, mosque_id) values ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000a1');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  update public.mosques set adhan_times = '{"dhuhr":"12:45"}', name = 'Renamed', is_default = false where id = '00000000-0000-0000-0000-0000000000a1';
+  update public.mosques set adhan_times = '{"dhuhr":"12:00"}' where id = '00000000-0000-0000-0000-0000000000a2';
+  insert into public.mosque_jamaat_calendar (mosque_id, jamaat_date, adhan_times) values ('00000000-0000-0000-0000-0000000000a1', '2026-12-07', '{"dhuhr":"12:30"}');
+  begin
+    insert into public.mosque_jamaat_calendar (mosque_id, jamaat_date) values ('00000000-0000-0000-0000-0000000000a2', '2026-12-07');
+    raise exception 'FAIL: manager wrote another mosque''s calendar';
+  exception when insufficient_privilege then null; end;
+  assert (select count(*) from public.mosque_managers) = 1, 'manager sees own assignment';
+end $$;
+reset role;
+do $$ begin
+  assert (select adhan_times->>'dhuhr' from public.mosques where id = '00000000-0000-0000-0000-0000000000a1') = '12:45', 'manager changed adhan time';
+  assert (select name from public.mosques where id = '00000000-0000-0000-0000-0000000000a1') <> 'Renamed', 'manager cannot rename';
+  assert (select is_default from public.mosques where id = '00000000-0000-0000-0000-0000000000a1'), 'manager cannot change default';
+  assert (select adhan_times from public.mosques where id = '00000000-0000-0000-0000-0000000000a2') = '{}'::jsonb, 'manager cannot touch another mosque';
+  raise notice 'PASS mosque managers edit only their mosque''s times';
+end $$;
 select 'ALL RLS TESTS PASSED' as result;

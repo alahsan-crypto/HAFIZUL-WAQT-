@@ -248,20 +248,66 @@ function Prayer() {
 }
 
 // ---------------------------------------------------------------- Mosques & jamaat times
-const EMPTY_MOSQUE = { name: "", area: "", note: "", jamaat_times: {} };
-function Mosques() {
-  const { supabase, lang } = useNamaz();
+const EMPTY_MOSQUE = { name: "", area: "", note: "", jamaat_times: {}, adhan_times: {} };
+const cleanTimes = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v || "").trim()]).filter(([, v]) => v));
+
+/** Super admin: let a user manage this mosque's times without being an admin. */
+function MosqueManagers({ mosque }) {
+  const { supabase } = useNamaz();
   const L = useL();
-  const [rows, reload] = useRows("mosques", (q) => q.order("name"));
+  const [list, reload] = useRows("mosque_managers", (q) => q.eq("mosque_id", mosque.id), [mosque.id]);
+  const [people, setPeople] = useState({});
+  const [email, setEmail] = useState("");
+  useEffect(() => {
+    if (!list.length) return;
+    supabase.from("profiles").select("id,email,full_name").in("id", list.map((x) => x.user_id))
+      .then(({ data }) => setPeople(Object.fromEntries((data || []).map((p) => [p.id, p]))));
+  }, [supabase, list]);
+  const add = async (e) => {
+    e.preventDefault();
+    const { data: p } = await supabase.from("profiles").select("id").ilike("email", email.trim()).maybeSingle();
+    if (!p) return toast.error(L("এই ইমেইলে কোনো ব্যবহারকারী নেই (আগে একবার লগইন করতে হবে)", "No user with this email (they must sign in once first)"));
+    const { error } = await supabase.from("mosque_managers").insert({ user_id: p.id, mosque_id: mosque.id });
+    if (error) return toast.error(error.message);
+    setEmail(""); toast.success("✓"); reload();
+  };
+  return (
+    <div className="mt-2 w-full rounded-lg bg-gray-50 p-2 text-xs dark:bg-slate-800">
+      <p className="mb-1 font-medium">{L("মসজিদ ব্যবস্থাপক (শুধু এই মসজিদের সময় বদলাতে পারবেন)", "Mosque managers (can change only this mosque's times)")}</p>
+      <ul className="mb-2 flex flex-wrap gap-2">
+        {list.map((x) => (
+          <li key={x.user_id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 dark:bg-slate-900">
+            {people[x.user_id]?.email || x.user_id.slice(0, 8)}
+            <button type="button" className="text-red-600" aria-label="remove" onClick={async () => { await supabase.from("mosque_managers").delete().eq("user_id", x.user_id).eq("mosque_id", mosque.id); reload(); }}>✕</button>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={add} className="flex gap-2">
+        <input type="email" required className={`${inputCls} !py-1`} placeholder={L("ব্যবহারকারীর ইমেইল", "User's email")} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Button variant="outline" className="!min-h-0 !py-1">{L("যোগ", "Add")}</Button>
+      </form>
+    </div>
+  );
+}
+
+function Mosques() {
+  const { supabase, lang, isAdmin, isSuperAdmin, managedMosques } = useNamaz();
+  const L = useL();
+  const [allRows, reload] = useRows("mosques", (q) => q.order("name"));
+  const rows = isAdmin ? allRows : allRows.filter((m) => managedMosques.includes(m.id));
   const [form, setForm] = useState(EMPTY_MOSQUE);
   const [editing, setEditing] = useState(null);
+  const [managersOf, setManagersOf] = useState(null);
   const setTime = (k, v) => setForm((f) => ({ ...f, jamaat_times: { ...f.jamaat_times, [k]: v } }));
+  const setAdhan = (k, v) => setForm((f) => ({ ...f, adhan_times: { ...f.adhan_times, [k]: v } }));
   const submit = async (e) => {
     e.preventDefault();
-    const times = Object.fromEntries(Object.entries(form.jamaat_times || {}).map(([k, v]) => [k, String(v || "").trim()]).filter(([, v]) => v));
-    const bad = Object.entries(times).find(([, v]) => !isValidJamaatSpec(v));
+    const times = cleanTimes(form.jamaat_times);
+    const adhanTimes = cleanTimes(form.adhan_times);
+    const bad = Object.entries({ ...times, ...adhanTimes }).find(([, v]) => !isValidJamaatSpec(v));
     if (bad) return toast.error(L(`${prayerLabel(bad[0], lang)}: "13:30" বা "+10" ধরনে লিখুন`, `${prayerLabel(bad[0], lang)}: use "13:30" or "+10"`));
-    const row = { name: form.name.trim(), area: form.area.trim() || null, note: form.note.trim() || null, jamaat_times: times };
+    if (!editing && !isAdmin) return;
+    const row = { name: form.name.trim(), area: form.area.trim() || null, note: form.note.trim() || null, jamaat_times: times, adhan_times: adhanTimes };
     const { error } = editing
       ? await supabase.from("mosques").update(row).eq("id", editing)
       : await supabase.from("mosques").insert(row);
@@ -287,37 +333,46 @@ function Mosques() {
     },
     {
       title: L("ব্যবহারকারীদের মসজিদ বেছে নিতে বলুন", "Ask users to pick their mosque"),
-      body: L("প্রত্যেক ব্যবহারকারী \"নোটিফিকেশন\" পেজে গিয়ে পুশ চালু করবেন এবং \"জামাতের রিমাইন্ডার\" অংশে এই মসজিদ বেছে সংরক্ষণ করবেন। নিজেও একবার করে পরীক্ষা করে নিন।", "Each user opens the Notifications page, enables push and selects this mosque under Jamaat reminders. Try it yourself once too."),
-      action: <Link to="/namaz/notifications" className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">🔔 {L("নোটিফিকেশন পেজে যান", "Open Notifications page")}</Link>,
+      body: L("প্রত্যেক ব্যবহারকারী \"রিমাইন্ডার\" পেজে \"অনুমতি দিন\" চাপবেন এবং নিজের মসজিদ বেছে নেবেন। নিজেও একবার করে পরীক্ষা করে নিন।", "Each user opens the Reminders page, taps Allow and picks this mosque. Try it yourself once too."),
+      action: <Link to="/namaz/notifications" className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">{L("রিমাইন্ডার পেজে যান", "Open Reminders page")}</Link>,
     },
   ];
   return (
     <div className="space-y-4">
-    <SetupGuide
+    {isAdmin && <SetupGuide
       lang={lang}
       title={L("মসজিদ ও জামাত সেটআপ গাইড", "Mosque & jamaat setup guide")}
       doneLabel={L("সেটআপ সম্পন্ন", "Setup complete")}
       steps={guideSteps}
       tip={L("★ চিহ্ন দিয়ে একটি মসজিদকে ডিফল্ট করুন: যাঁরা শুধু \"রিমাইন্ডার সেট করুন\" চেপেছেন, তাঁরা এই মসজিদের জামাত অনুযায়ী রিমাইন্ডার পাবেন। একাধিক মসজিদ যোগ করা যায়। কোনো মসজিদ সাময়িক বন্ধ রাখতে মুছে না ফেলে টগল বন্ধ করুন; যাঁরা সেটি বেছে নিয়েছেন তাঁদের সেটিংস থেকে যাবে।", "Mark one mosque ★ default: users who only tapped \"Set reminders\" get reminders for its jamaat. You can add several mosques. To pause one, switch its toggle off instead of deleting it so users' choices are kept.")}
-    />
+    />}
     <Card>
       <SectionTitle>🕌 {L("মসজিদ ও জামাতের সময়", "Mosques & jamaat times")}</SectionTitle>
       <p className="mb-3 text-xs text-gray-500">{L("ব্যবহারকারীরা এখান থেকে নিজের মসজিদ বেছে নেবেন, রিমাইন্ডার এই জামাতের সময় ধরে যাবে। সময় ২৪ ঘণ্টা ধরনে (১৩:৩০) অথবা \"+১০\" (ওয়াক্ত শুরুর ১০ মিনিট পর)।", "Users pick their mosque here and reminders follow these jamaat times. Use 24-hour time (13:30) or \"+10\" (10 minutes after the waqt begins).")}</p>
       <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-3">
-          <input required className={inputCls} placeholder={L("মসজিদের নাম", "Mosque name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input required disabled={!isAdmin} className={inputCls} placeholder={L("মসজিদের নাম", "Mosque name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <input className={inputCls} placeholder={L("এলাকা", "Area")} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
           <input className={inputCls} placeholder={L("নোট", "Note")} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </div>
+        <p className="text-sm font-medium">{L("আজানের সময়", "Adhan time")} <span className="text-xs font-normal text-gray-500">{L("(খালি রাখলে জামাতের ১৫ মিনিট আগে; মাগরিবে ওয়াক্ত শুরুতেই)", "(empty: 15 min before the jamaat; Maghrib at the waqt)")}</span></p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {JAMAAT_KEYS.map((k) => (
             <Field key={k} label={prayerLabel(k, lang)}>
-              <input className={inputCls} placeholder={k === "maghrib" ? "+5" : "13:30"} value={form.jamaat_times?.[k] || ""} onChange={(e) => setTime(k, e.target.value)} />
+              <input className={inputCls} placeholder={k === "maghrib" ? "+0" : "12:45"} value={form.adhan_times?.[k] || ""} onChange={(e) => setAdhan(k, e.target.value)} aria-label={`${k} adhan`} />
+            </Field>
+          ))}
+        </div>
+        <p className="text-sm font-medium">{L("জামাতের সময়", "Jamaat time")}</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {JAMAAT_KEYS.map((k) => (
+            <Field key={k} label={prayerLabel(k, lang)}>
+              <input className={inputCls} placeholder={k === "maghrib" ? "+5" : "13:30"} value={form.jamaat_times?.[k] || ""} onChange={(e) => setTime(k, e.target.value)} aria-label={`${k} jamaat`} />
             </Field>
           ))}
         </div>
         <div className="flex gap-2">
-          <Button type="submit">{editing ? L("আপডেট", "Update") : L("যোগ করুন", "Add")}</Button>
+          {(editing || isAdmin) && <Button type="submit">{editing ? L("আপডেট", "Update") : L("যোগ করুন", "Add")}</Button>}
           {editing && <Button variant="outline" type="button" onClick={() => { setEditing(null); setForm(EMPTY_MOSQUE); }}>{L("বাতিল", "Cancel")}</Button>}
         </div>
       </form>
@@ -325,8 +380,9 @@ function Mosques() {
         {rows.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
             <strong>{m.name}</strong>{m.area && <span className="text-gray-500">({m.area})</span>}
-            <span className="text-xs text-gray-600 dark:text-slate-300">{JAMAAT_KEYS.filter((k) => m.jamaat_times?.[k]).map((k) => `${prayerLabel(k, lang)} ${m.jamaat_times[k]}`).join(" · ")}</span>
+            <span className="text-xs text-gray-600 dark:text-slate-300">{JAMAAT_KEYS.filter((k) => m.jamaat_times?.[k]).map((k) => `${prayerLabel(k, lang)} ${m.adhan_times?.[k] ? `${L("আজান", "adhan")} ${m.adhan_times[k]} / ` : ""}${m.jamaat_times[k]}`).join(" · ")}</span>
             <span className="ms-auto flex items-center gap-1">
+              {isAdmin && <>
               <Button variant="ghost" className={`!min-h-0 ${m.is_default ? "text-[#C9A227]" : "text-gray-400"}`} title={L("ডিফল্ট মসজিদ: যাঁরা মসজিদ বাছেননি তাঁরা এটি অনুসরণ করবেন", "Default mosque: users who haven't picked one follow it")}
                 onClick={async () => {
                   const clear = await supabase.from("mosques").update({ is_default: false }).eq("is_default", true);
@@ -335,9 +391,12 @@ function Mosques() {
                   toast.success("✓"); reload();
                 }}>{m.is_default ? "★" : "☆"} <span className="text-xs">{L("ডিফল্ট", "Default")}</span></Button>
               <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={m.is_active} aria-label="active" onChange={async (e) => { await supabase.from("mosques").update({ is_active: e.target.checked }).eq("id", m.id); reload(); }} />
-              <Button variant="ghost" className="!min-h-0" onClick={() => { setEditing(m.id); setForm({ name: m.name, area: m.area || "", note: m.note || "", jamaat_times: m.jamaat_times || {} }); }}>✎</Button>
-              <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { if (!confirm(L("মসজিদটি মুছে ফেলবেন?", "Delete this mosque?"))) return; await supabase.from("mosques").delete().eq("id", m.id); reload(); }}>✕</Button>
+              </>}
+              <Button variant="ghost" className="!min-h-0" onClick={() => { setEditing(m.id); setForm({ name: m.name, area: m.area || "", note: m.note || "", jamaat_times: m.jamaat_times || {}, adhan_times: m.adhan_times || {} }); }}>✎</Button>
+              {isSuperAdmin && <Button variant="ghost" className="!min-h-0" title={L("ব্যবস্থাপক", "Managers")} onClick={() => setManagersOf(managersOf === m.id ? null : m.id)}>👤</Button>}
+              {isAdmin && <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { if (!confirm(L("মসজিদটি মুছে ফেলবেন?", "Delete this mosque?"))) return; await supabase.from("mosques").delete().eq("id", m.id); reload(); }}>✕</Button>}
             </span>
+            {managersOf === m.id && <MosqueManagers mosque={m} />}
           </li>
         ))}
       </ul>
@@ -352,13 +411,17 @@ const monthDays = (ym) => {
   return Array.from({ length: n }, (_, i) => `${ym.year}-${String(ym.month).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`);
 };
 function JamaatCalendarAdmin() {
-  const { supabase, lang } = useNamaz();
+  const { supabase, lang, isAdmin, managedMosques } = useNamaz();
   const L = useL();
-  const [mosques] = useRows("mosques", (q) => q.order("name"));
+  const [allMosques] = useRows("mosques", (q) => q.order("name"));
+  const mosques = isAdmin ? allMosques : allMosques.filter((m) => managedMosques.includes(m.id));
+  // Which times this grid edits: the jamaat or the adhan.
+  const [field, setField] = useState("jamaat_times");
   const [mosqueId, setMosqueId] = useState("");
   const d = new Date();
   const [ym, setYm] = useState({ year: d.getFullYear(), month: d.getMonth() + 1 });
   const [saved, setSaved] = useState({});
+  const [raw, setRaw] = useState({});
   const [draft, setDraft] = useState({});
   const [bulk, setBulk] = useState({ from: "", to: "", prayer: "fajr", time: "" });
   const [busy, setBusy] = useState(false);
@@ -370,10 +433,11 @@ function JamaatCalendarAdmin() {
     if (!mosqueId) return;
     const { data, error } = await supabase.from("mosque_jamaat_calendar").select("*").eq("mosque_id", mosqueId).gte("jamaat_date", days[0]).lte("jamaat_date", days[days.length - 1]);
     if (error) return toast.error(error.message);
-    const map = Object.fromEntries((data || []).map((r) => [String(r.jamaat_date).slice(0, 10), { ...(r.jamaat_times || {}), note: r.note || "" }]));
+    setRaw(Object.fromEntries((data || []).map((r) => [String(r.jamaat_date).slice(0, 10), r])));
+    const map = Object.fromEntries((data || []).map((r) => [String(r.jamaat_date).slice(0, 10), { ...(r[field] || {}), note: r.note || "" }]));
     setSaved(map); setDraft(map);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, mosqueId, ym]);
+  }, [supabase, mosqueId, ym, field]);
   useEffect(() => { load(); }, [load]);
 
   const set = (date, k, v) => setDraft((x) => ({ ...x, [date]: { ...(x[date] || {}), [k]: v } }));
@@ -391,8 +455,10 @@ function JamaatCalendarAdmin() {
       const bad = Object.entries(times).find(([, v]) => !isValidJamaatSpec(v));
       if (bad) { setBusy(false); return toast.error(`${day} · ${prayerLabel(bad[0], lang)}: "13:30" / "+10"`); }
       const note = String(row.note || "").trim();
-      if (Object.keys(times).length || note) upserts.push({ mosque_id: mosqueId, jamaat_date: day, jamaat_times: times, note: note || null });
-      else if (saved[day]) deletes.push(day);
+      const other = field === "jamaat_times" ? "adhan_times" : "jamaat_times";
+      const keep = raw[day]?.[other] || {};
+      if (Object.keys(times).length || note || Object.keys(keep).length) upserts.push({ mosque_id: mosqueId, jamaat_date: day, [field]: times, [other]: keep, note: note || null });
+      else if (raw[day]) deletes.push(day);
     }
     if (upserts.length) { const { error } = await supabase.from("mosque_jamaat_calendar").upsert(upserts, { onConflict: "mosque_id,jamaat_date" }); if (error) { setBusy(false); return toast.error(error.message); } }
     if (deletes.length) { const { error } = await supabase.from("mosque_jamaat_calendar").delete().eq("mosque_id", mosqueId).in("jamaat_date", deletes); if (error) { setBusy(false); return toast.error(error.message); } }
@@ -407,9 +473,17 @@ function JamaatCalendarAdmin() {
         📅 {L("তারিখভিত্তিক জামাতের ক্যালেন্ডার", "Date-wise jamaat calendar")}
       </SectionTitle>
       <p className="mb-3 text-xs text-gray-500">{L("যে দিনে জামাতের সময় মসজিদের স্বাভাবিক সময় থেকে আলাদা, শুধু সেই ঘরে সময় লিখুন (24 ঘণ্টা, যেমন 05:30, অথবা +10)। খালি ঘরে স্বাভাবিক সময় ধরা হবে (ধূসর লেখা)। ব্যবহারকারীদের কিছু করতে হবে না, রিমাইন্ডার নিজে থেকেই নতুন সময় ধরবে।", "Only fill the days whose jamaat differs from the mosque's usual time (24-hour, e.g. 05:30, or +10). Empty cells use the usual time (grey). Users don't need to do anything; reminders follow automatically.")}</p>
-      <select className={`${inputCls} mb-3 max-w-sm`} value={mosqueId} onChange={(e) => setMosqueId(e.target.value)}>
-        {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}{m.is_default ? " ★" : ""}</option>)}
-      </select>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <select className={`${inputCls} max-w-sm`} value={mosqueId} onChange={(e) => setMosqueId(e.target.value)}>
+          {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}{m.is_default ? " ★" : ""}</option>)}
+        </select>
+        <div className="inline-flex rounded-xl border border-gray-200 p-1 dark:border-slate-700" role="tablist">
+          {[["jamaat_times", L("জামাতের সময়", "Jamaat times")], ["adhan_times", L("আজানের সময়", "Adhan times")]].map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={field === k} onClick={() => setField(k)}
+              className={`rounded-lg px-3 py-1 text-sm ${field === k ? "bg-primary text-white" : ""}`}>{label}</button>
+          ))}
+        </div>
+      </div>
       <div className="mb-4 grid gap-2 rounded-xl border border-dashed border-gray-300 p-3 sm:grid-cols-5 dark:border-slate-600">
         <Field label={L("শুরুর তারিখ", "From")}><input type="date" className={inputCls} min={days[0]} max={days[days.length - 1]} value={bulk.from} onChange={(e) => setBulk({ ...bulk, from: e.target.value })} /></Field>
         <Field label={L("শেষ তারিখ", "To")}><input type="date" className={inputCls} min={days[0]} max={days[days.length - 1]} value={bulk.to} onChange={(e) => setBulk({ ...bulk, to: e.target.value })} /></Field>
@@ -425,7 +499,7 @@ function JamaatCalendarAdmin() {
               <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-amber-50 dark:bg-amber-500/10" : ""}`}>
                 <td className="p-1 font-medium">{day.slice(8)}</td>
                 {JAMAAT_KEYS.map((k) => (
-                  <td key={k} className="p-1"><input className={`${inputCls} !px-2 !py-1`} placeholder={mosque?.jamaat_times?.[k] || "—"} value={draft[day]?.[k] || ""} onChange={(e) => set(day, k, e.target.value)} aria-label={`${day} ${k}`} /></td>
+                  <td key={k} className="p-1"><input className={`${inputCls} !px-2 !py-1`} placeholder={mosque?.[field]?.[k] || "—"} value={draft[day]?.[k] || ""} onChange={(e) => set(day, k, e.target.value)} aria-label={`${day} ${k}`} /></td>
                 ))}
                 <td className="p-1"><input className={`${inputCls} !px-2 !py-1`} value={draft[day]?.note || ""} onChange={(e) => set(day, "note", e.target.value)} aria-label={`${day} note`} /></td>
               </tr>
@@ -565,12 +639,18 @@ function JamaatRuleAdmin() {
       <SectionTitle>⏱️ {L("জামাত রিমাইন্ডারের নিয়ম", "Jamaat reminder rule")}</SectionTitle>
       <p className="mb-2 text-xs text-gray-500">{L("গ্রাহকরা শুধু \"অনুমতি দিন\" চাপেন; কখন থেকে আর কত মিনিট পর পর নোটিফিকেশন যাবে, তা এখান থেকে সবার জন্য ঠিক হয়।", "Users only tap \"Allow\"; when reminders start and how often they repeat is set here for everyone.")}</p>
       <Toggle label={L("নিয়ম অ্যাডমিন ঠিক করবে (গ্রাহক বদলাতে পারবে না)", "Admin sets the rule (users can't change it)")} checked={f.admin_controlled} disabled={!isSuperAdmin} onChange={(v) => setForm({ ...f, admin_controlled: v })} />
-      <Toggle label={L("ওয়াক্ত শুরু থেকেই রিমাইন্ডার (প্রথমটায় আজান)", "Start at the waqt (first one with the adhan)")} checked={f.start_from_waqt} disabled={!isSuperAdmin} onChange={(v) => setForm({ ...f, start_from_waqt: v })} />
+      <Toggle label={L("ওয়াক্ত শুরু থেকেই রিমাইন্ডার, আজানের সময় আজান", "Start at the waqt, adhan at adhan time")} checked={f.start_from_waqt} disabled={!isSuperAdmin} onChange={(v) => setForm({ ...f, start_from_waqt: v })} />
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <Field label={L("কত মিনিট পর পর", "Repeat every")}>
           <select className={inputCls} disabled={!isSuperAdmin} value={f.repeat_minutes} onChange={(e) => setForm({ ...f, repeat_minutes: Number(e.target.value) })}>
             {JAMAAT_REPEATS.map((n) => <option key={n} value={n}>{localNumber(n, "bn")} {L("মিনিট", "minutes")}</option>)}
           </select>
+        </Field>
+        <Field label={L("মাগরিবে ওয়াক্তের কত মিনিট আগে থেকে", "Maghrib: start this many minutes before the waqt")}>
+          <input type="number" min={0} max={60} className={inputCls} disabled={!isSuperAdmin} value={f.maghrib_lead_minutes} onChange={(e) => setForm({ ...f, maghrib_lead_minutes: Number(e.target.value) })} />
+        </Field>
+        <Field label={L("আজান জামাতের কত মিনিট আগে (মসজিদে আজানের সময় না থাকলে)", "Adhan this many minutes before the jamaat (when the mosque has no adhan time)")}>
+          <input type="number" min={0} max={60} className={inputCls} disabled={!isSuperAdmin} value={f.adhan_before_jamaat_minutes} onChange={(e) => setForm({ ...f, adhan_before_jamaat_minutes: Number(e.target.value) })} />
         </Field>
         <Field label={L("জামাতের সর্বোচ্চ কত মিনিট আগে থেকে", "At most this many minutes before the jamaat")} hint={L("ওয়াক্ত আর জামাতের মাঝে অনেক সময় থাকলে (যেমন এশা) এর আগে থেকে শুরু হবে না", "Stops long gaps (e.g. Isha) from starting too early")}>
           <input type="number" min={15} max={240} className={inputCls} disabled={!isSuperAdmin} value={f.max_window_minutes} onChange={(e) => setForm({ ...f, max_window_minutes: Number(e.target.value) })} />
@@ -835,17 +915,19 @@ function Platform() {
 }
 
 const AdminDashboard = () => {
-  const { t, isSuperAdmin } = useNamaz();
+  const { t, isSuperAdmin, isAdmin } = useNamaz();
   const L = useL();
-  const tabs = [
+  const allTabs = [
     ["", L("সারসংক্ষেপ", "Overview")], ["users", L("ব্যবহারকারী", "Users")], ["prayer", L("নামাজ ও হিসাব", "Prayer & calculation")], ["waqt-calendar", L("ওয়াক্ত ক্যালেন্ডার", "Waqt calendar")], ["mosques", L("মসজিদ ও জামাত", "Mosques & jamaat")], ["jamaat-calendar", L("জামাত ক্যালেন্ডার", "Jamaat calendar")],
     ["notifications", L("নোটিফিকেশন ও শিডিউলার", "Notifications & scheduler")], ["templates", L("টেমপ্লেট", "Templates")],
     ["announcements", L("ঘোষণা", "Announcements")], ["ramadan", L("রমজান", "Ramadan")], ["platform", L("প্ল্যাটফর্ম ও নিরাপত্তা", "Platform & security")],
   ];
+  // Mosque managers only see their mosques' times and calendar.
+  const tabs = isAdmin ? allTabs : allTabs.filter(([k]) => k === "mosques" || k === "jamaat-calendar");
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">{t("navAdmin")} {isSuperAdmin ? <span className="ms-2 rounded-full bg-[#C9A227] px-2 py-0.5 text-xs text-white">super_admin</span> : <span className="ms-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">admin</span>}</h2>
+        <h2 className="text-xl font-bold">{t("navAdmin")} {isSuperAdmin ? <span className="ms-2 rounded-full bg-[#C9A227] px-2 py-0.5 text-xs text-white">super_admin</span> : isAdmin ? <span className="ms-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">admin</span> : <span className="ms-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span>}</h2>
       </div>
       <nav className="flex flex-wrap gap-1 border-b border-gray-200 pb-2 dark:border-slate-700">
         {tabs.map(([to, label]) => (
@@ -854,6 +936,12 @@ const AdminDashboard = () => {
         ))}
       </nav>
       <div className="space-y-4">
+        {!isAdmin ? (
+          <Routes>
+            <Route path="jamaat-calendar" element={<JamaatCalendarAdmin />} />
+            <Route path="*" element={<Mosques />} />
+          </Routes>
+        ) : (
         <Routes>
           <Route index element={<Overview />} />
           <Route path="users" element={<Users />} />
@@ -867,6 +955,7 @@ const AdminDashboard = () => {
           <Route path="ramadan" element={<Ramadan />} />
           <Route path="platform" element={<Platform />} />
         </Routes>
+        )}
       </div>
     </div>
   );

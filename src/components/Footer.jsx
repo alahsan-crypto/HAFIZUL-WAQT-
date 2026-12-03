@@ -34,8 +34,8 @@ const Footer = () => {
             <li><NavLink to="/namaz/calendar" className="hover:underline">মাসিক নামাজের ক্যালেন্ডার</NavLink></li>
             <li><NavLink to="/namaz/jamaat" className="hover:underline">জামাতের ক্যালেন্ডার</NavLink></li>
             <li><NavLink to="/namaz/tracker" className="hover:underline">ব্যক্তিগত নামাজ ট্র্যাকার</NavLink></li>
-            <li><NavLink to="/namaz/notifications" className="hover:underline">রিমাইন্ডার ও নোটিফিকেশন</NavLink></li>
-            <li><NavLink to="/namaz/settings" className="hover:underline">লোকেশন ও হিসাব সেটিংস</NavLink></li>
+            <li><NavLink to="/namaz/report" className="hover:underline">অগ্রগতির রিপোর্ট</NavLink></li>
+            <li><NavLink to="/namaz/notifications" className="hover:underline">রিমাইন্ডার (জেলা ও মসজিদ)</NavLink></li>
             <li>
               <a
                 href="https://alahsanfoundation.site"

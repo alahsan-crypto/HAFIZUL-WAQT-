@@ -25,9 +25,8 @@ const OneTapReminder = ({ jamaat }) => {
   const { loaded, jp, mosque, reload } = jamaat;
   const policy = jamaatPolicy(platform?.jamaat_reminders);
   const every = localNumber(policy.repeat_minutes, lang);
-  const promise = policy.start_from_waqt
-    ? L(`নামাজের ওয়াক্ত শুরু হলেই আজান, তারপর জামাত শুরু হওয়া পর্যন্ত ${every} মিনিট পর পর নোটিফিকেশন।`, `The adhan when the waqt begins, then a notification every ${policy.repeat_minutes} minutes until the jamaat.`)
-    : L(`জামাত শুরু হওয়া পর্যন্ত ${every} মিনিট পর পর নোটিফিকেশন।`, `A notification every ${policy.repeat_minutes} minutes until the jamaat.`);
+  const promise = L(`ওয়াক্ত শুরু থেকে জামাত পর্যন্ত ${every} মিনিট পর পর নোটিফিকেশন, আজানের সময় আজান বাজবে। মাগরিবে ওয়াক্তের ${localNumber(policy.maghrib_lead_minutes, lang)} মিনিট আগে থেকে।`,
+    `A notification every ${policy.repeat_minutes} minutes from the waqt until the jamaat, and the adhan at adhan time. For Maghrib, from ${policy.maghrib_lead_minutes} minutes before the waqt.`);
 
   const shell = (children, tone = "blue") => (
     <Card className={tone === "green"
@@ -38,7 +37,7 @@ const OneTapReminder = ({ jamaat }) => {
   );
   const Ask = ({ action }) => shell(<>
     <div className="min-w-0 flex-1">
-      <p className="text-lg font-semibold">🕌 {L("নামাজের রিমাইন্ডার পেতে চাই", "I want prayer reminders")}</p>
+      <p className="text-lg font-semibold">{L("নামাজের রিমাইন্ডার পেতে চাই", "I want prayer reminders")}</p>
       <p className="text-sm text-gray-600 dark:text-slate-300">{promise} {L("শুধু অনুমতি দিন, বাকি সব নিজে থেকে চলবে।", "Just give permission; everything else runs by itself.")}</p>
     </div>
     {action}
@@ -47,7 +46,7 @@ const OneTapReminder = ({ jamaat }) => {
   if (!user) {
     return <Ask action={
       <Link to="/namaz/login" onClick={() => { try { localStorage.setItem(WANT_KEY, "1"); } catch { /* ignore */ } }}
-        className="inline-flex min-h-[48px] items-center rounded-xl bg-primary px-6 text-base font-semibold text-white">✅ {L("অনুমতি দিন", "Allow")}</Link>
+        className="inline-flex min-h-[48px] items-center rounded-xl bg-primary px-6 text-base font-semibold text-white">{L("অনুমতি দিন", "Allow")}</Link>
     } />;
   }
   if (!loaded) return null;
@@ -94,20 +93,20 @@ const OneTapReminder = ({ jamaat }) => {
 
   if (!jp?.enabled) {
     return <Ask action={
-      <Button className="!min-h-[48px] !rounded-xl !px-6 !text-base" onClick={turnOn} disabled={busy}>{busy ? "…" : `✅ ${L("অনুমতি দিন", "Allow")}`}</Button>
+      <Button className="!min-h-[48px] !rounded-xl !px-6 !text-base" onClick={turnOn} disabled={busy}>{busy ? "…" : L("অনুমতি দিন", "Allow")}</Button>
     } />;
   }
 
   return shell(<>
     <div className="min-w-0 flex-1">
-      <p className="font-semibold text-green-800 dark:text-green-200">✅ {L("রিমাইন্ডার চালু আছে", "Reminders are on")}</p>
+      <p className="font-semibold text-green-800 dark:text-green-200">{L("রিমাইন্ডার চালু আছে", "Reminders are on")}</p>
       <p className="text-sm text-gray-600 dark:text-slate-300">
-        {mosque ? `🕌 ${mosque.name} · ` : ""}{promise}
-        {!mosque && <> {L("জামাতের সময় অ্যাডমিন মসজিদ ঠিক করে দিলেই শুরু হবে।", "Jamaat reminders start once the admin sets a mosque.")}</>}
+        {mosque ? `${mosque.name} · ` : ""}{promise}
+        {!mosque && <> {L("রিমাইন্ডার পেজ থেকে আপনার মসজিদ বেছে নিন।", "Pick your mosque on the Reminders page.")}</>}
       </p>
     </div>
     <div className="flex flex-wrap gap-2">
-      <Link to="/namaz/report" className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium dark:border-slate-600 dark:bg-slate-800">📊 {L("আমার রিপোর্ট", "My report")}</Link>
+      <Link to="/namaz/report" className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium dark:border-slate-600 dark:bg-slate-800">{L("আমার রিপোর্ট", "My report")}</Link>
       <Button variant="ghost" onClick={turnOff} disabled={busy}>{L("বন্ধ করুন", "Turn off")}</Button>
     </div>
   </>, "green");

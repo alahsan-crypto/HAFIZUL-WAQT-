@@ -98,16 +98,22 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
           : [{ action: "going", title: "✅ নামাজে যাচ্ছি" }, { action: "later", title: "⏰ পরে পড়ব" }])
         : (en ? [{ action: "preparing", title: "🧎 Getting ready" }, { action: "later", title: "⏰ I'll pray later" }]
           : [{ action: "preparing", title: "🧎 প্রস্তুত হচ্ছি" }, { action: "later", title: "⏰ পরে পড়ব" }]);
-      // Every jamaat reminder (from the waqt until the jamaat) opens the app on the
-      // "time for prayer" pop-up, which plays the adhan.
-      const openUrl = job.payload?.prayer ? `/namaz?adhan=${job.payload.prayer}` : msg.link;
+      // The adhan message opens the pop-up that plays the adhan; the "get ready"
+      // reminders before it and the ones after it open the pop-up without the sound.
+      const isAdhan = Boolean(job.payload?.adhan);
+      const openUrl = job.payload?.prayer ? `/namaz?${isAdhan ? "adhan" : "prayer"}=${job.payload.prayer}` : msg.link;
       const payload = JSON.stringify(job.kind === "jamaat_reminder" && msg.token
         ? {
           title: msg.title, body: msg.body, url: openUrl, tag: job.payload?.tag || job.idempotency_key, requireInteraction: true,
-          vibrate: [300, 150, 300, 150, 600], actions,
+          adhan: isAdhan, step: job.payload?.step || null,
+          // Alarm-like vibration for the adhan, a shorter one for the reminders.
+          vibrate: isAdhan ? [800, 300, 800, 300, 800, 300, 1200] : [300, 150, 300, 150, 600], actions,
           respond: { url: respondFn, body: msg.token },
         }
-        : { title: msg.title, body: msg.body, url: job.kind === "prayer_reminder" && Number(job.payload?.minutes) === 0 ? `/namaz?adhan=${job.payload?.prayer}` : msg.link, tag: job.idempotency_key });
+        : job.kind === "prayer_reminder" && Number(job.payload?.minutes) === 0
+          // No mosque chosen: the adhan is called when the waqt begins.
+          ? { title: msg.title, body: msg.body, url: `/namaz?adhan=${job.payload?.prayer}`, tag: job.idempotency_key, adhan: true, requireInteraction: true, vibrate: [800, 300, 800, 300, 800, 300, 1200] }
+          : { title: msg.title, body: msg.body, url: msg.link, tag: job.idempotency_key });
       const logs: any[] = [];
       let anyOk = false, allGone = true;
       for (const s of devices) {

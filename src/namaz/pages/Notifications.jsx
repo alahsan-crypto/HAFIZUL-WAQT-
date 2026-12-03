@@ -1,187 +1,158 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { FaTrash } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../components/ui";
-import { VAPID_PUBLIC_KEY, currentSubscription, pushSupported, subscribePush, unsubscribePush } from "../lib/push";
+import OneTapReminder from "../components/OneTapReminder";
+import { useJamaat, announceJamaatChange } from "../hooks/useJamaat";
+import { BD_DISTRICTS, BD_DIVISIONS } from "../data/bangladesh";
+import { zonedDateString } from "../lib/prayer";
 import { adhanSoundOn, adhanUrl, playAdhan, setAdhanSound, stopAdhan } from "../lib/adhan";
-import JamaatSettings from "../components/JamaatSettings";
-import SetupGuide from "../components/SetupGuide";
 
-// Kept simple on purpose: one notification at the start of every waqt (with the
-// adhan), then the jamaat stream every few minutes until the jamaat. The old
-// per-prayer offset grid, email, Jumu'ah/Sehri/Iftar extras and delivery log
-// were removed from this page.
-const AT_WAQT = { fajr: [0], dhuhr: [0], asr: [0], maghrib: [0], isha: [0] };
-
+/**
+ * Reminders, kept to what a user actually needs:
+ *  1. one "Allow" button (the browser asks for notification permission once);
+ *  2. their district (prayer times) and their mosque (adhan and jamaat times);
+ *  3. optionally, a copy by email (Gmail).
+ * Everything else (how often, from when, adhan time, jamaat time) is set by the admin.
+ */
 const Notifications = () => {
-  const { t, lang, user, supabase, platform } = useNamaz();
+  const { lang, user, supabase, platform, activeLocation, addLocation, timeZone, isAdmin, managedMosques } = useNamaz();
+  const L = (bn, en) => (lang === "en" ? en : bn);
+  const today = zonedDateString(new Date(), timeZone);
+  const jamaat = useJamaat(today);
+
+  const [mosques, setMosques] = useState([]);
+  const [mosqueId, setMosqueId] = useState("");
+  const [division, setDivision] = useState("");
+  const [district, setDistrict] = useState("");
   const [prefs, setPrefs] = useState(null);
-  const [consent, setConsent] = useState(false);
-  const [devices, setDevices] = useState([]);
-  const [thisEndpoint, setThisEndpoint] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [logs, setLogs] = useState([]);
   const [soundOn, setSoundOn] = useState(adhanSoundOn());
-  const [jamaat, setJamaat] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!supabase || !user) return;
-    const [p, d, l, j] = await Promise.all([
-      supabase.from("notification_preferences").select("*").eq("user_id", user.id).maybeSingle(),
-      supabase.from("push_subscriptions").select("id,endpoint,device_label,is_active,last_success_at,created_at").eq("user_id", user.id).order("created_at"),
-      supabase.from("notification_logs").select("id,channel,status,provider,error,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
-      supabase.from("jamaat_preferences").select("enabled,mosque_id,custom_times").eq("user_id", user.id).maybeSingle(),
-    ]);
-    setJamaat(j.data || null);
-    setPrefs(p.data || { prayer_offsets: { fajr: [15, 0], dhuhr: [0], asr: [0], maghrib: [0], isha: [0] }, in_app_enabled: true, language: lang === "en" ? "en" : "bn" });
-    setConsent(Boolean(p.data?.email_consent_at || p.data?.push_consent_at));
-    setDevices(d.data || []);
-    setLogs(l.data || []);
-    const sub = await currentSubscription().catch(() => null);
-    setThisEndpoint(sub?.endpoint || null);
-  }, [supabase, user, lang]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const d = BD_DISTRICTS.find((x) => x.name === activeLocation?.district || x.name === activeLocation?.city);
+    if (d) { setDivision(d.division); setDistrict(d.name); }
+  }, [activeLocation]);
 
-  if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/namaz/login">{t("login")}</Link>}>{t("loginForReminders")}</Notice>;
-  if (!prefs) return <Card>{t("loading")}</Card>;
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.from("mosques").select("id,name,area,is_default").eq("is_active", true).order("name").then(({ data }) => setMosques(data || []));
+    if (user) supabase.from("notification_preferences").select("*").eq("user_id", user.id).maybeSingle().then(({ data }) => setPrefs(data || {}));
+  }, [supabase, user]);
+  useEffect(() => { setMosqueId(jamaat.jp?.mosque_id || ""); }, [jamaat.jp?.mosque_id]);
 
-  const set = (k, v) => setPrefs((p) => ({ ...p, [k]: v }));
-  const save = async () => {
-    if (prefs.push_enabled && !consent) return toast.error(t("consent"));
+  const districts = useMemo(() => BD_DISTRICTS.filter((d) => d.division === division).sort((a, b) => a.name.localeCompare(b.name)), [division]);
+  const defaultMosque = mosques.find((m) => m.is_default) || null;
+
+  const saveDistrict = async (name) => {
+    setDistrict(name);
+    const d = BD_DISTRICTS.find((x) => x.name === name);
+    if (!d) return;
+    const div = BD_DIVISIONS.find((x) => x.id === d.division);
+    try {
+      await addLocation({
+        label: lang === "en" ? `${d.name}, Bangladesh` : `${d.bn}, বাংলাদেশ`, city: d.name, district: d.name, division: div?.name,
+        country: "Bangladesh", country_code: "BD", latitude: d.lat, longitude: d.lng, timezone: "Asia/Dhaka", source: "manual",
+      }, true);
+      toast.success(L("জেলা সংরক্ষণ হয়েছে, নামাজের সময় এই জেলা অনুযায়ী দেখাবে", "District saved; prayer times now follow it"));
+    } catch (e) { toast.error(e?.message || L("সমস্যা হয়েছে", "Something went wrong")); }
+  };
+
+  const saveMosque = async (id) => {
+    setMosqueId(id);
+    if (!user) return;
+    const { error } = await supabase.from("jamaat_preferences").upsert({ user_id: user.id, mosque_id: id || null }, { onConflict: "user_id" });
+    if (error) return toast.error(error.message);
+    toast.success(L("মসজিদ সংরক্ষণ হয়েছে", "Mosque saved"));
+    announceJamaatChange(); jamaat.reload();
+  };
+
+  const setEmail = async (on) => {
     setBusy(true);
-    const row = {
-      user_id: user.id, email_enabled: false, push_enabled: !!prefs.push_enabled, in_app_enabled: !!prefs.in_app_enabled,
-      language: prefs.language || "bn", prayer_offsets: AT_WAQT,
-      jumuah_enabled: false, sehri_enabled: false, iftar_enabled: false,
-      announcements_enabled: !!prefs.announcements_enabled,
-    };
-    const { error } = await supabase.from("notification_preferences").upsert(row, { onConflict: "user_id" });
+    const row = { user_id: user.id, email_enabled: on };
+    if (on) row.email_consent_at = prefs?.email_consent_at || new Date().toISOString();
+    const { data, error } = await supabase.from("notification_preferences").upsert(row, { onConflict: "user_id" }).select().maybeSingle();
     setBusy(false);
     if (error) return toast.error(error.message);
-    toast.success(t("saved")); load();
+    setPrefs(data || { ...prefs, ...row });
+    toast.success(on ? L("আজানের সময় ইমেইলেও বার্তা যাবে", "You'll also get an email at the adhan") : L("ইমেইল বন্ধ করা হলো", "Email turned off"));
   };
 
-  const enablePush = async () => {
-    setBusy(true);
-    try { await subscribePush(supabase, user.id); if (!prefs.push_enabled) set("push_enabled", true); toast.success(t("saved")); await load(); }
-    catch (e) { toast.error(e.message === "unsupported" ? t("pushUnsupported") : e.message === "blocked" ? t("pushBlocked") : e.message === "not_configured" ? t("pushNotConfigured") : e.message); }
-    finally { setBusy(false); }
-  };
-  const disablePush = async () => { setBusy(true); try { await unsubscribePush(supabase); await load(); } finally { setBusy(false); } };
-  const removeDevice = async (id) => { await supabase.from("push_subscriptions").delete().eq("id", id); load(); };
-  const toggleSound = (v) => { setAdhanSound(v); setSoundOn(v); if (!v) stopAdhan(); };
-  const testAdhan = async () => {
-    const ok = await playAdhan(adhanUrl(platform));
-    if (!ok) toast.error(L("ব্রাউজার শব্দ চালাতে দেয়নি। আবার চাপুন।", "The browser blocked the sound. Tap again."));
-  };
   const sendTest = async () => {
     setBusy(true);
-    const { data, error } = await supabase.functions.invoke("notification-test", { body: { language: prefs.language } });
+    const { error } = await supabase.functions.invoke("notification-test", { body: { language: lang === "en" ? "en" : "bn" } });
     setBusy(false);
-    if (error) return toast.error(error.message || t("error"));
-    toast.success(`${t("testQueued")} ${data?.channels ? `(${data.channels.join(", ")})` : ""}`);
-    setTimeout(load, 4000);
+    if (error) return toast.error(error.message || L("সমস্যা হয়েছে", "Something went wrong"));
+    toast.success(L("পরীক্ষামূলক নোটিফিকেশন পাঠানো হয়েছে, কয়েক সেকেন্ডের মধ্যে আসবে", "Test sent; it should arrive within seconds"));
   };
-
-  const globalPaused = platform.notifications_global?.paused;
-  const L = (bn, en) => (lang === "en" ? en : bn);
-  const inFrame = typeof window !== "undefined" && window.top !== window.self;
-  const pushReady = pushSupported() && Boolean(VAPID_PUBLIC_KEY);
-  const pushSaved = Boolean(prefs.id && prefs.push_enabled);
-  const jamaatReady = Boolean(jamaat?.enabled && (jamaat.mosque_id || Object.values(jamaat.custom_times || {}).some(Boolean)));
-  const testSent = logs.some((l) => l.channel === "push" && l.status === "sent");
-  const guideSteps = [
-    {
-      title: L("অ্যাপটি আলাদা ট্যাবে খুলুন বা হোম স্ক্রিনে যোগ করুন", "Open the app in its own tab or add it to your home screen"),
-      body: inFrame
-        ? L("এখন অ্যাপটি অন্য পেজের ভেতরে খোলা, এখানে ব্রাউজার নোটিফিকেশনের অনুমতি চায় না। ওয়েবসাইটটি সরাসরি ব্রাউজারে খুলুন।", "The app is open inside another page, where browsers won't ask for notification permission. Open the website directly in your browser.")
-        : L("ভালো ফল পেতে ব্রাউজারের মেনু (⋮) থেকে \"হোম স্ক্রিনে যোগ করুন\" / \"Install app\" চাপুন। আইফোনে Safari-র শেয়ার বাটন → \"Add to Home Screen\" দিয়ে খুলতে হবে (iOS ১৬.৪ বা নতুন)।", "For best results use the browser menu (⋮) → \"Add to Home screen\" / \"Install app\". On iPhone, use Safari Share → \"Add to Home Screen\" and open it from there (iOS 16.4+)."),
-      done: inFrame ? false : undefined,
-    },
-    {
-      title: L("\"পুশ নোটিফিকেশন\" চালু করে সম্মতি দিন ও সংরক্ষণ করুন", "Turn on \"Push\", tick consent and save"),
-      body: L("নিচের \"চ্যানেল\" অংশে পুশ টগল চালু করুন, সম্মতির বক্সে টিক দিন, তারপর \"সংরক্ষণ\" চাপুন।", "In the Channels card below, switch on Push, tick the consent box, then press Save."),
-      done: pushSaved,
-    },
-    {
-      title: L("এই ফোনে পুশ চালু করুন", "Enable push on this device"),
-      body: !pushSupported()
-        ? L("এই ব্রাউজার পুশ সমর্থন করে না। Chrome (অ্যান্ড্রয়েড) বা হোম স্ক্রিনে যোগ করা Safari (আইফোন) ব্যবহার করুন।", "This browser doesn't support push. Use Chrome on Android, or Safari added to the home screen on iPhone.")
-        : L("নিচের বাটনে চাপুন, ব্রাউজার জিজ্ঞেস করলে \"Allow / অনুমতি দিন\" চাপুন। প্রতিটি ফোন বা কম্পিউটারে আলাদা করে একবার করতে হয়।", "Tap the button below and choose \"Allow\" when the browser asks. Do this once on every phone or computer."),
-      done: Boolean(thisEndpoint),
-      action: pushReady && !inFrame ? <Button onClick={enablePush} disabled={busy}>🔔 {t("enablePush")}</Button> : null,
-    },
-    {
-      title: L("জামাতের রিমাইন্ডার চালু করে মসজিদ বেছে নিন", "Turn on jamaat reminders and pick your mosque"),
-      body: L("নিচের \"জামাতের রিমাইন্ডার\" অংশে টগল চালু করুন, তালিকা থেকে আপনার মসজিদ বেছে নিন, তারপর \"সংরক্ষণ\" চাপুন। ওয়াক্ত শুরু থেকে জামাত পর্যন্ত কত মিনিট পর পর মনে করাবে, তা অ্যাডমিন ঠিক করেন।", "In the Jamaat reminders card, switch it on, pick your mosque, then press Save. How often it reminds from the waqt to the jamaat is set by the admin."),
-      done: jamaatReady,
-    },
-    {
-      title: L("একটি পরীক্ষামূলক নোটিফিকেশন পাঠান", "Send a test notification"),
-      body: L("কয়েক সেকেন্ডের মধ্যে ফোনে নোটিফিকেশন আসা উচিত। নিচের \"ডেলিভারি ইতিহাস\"-এ ফলাফল দেখা যাবে।", "A notification should arrive within a few seconds. Check the result in Delivery history below."),
-      done: testSent,
-      action: prefs.id ? <Button variant="outline" onClick={sendTest} disabled={busy}>{t("sendTest")}</Button> : null,
-    },
-  ];
+  const testAdhan = async () => {
+    if (!(await playAdhan(adhanUrl(platform)))) toast.error(L("ব্রাউজার শব্দ চালাতে দেয়নি। আবার চাপুন।", "The browser blocked the sound. Tap again."));
+  };
+  const toggleSound = (v) => { setAdhanSound(v); setSoundOn(v); if (!v) stopAdhan(); };
 
   return (
     <>
-      {globalPaused && <Notice tone="gold">⏸ {t("remindersTitle")}: paused by administrator</Notice>}
-      {prefs.admin_paused && <Notice tone="gold">⏸ Your reminders were paused by an administrator.</Notice>}
-      <SetupGuide
-        lang={lang}
-        title={L("নোটিফিকেশন সেটআপ গাইড", "Notification setup guide")}
-        doneLabel={L("সব প্রস্তুত", "All set")}
-        steps={guideSteps}
-        tip={L("নোটিফিকেশন না এলে: ব্রাউজারের সাইট সেটিংসে (ঠিকানার পাশে 🔒) নোটিফিকেশন \"Allow\" করুন, ফোনের ব্যাটারি সেভার থেকে ব্রাউজারকে বাদ দিন, তারপর আবার ৩ নম্বর ধাপ করুন।", "No notification? Allow notifications in the browser's site settings (🔒 next to the address), exclude the browser from battery saver, then repeat step 3.")}
-      />
+      {platform.notifications_global?.paused && <Notice tone="gold">{L("অ্যাডমিন সাময়িকভাবে রিমাইন্ডার বন্ধ রেখেছেন।", "Reminders are paused by the administrator.")}</Notice>}
+      <OneTapReminder jamaat={jamaat} />
+      {!isAdmin && managedMosques?.length > 0 && (
+        <Notice tone="blue" action={<Link to="/namaz/admin/mosques" className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white">{L("খুলুন", "Open")}</Link>}>
+          {L("আপনি মসজিদের আজান ও জামাতের সময় পরিচালনা করতে পারেন।", "You can manage your mosque's adhan and jamaat times.")}
+        </Notice>
+      )}
+
       <Card>
-        <SectionTitle>{t("channels")}</SectionTitle>
-        <div className="divide-y divide-gray-100 dark:divide-slate-700">
-          <Toggle label={t("push")} description={L("ফোন বা কম্পিউটারে নোটিফিকেশন — অ্যাপ বন্ধ থাকলেও আসবে।", "Notifications on your phone or computer, even when the app is closed.")} checked={prefs.push_enabled} onChange={(v) => set("push_enabled", v)} />
-          <Toggle label={L("অ্যাপের ভেতরে পপ-আপ ও ইনবক্স", "In-app pop-up and inbox")} description={L("অ্যাপ খোলা থাকলে \"নামাজের সময় হয়েছে\" পপ-আপ আসবে, বার্তা ইনবক্সে জমা থাকবে।", "While the app is open a \"Time for prayer\" pop-up appears; messages are kept in the inbox.")} checked={prefs.in_app_enabled} onChange={(v) => set("in_app_enabled", v)} />
-          <Toggle label={L("আজানের ধ্বনি", "Adhan sound")} description={L("অ্যাপ খোলা থাকলে প্রতিটি রিমাইন্ডারের সাথে আজান বাজবে (এই ডিভাইসে)।", "Plays the adhan with every reminder while the app is open (this device).")} checked={soundOn} onChange={toggleSound} />
-          <Toggle label={t("announcements")} checked={prefs.announcements_enabled} onChange={(v) => set("announcements_enabled", v)} />
-        </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Field label={t("emailLang")}>
-            <select className={inputCls} value={prefs.language || "bn"} onChange={(e) => set("language", e.target.value)}>
-              <option value="bn">বাংলা</option><option value="en">English</option>
+        <SectionTitle>{L("আমার জেলা ও মসজিদ", "My district and mosque")}</SectionTitle>
+        <p className="mb-3 text-sm text-gray-600 dark:text-slate-300">
+          {L("জেলা অনুযায়ী ওয়াক্তের সময় আসে। মসজিদ অনুযায়ী আজান ও জামাতের সময় আসে, যা অ্যাডমিন ঠিক করেন।", "Waqt times follow your district. Adhan and jamaat times follow your mosque and are set by the admin.")}
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label={L("বিভাগ", "Division")}>
+            <select className={inputCls} value={division} onChange={(e) => { setDivision(e.target.value); setDistrict(""); }}>
+              <option value="">—</option>
+              {BD_DIVISIONS.map((d) => <option key={d.id} value={d.id}>{lang === "en" ? d.name : d.bn}</option>)}
+            </select>
+          </Field>
+          <Field label={L("জেলা", "District")}>
+            <select className={inputCls} value={district} disabled={!division} onChange={(e) => saveDistrict(e.target.value)}>
+              <option value="">—</option>
+              {districts.map((d) => <option key={d.name} value={d.name}>{lang === "en" ? d.name : d.bn}</option>)}
+            </select>
+          </Field>
+          <Field label={L("আমার মসজিদ", "My mosque")}>
+            <select className={inputCls} value={mosqueId} disabled={!user} onChange={(e) => saveMosque(e.target.value)}>
+              <option value="">{defaultMosque ? L(`অ্যাডমিনের নির্ধারিত (${defaultMosque.name})`, `Admin's default (${defaultMosque.name})`) : L("মসজিদ বেছে নিন", "Pick a mosque")}</option>
+              {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}{m.area ? ` (${m.area})` : ""}</option>)}
             </select>
           </Field>
         </div>
-        <label className="mt-4 flex items-start gap-2 text-sm">
-          <input type="checkbox" className="checkbox checkbox-primary checkbox-sm mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-          <span>{t("consent")}</span>
-        </label>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={save} disabled={busy}>{t("save")}</Button>
-          <Button variant="outline" onClick={sendTest} disabled={busy}>{t("sendTest")}</Button>
-          <Button variant="ghost" onClick={testAdhan}>▶ {L("আজান পরীক্ষা করুন", "Test adhan")}</Button>
-        </div>
+        {!user && <p className="mt-2 text-xs text-gray-500">{L("মসজিদ বেছে নিতে লগইন করুন।", "Sign in to pick a mosque.")}</p>}
       </Card>
 
-      <JamaatSettings onSaved={load} channelsOn={Boolean(prefs.id && (prefs.push_enabled || prefs.in_app_enabled))} />
+      {user && prefs && (
+        <Card>
+          <SectionTitle>{L("ইমেইলেও বার্তা (ঐচ্ছিক)", "Also by email (optional)")}</SectionTitle>
+          <Toggle
+            label={L("আজানের সময় আমার ইমেইলে (Gmail) বার্তা পাঠান", "Email me (Gmail) at the adhan")}
+            description={L(`${user.email || ""} ঠিকানায় প্রতি ওয়াক্তে একটি বার্তা যাবে। ইমেইল যাচাই করা থাকতে হবে।`, `One message per prayer to ${user.email || ""}. Your email must be verified.`)}
+            checked={Boolean(prefs.email_enabled)} disabled={busy} onChange={setEmail} />
+        </Card>
+      )}
 
-      <Card>
-        <SectionTitle>{t("devices")}</SectionTitle>
-        {!pushSupported() ? <Notice tone="gold">{t("pushUnsupported")}</Notice> : !VAPID_PUBLIC_KEY ? <Notice tone="gold">{t("pushNotConfigured")}</Notice> : (
-          <div className="mb-3">{thisEndpoint ? <Button variant="outline" onClick={disablePush} disabled={busy}>{t("disablePush")}</Button> : <Button onClick={enablePush} disabled={busy}>{t("enablePush")}</Button>}</div>
-        )}
-        {devices.length === 0 ? <p className="text-sm text-gray-500">{t("noData")}</p> : (
-          <ul className="divide-y divide-gray-100 text-sm dark:divide-slate-700">
-            {devices.map((d) => (
-              <li key={d.id} className="flex items-center justify-between py-2">
-                <span>{d.device_label || "Device"} {d.endpoint === thisEndpoint && <span className="ms-1 rounded-full bg-blue-100 px-2 text-xs text-blue-700">✓</span>} {!d.is_active && <span className="text-xs text-red-500">(inactive)</span>}</span>
-                <Button variant="ghost" className="text-red-600" onClick={() => removeDevice(d.id)} aria-label={t("remove")}><FaTrash /></Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
+      {user && (
+        <Card>
+          <SectionTitle>{L("পরীক্ষা করুন", "Check it works")}</SectionTitle>
+          <Toggle label={L("এই ফোনে আজানের শব্দ", "Adhan sound on this device")} checked={soundOn} onChange={toggleSound} />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="outline" onClick={sendTest} disabled={busy}>{L("পরীক্ষামূলক নোটিফিকেশন", "Send a test notification")}</Button>
+            <Button variant="ghost" onClick={testAdhan}>{L("আজান শুনে দেখুন", "Play the adhan")}</Button>
+          </div>
+          <p className="mt-3 text-xs text-gray-500 dark:text-slate-400">
+            {L("অ্যাপ বন্ধ থাকলেও নোটিফিকেশন পেতে ব্রাউজারের মেনু থেকে \"Install app\" / \"হোম স্ক্রিনে যোগ করুন\" চাপুন (আইফোনে Safari → শেয়ার → Add to Home Screen)। নোটিফিকেশন না এলে ফোনের ব্যাটারি সেভার থেকে অ্যাপটি বাদ দিন।",
+              "To get reminders while the app is closed, use the browser menu → \"Install app\" / \"Add to Home screen\" (iPhone: Safari → Share → Add to Home Screen). If nothing arrives, exclude the app from battery saver.")}
+          </p>
+        </Card>
+      )}
     </>
   );
 };
