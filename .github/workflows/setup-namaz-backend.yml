@@ -11,7 +11,7 @@ on:
     inputs:
       site_url:
         description: "Live site address (used in email links)"
-        default: "https://alahsanonation-yg9f.vercel.app"
+        default: "https://alahsanonation-nu.vercel.app"
         required: true
       vapid_subject:
         description: "Contact email for Web Push"
