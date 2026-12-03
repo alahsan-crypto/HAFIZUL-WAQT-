@@ -102,44 +102,79 @@ reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
 set role authenticated;
 do $$ begin
-  perform public.admin_set_role('00000000-0000-0000-0000-00000000000a', 'admin', true);
+  -- Sub-admin roles are disabled: nobody, not even the super admin, can grant them.
+  begin
+    perform public.admin_set_role('00000000-0000-0000-0000-00000000000a', 'admin', true);
+    raise exception 'FAIL: super admin granted a sub-admin role';
+  exception when insufficient_privilege then null; end;
   begin
     perform public.admin_set_role('00000000-0000-0000-0000-00000000000b', 'super_admin', true);
     raise exception 'FAIL: granted super_admin';
   exception when insufficient_privilege then null; end;
-  begin
-    perform public.admin_set_role('00000000-0000-0000-0000-0000000000ff', 'admin', false);
-    raise exception 'FAIL: changed own role';
-  exception when insufficient_privilege then null; end;
   update public.platform_settings set value = '{"paused":false,"email":true,"push":true,"in_app":true}' where key = 'notifications_global';
-  assert (select count(*) from public.admin_audit_logs) >= 2, 'audit logs written';
+  assert (select count(*) from public.admin_audit_logs) >= 1, 'audit logs written';
   assert (select count(*) from public.admin_list_users()) = 3, 'super admin lists users';
+  assert (select count(*) from public.profiles) = 3, 'super admin sees all profiles';
   raise notice 'PASS super admin';
 end $$;
 reset role;
 
--- ---------- Subordinate admin (A) ----------
+-- ---------- Legacy sub-admin (A) has no admin access any more ----------
+-- A row left over from before this change must not grant anything.
+insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-00000000000a', 'admin')
+  on conflict do nothing;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set role authenticated;
 do $$ declare n int; begin
-  assert (select count(*) from public.profiles) = 3, 'admin sees all profiles';
+  assert not public.is_admin(), 'legacy sub-admin is not an admin';
+  assert (select count(*) from public.profiles) = 1, 'legacy sub-admin sees only own profile';
+  begin
+    perform public.admin_list_users();
+    raise exception 'FAIL: legacy sub-admin listed users';
+  exception when insufficient_privilege then null; end;
   begin
     perform public.admin_set_role('00000000-0000-0000-0000-00000000000b', 'admin', true);
-    raise exception 'FAIL: admin granted admin';
+    raise exception 'FAIL: legacy sub-admin granted admin';
   exception when insufficient_privilege then null; end;
   begin
     perform public.admin_set_user_active('00000000-0000-0000-0000-0000000000ff', false);
-    raise exception 'FAIL: admin deactivated owner';
+    raise exception 'FAIL: legacy sub-admin deactivated owner';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.admin_set_user_notification_pause('00000000-0000-0000-0000-00000000000b', true);
+    raise exception 'FAIL: legacy sub-admin paused a user';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.announcements (title_bn, body_bn, is_published) values ('ঘোষণা', 'বিস্তারিত', true);
+    raise exception 'FAIL: legacy sub-admin published an announcement';
   exception when insufficient_privilege then null; end;
   update public.platform_settings set value = '{}' where key = 'notifications_global';
   get diagnostics n = row_count;
-  assert n = 0, 'admin cannot change platform settings';
-  assert (select count(*) from public.admin_audit_logs) = 0, 'admin cannot read audit logs';
-  insert into public.announcements (title_bn, body_bn, is_published) values ('ঘোষণা', 'বিস্তারিত', true);
-  perform public.admin_set_user_notification_pause('00000000-0000-0000-0000-00000000000b', true);
-  raise notice 'PASS subordinate admin';
+  assert n = 0, 'legacy sub-admin cannot change platform settings';
+  assert (select count(*) from public.admin_audit_logs) = 0, 'legacy sub-admin cannot read audit logs';
+  raise notice 'PASS legacy sub-admin has no admin access';
 end $$;
 reset role;
+
+-- ---------- Gmail: thanks + welcome are queued by the database ----------
+do $$ begin
+  assert (select count(*) from public.notification_jobs
+           where user_id = '00000000-0000-0000-0000-00000000000a' and kind = 'prayed_thanks') = 1,
+         'thanks email queued when A marked fajr on_time';
+  assert (select count(*) from public.notification_jobs
+           where user_id = '00000000-0000-0000-0000-00000000000b' and kind = 'prayed_thanks') = 0,
+         'no thanks email without consent';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ begin
+  assert public.claim_welcome_email(), 'first sign-in claims the welcome email';
+  assert not public.claim_welcome_email(), 'welcome email is claimed only once';
+  raise notice 'PASS gmail thanks and welcome queue';
+end $$;
+reset role;
+-- Clear the Gmail jobs so the queue test below starts from an empty queue.
+delete from public.notification_jobs;
 
 -- ---------- Queue: duplicates + claim ----------
 set role service_role;
@@ -168,7 +203,7 @@ do $$ begin
   raise notice 'PASS mosques public read';
 end $$;
 reset role;
--- user B (plain user; A was promoted to admin earlier in this file)
+-- user B (plain user)
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 set role authenticated;
 do $$ begin
@@ -258,21 +293,20 @@ reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 set role authenticated;
 do $$ begin
+  -- Mosque-manager rights are disabled: only the super admin edits mosques.
   update public.mosques set adhan_times = '{"dhuhr":"12:45"}', name = 'Renamed', is_default = false where id = '00000000-0000-0000-0000-0000000000a1';
   update public.mosques set adhan_times = '{"dhuhr":"12:00"}' where id = '00000000-0000-0000-0000-0000000000a2';
-  insert into public.mosque_jamaat_calendar (mosque_id, jamaat_date, adhan_times) values ('00000000-0000-0000-0000-0000000000a1', '2026-12-07', '{"dhuhr":"12:30"}');
   begin
-    insert into public.mosque_jamaat_calendar (mosque_id, jamaat_date) values ('00000000-0000-0000-0000-0000000000a2', '2026-12-07');
-    raise exception 'FAIL: manager wrote another mosque''s calendar';
+    insert into public.mosque_jamaat_calendar (mosque_id, jamaat_date, adhan_times) values ('00000000-0000-0000-0000-0000000000a1', '2026-12-07', '{"dhuhr":"12:30"}');
+    raise exception 'FAIL: legacy mosque manager wrote the calendar';
   exception when insufficient_privilege then null; end;
-  assert (select count(*) from public.mosque_managers) = 1, 'manager sees own assignment';
 end $$;
 reset role;
 do $$ begin
-  assert (select adhan_times->>'dhuhr' from public.mosques where id = '00000000-0000-0000-0000-0000000000a1') = '12:45', 'manager changed adhan time';
+  assert coalesce((select adhan_times->>'dhuhr' from public.mosques where id = '00000000-0000-0000-0000-0000000000a1'), '') <> '12:45', 'legacy manager cannot change adhan time';
   assert (select name from public.mosques where id = '00000000-0000-0000-0000-0000000000a1') <> 'Renamed', 'manager cannot rename';
   assert (select is_default from public.mosques where id = '00000000-0000-0000-0000-0000000000a1'), 'manager cannot change default';
   assert (select adhan_times from public.mosques where id = '00000000-0000-0000-0000-0000000000a2') = '{}'::jsonb, 'manager cannot touch another mosque';
-  raise notice 'PASS mosque managers edit only their mosque''s times';
+  raise notice 'PASS legacy mosque managers have no edit rights';
 end $$;
 select 'ALL RLS TESTS PASSED' as result;
