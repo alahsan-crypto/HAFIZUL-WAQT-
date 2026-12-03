@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../components/ui";
@@ -17,7 +16,7 @@ import { adhanSoundOn, adhanUrl, playAdhan, setAdhanSound, stopAdhan } from "../
  * Everything else (how often, from when, adhan time, jamaat time) is set by the admin.
  */
 const Notifications = () => {
-  const { lang, user, supabase, platform, activeLocation, addLocation, timeZone, isAdmin, managedMosques } = useNamaz();
+  const { lang, user, supabase, platform, activeLocation, addLocation, timeZone } = useNamaz();
   const L = (bn, en) => (lang === "en" ? en : bn);
   const today = zonedDateString(new Date(), timeZone);
   const jamaat = useJamaat(today);
@@ -95,11 +94,6 @@ const Notifications = () => {
     <>
       {platform.notifications_global?.paused && <Notice tone="gold">{L("অ্যাডমিন সাময়িকভাবে রিমাইন্ডার বন্ধ রেখেছেন।", "Reminders are paused by the administrator.")}</Notice>}
       <OneTapReminder jamaat={jamaat} />
-      {!isAdmin && managedMosques?.length > 0 && (
-        <Notice tone="blue" action={<Link to="/namaz/admin/mosques" className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white">{L("খুলুন", "Open")}</Link>}>
-          {L("আপনি মসজিদের আজান ও জামাতের সময় পরিচালনা করতে পারেন।", "You can manage your mosque's adhan and jamaat times.")}
-        </Notice>
-      )}
 
       <Card>
         <SectionTitle>{L("আমার জেলা ও মসজিদ", "My district and mosque")}</SectionTitle>
