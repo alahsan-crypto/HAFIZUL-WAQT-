@@ -118,15 +118,15 @@ function Users() {
   return (
     <Card>
       <SectionTitle right={<form onSubmit={(e) => { e.preventDefault(); setPage(0); load(); }} className="flex gap-2"><input className={inputCls} placeholder={L("ইমেইল বা নাম", "Email or name")} value={q} onChange={(e) => setQ(e.target.value)} /><Button variant="outline">{L("খুঁজুন", "Search")}</Button></form>}>
-        {L("ব্যবহারকারী ও অ্যাডমিন", "Users & admins")}
+        {L("ব্যবহারকারী", "Users")}
       </SectionTitle>
-      {!isSuperAdmin && <div className="mb-3"><Notice tone="blue">{L("শুধু সুপার অ্যাডমিন অ্যাডমিন নিয়োগ বা বাতিল করতে পারেন।", "Only the super admin can grant or revoke admins.")}</Notice></div>}
+      <div className="mb-3"><Notice tone="blue">{L("নিরাপত্তার জন্য অ্যাডমিন প্যানেল এখন শুধু সুপার অ্যাডমিনের। সাব-অ্যাডমিন ও মসজিদ ব্যবস্থাপকের ভূমিকা বন্ধ, পুরনো ভূমিকা থাকলেও কোনো অ্যাক্সেস দেয় না।", "For security the admin panel is now super admin only. Sub-admin and mosque-manager roles are disabled; old roles grant no access.")}</Notice></div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[820px] text-sm">
           <thead><tr className="text-start text-gray-500"><th className="p-2 text-start">User</th><th className="p-2 text-start">Roles</th><th className="p-2 text-start">Channels</th><th className="p-2 text-start">{L("শেষ দেখা", "Last seen")}</th><th className="p-2 text-start">Actions</th></tr></thead>
           <tbody>
             {rows.map((u) => {
-              const isSuper = u.roles?.includes("super_admin"); const isAdm = u.roles?.includes("admin"); const self = u.id === me.id;
+              const isSuper = u.roles?.includes("super_admin"); const self = u.id === me.id;
               return (
                 <tr key={u.id} className={`border-t border-gray-100 dark:border-slate-700 ${!u.is_active ? "opacity-60" : ""}`}>
                   <td className="p-2"><p className="font-medium">{u.full_name || "—"}</p><p className="text-xs text-gray-500">{u.email}</p></td>
@@ -136,9 +136,8 @@ function Users() {
                   <td className="p-2">
                     {!isSuper && !self && (
                       <div className="flex flex-wrap gap-1">
-                        {isSuperAdmin && <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => call("admin_set_role", { _target: u.id, _role: "admin", _grant: !isAdm })}>{isAdm ? L("অ্যাডমিন বাতিল", "Revoke admin") : L("অ্যাডমিন করুন", "Make admin")}</Button>}
                         <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => call("admin_set_user_notification_pause", { _target: u.id, _paused: !u.admin_paused })}>{u.admin_paused ? L("রিমাইন্ডার চালু", "Resume reminders") : L("রিমাইন্ডার থামান", "Pause reminders")}</Button>
-                        {(!isAdm || isSuperAdmin) && <Button variant={u.is_active ? "danger" : "outline"} className="!min-h-0 !py-1 text-xs" onClick={() => call("admin_set_user_active", { _target: u.id, _active: !u.is_active })}>{u.is_active ? L("নিষ্ক্রিয়", "Deactivate") : L("সক্রিয়", "Activate")}</Button>}
+                        {isSuperAdmin && <Button variant={u.is_active ? "danger" : "outline"} className="!min-h-0 !py-1 text-xs" onClick={() => call("admin_set_user_active", { _target: u.id, _active: !u.is_active })}>{u.is_active ? L("নিষ্ক্রিয়", "Deactivate") : L("সক্রিয়", "Activate")}</Button>}
                       </div>
                     )}
                   </td>
@@ -251,53 +250,14 @@ function Prayer() {
 const EMPTY_MOSQUE = { name: "", area: "", note: "", jamaat_times: {}, adhan_times: {} };
 const cleanTimes = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v || "").trim()]).filter(([, v]) => v));
 
-/** Super admin: let a user manage this mosque's times without being an admin. */
-function MosqueManagers({ mosque }) {
-  const { supabase } = useNamaz();
-  const L = useL();
-  const [list, reload] = useRows("mosque_managers", (q) => q.eq("mosque_id", mosque.id), [mosque.id]);
-  const [people, setPeople] = useState({});
-  const [email, setEmail] = useState("");
-  useEffect(() => {
-    if (!list.length) return;
-    supabase.from("profiles").select("id,email,full_name").in("id", list.map((x) => x.user_id))
-      .then(({ data }) => setPeople(Object.fromEntries((data || []).map((p) => [p.id, p]))));
-  }, [supabase, list]);
-  const add = async (e) => {
-    e.preventDefault();
-    const { data: p } = await supabase.from("profiles").select("id").ilike("email", email.trim()).maybeSingle();
-    if (!p) return toast.error(L("এই ইমেইলে কোনো ব্যবহারকারী নেই (আগে একবার লগইন করতে হবে)", "No user with this email (they must sign in once first)"));
-    const { error } = await supabase.from("mosque_managers").insert({ user_id: p.id, mosque_id: mosque.id });
-    if (error) return toast.error(error.message);
-    setEmail(""); toast.success("✓"); reload();
-  };
-  return (
-    <div className="mt-2 w-full rounded-lg bg-gray-50 p-2 text-xs dark:bg-slate-800">
-      <p className="mb-1 font-medium">{L("মসজিদ ব্যবস্থাপক (শুধু এই মসজিদের সময় বদলাতে পারবেন)", "Mosque managers (can change only this mosque's times)")}</p>
-      <ul className="mb-2 flex flex-wrap gap-2">
-        {list.map((x) => (
-          <li key={x.user_id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 dark:bg-slate-900">
-            {people[x.user_id]?.email || x.user_id.slice(0, 8)}
-            <button type="button" className="text-red-600" aria-label="remove" onClick={async () => { await supabase.from("mosque_managers").delete().eq("user_id", x.user_id).eq("mosque_id", mosque.id); reload(); }}>✕</button>
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={add} className="flex gap-2">
-        <input type="email" required className={`${inputCls} !py-1`} placeholder={L("ব্যবহারকারীর ইমেইল", "User's email")} value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Button variant="outline" className="!min-h-0 !py-1">{L("যোগ", "Add")}</Button>
-      </form>
-    </div>
-  );
-}
-
 function Mosques() {
-  const { supabase, lang, isAdmin, isSuperAdmin, managedMosques } = useNamaz();
+  const { supabase, lang, isAdmin } = useNamaz();
   const L = useL();
   const [allRows, reload] = useRows("mosques", (q) => q.order("name"));
-  const rows = isAdmin ? allRows : allRows.filter((m) => managedMosques.includes(m.id));
+  // Mosque-manager rights are disabled: only the super admin (isAdmin) edits mosques.
+  const rows = isAdmin ? allRows : [];
   const [form, setForm] = useState(EMPTY_MOSQUE);
   const [editing, setEditing] = useState(null);
-  const [managersOf, setManagersOf] = useState(null);
   const setTime = (k, v) => setForm((f) => ({ ...f, jamaat_times: { ...f.jamaat_times, [k]: v } }));
   const setAdhan = (k, v) => setForm((f) => ({ ...f, adhan_times: { ...f.adhan_times, [k]: v } }));
   const submit = async (e) => {
@@ -393,10 +353,8 @@ function Mosques() {
               <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={m.is_active} aria-label="active" onChange={async (e) => { await supabase.from("mosques").update({ is_active: e.target.checked }).eq("id", m.id); reload(); }} />
               </>}
               <Button variant="ghost" className="!min-h-0" onClick={() => { setEditing(m.id); setForm({ name: m.name, area: m.area || "", note: m.note || "", jamaat_times: m.jamaat_times || {}, adhan_times: m.adhan_times || {} }); }}>✎</Button>
-              {isSuperAdmin && <Button variant="ghost" className="!min-h-0" title={L("ব্যবস্থাপক", "Managers")} onClick={() => setManagersOf(managersOf === m.id ? null : m.id)}>👤</Button>}
               {isAdmin && <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { if (!confirm(L("মসজিদটি মুছে ফেলবেন?", "Delete this mosque?"))) return; await supabase.from("mosques").delete().eq("id", m.id); reload(); }}>✕</Button>}
             </span>
-            {managersOf === m.id && <MosqueManagers mosque={m} />}
           </li>
         ))}
       </ul>
@@ -652,6 +610,9 @@ function JamaatRuleAdmin() {
         <Field label={L("আজান জামাতের কত মিনিট আগে (মসজিদে আজানের সময় না থাকলে)", "Adhan this many minutes before the jamaat (when the mosque has no adhan time)")}>
           <input type="number" min={0} max={60} className={inputCls} disabled={!isSuperAdmin} value={f.adhan_before_jamaat_minutes} onChange={(e) => setForm({ ...f, adhan_before_jamaat_minutes: Number(e.target.value) })} />
         </Field>
+        <Field label={L("নসিহত ইমেইল: জামাতের পর কত মিনিট পর পর (৫–৬০)", "Nasihat email: every this many minutes after the jamaat (5–60)")} hint={L("নামাজ পড়েছি চিহ্নিত না করলে Gmail থেকে নসিহত যাবে", "Sent from Gmail until the user marks the prayer as prayed")}>
+          <input type="number" min={5} max={60} className={inputCls} disabled={!isSuperAdmin} value={f.nasihat_interval_minutes} onChange={(e) => setForm({ ...f, nasihat_interval_minutes: Number(e.target.value) })} />
+        </Field>
         <Field label={L("জামাতের সর্বোচ্চ কত মিনিট আগে থেকে", "At most this many minutes before the jamaat")} hint={L("ওয়াক্ত আর জামাতের মাঝে অনেক সময় থাকলে (যেমন এশা) এর আগে থেকে শুরু হবে না", "Stops long gaps (e.g. Isha) from starting too early")}>
           <input type="number" min={15} max={240} className={inputCls} disabled={!isSuperAdmin} value={f.max_window_minutes} onChange={(e) => setForm({ ...f, max_window_minutes: Number(e.target.value) })} />
         </Field>
@@ -705,9 +666,20 @@ function NotificationsAdmin() {
         <div className="divide-y divide-gray-100 dark:divide-slate-700">
           <Toggle label={L("সব নোটিফিকেশন সাময়িক বন্ধ", "Pause ALL notifications")} checked={g.paused} disabled={!isSuperAdmin} onChange={(v) => setG({ paused: v })} />
           <Toggle label="In-app" checked={g.in_app !== false} disabled={!isSuperAdmin} onChange={(v) => setG({ in_app: v })} />
-          <Toggle label="Email (Resend)" checked={g.email !== false} disabled={!isSuperAdmin} onChange={(v) => setG({ email: v })} />
+          <Toggle label="Email (Gmail)" checked={g.email !== false} disabled={!isSuperAdmin} onChange={(v) => setG({ email: v })} />
           <Toggle label="Web Push" checked={g.push !== false} disabled={!isSuperAdmin} onChange={(v) => setG({ push: v })} />
         </div>
+        {isSuperAdmin && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={async () => {
+              const { data, error } = await supabase.functions.invoke("notification-test", { body: {} });
+              if (error) return toast.error(error.message);
+              toast.success(L("টেস্ট পাঠানো হয়েছে: ", "Test sent: ") + (data?.channels || []).join(", "));
+              reloadJobs();
+            }}>✉️ {L("নিজেকে টেস্ট নোটিফিকেশন পাঠান (Gmail সহ)", "Send myself a test (incl. Gmail)")}</Button>
+            <span className="text-xs text-gray-500">{L("ইমেইল না এলে নিচের কিউতে failed অবস্থা ও ত্রুটি দেখুন।", "If no email arrives, check the failed status and error in the queue below.")}</span>
+          </div>
+        )}
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <Field label={L("আগাম পরিকল্পনা (ঘণ্টা)", "Lookahead (hours)")}><input type="number" min="1" max="24" className={inputCls} defaultValue={sched.lookahead_hours ?? 6} disabled={!isSuperAdmin} onBlur={(e) => saveSetting("scheduler", { ...sched, lookahead_hours: Number(e.target.value) })} /></Field>
         </div>

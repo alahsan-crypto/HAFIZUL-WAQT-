@@ -213,7 +213,8 @@ export function NamazProvider({ children }) {
   const value = {
     supabase, ready, configured: Boolean(supabase), session, user, profile, roles, managedMosques, userLoaded: Boolean(user && loadedFor === user.id),
     emailVerified: Boolean(user?.email_confirmed_at || user?.confirmed_at),
-    isAdmin: roles.includes("admin") || roles.includes("super_admin"), isSuperAdmin: roles.includes("super_admin"),
+    // Only the super admin is an admin (the database enforces the same via is_admin()).
+    isAdmin: roles.includes("super_admin"), isSuperAdmin: roles.includes("super_admin"),
     lang: ui.lang, setLang, theme: ui.theme, setTheme, isDark, t, locale: meta.locale, dir: meta.dir,
     settings, saveSettings, locations, activeLocation, locationChosen, addLocation, setDefaultLocation, removeLocation,
     platform, overrides, prayerOpts, timeZone, unread, refreshUnread, reloadUser: loadUserData, signOut,

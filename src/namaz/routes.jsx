@@ -24,12 +24,12 @@ const Profile = auth("NamazProfile");
 
 const S = ({ children }) => <Suspense fallback={<div className="py-16 text-center"><Spinner /></div>}>{children}</Suspense>;
 
-/** Signed-in admins / super admins, or mosque managers (roles from the database, enforced again by RLS). */
+/** Signed-in super admin only (role from the database, enforced again by RLS). */
 function RequireAdmin({ children }) {
-  const { ready, user, userLoaded, isAdmin, managedMosques } = useNamaz();
+  const { ready, user, userLoaded, isAdmin } = useNamaz();
   if (!ready || (user && !userLoaded)) return <div className="py-16 text-center"><Spinner /></div>;
   if (!user) return <Navigate to="/namaz/login" replace />;
-  if (!isAdmin && !managedMosques.length) return <Navigate to="/namaz" replace />;
+  if (!isAdmin) return <Navigate to="/namaz" replace />;
   return children;
 }
 
