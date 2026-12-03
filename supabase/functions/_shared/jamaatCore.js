@@ -18,6 +18,10 @@ export const MAX_WAQT_WINDOW_MINUTES = 120;
 export const MAGHRIB_LEAD_MINUTES = 30;
 /** When a mosque has no adhan time for a prayer, the adhan is called this many minutes before its jamaat. */
 export const ADHAN_BEFORE_JAMAAT_MINUTES = 15;
+/** Nasihat emails: first one this long after the jamaat, then every `interval` minutes (admin-set). */
+export const NASIHAT_FIRST_AFTER_MINUTES = 5;
+export const NASIHAT_DEFAULT_INTERVAL_MINUTES = 15;
+export const NASIHAT_MAX_WINDOW_MINUTES = 240;
 
 const SPEC_RE = /^(?:([01]?\d|2[0-3]):([0-5]\d)|\+(\d{1,3}))$/;
 
@@ -144,6 +148,7 @@ export async function verifyJamaatToken(fields, secret, now = new Date()) {
 export const JAMAAT_POLICY_DEFAULT = Object.freeze({
   admin_controlled: true, start_from_waqt: true, repeat_minutes: 5, max_window_minutes: MAX_WAQT_WINDOW_MINUTES,
   maghrib_lead_minutes: MAGHRIB_LEAD_MINUTES, adhan_before_jamaat_minutes: ADHAN_BEFORE_JAMAAT_MINUTES,
+  nasihat_interval_minutes: NASIHAT_DEFAULT_INTERVAL_MINUTES,
 });
 const between = (v, lo, hi, fallback) => { const n = Number(v); return v !== null && v !== "" && Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : fallback; };
 export function jamaatPolicy(value) {
@@ -156,6 +161,7 @@ export function jamaatPolicy(value) {
     max_window_minutes: between(v.max_window_minutes, 15, 240, JAMAAT_POLICY_DEFAULT.max_window_minutes),
     maghrib_lead_minutes: between(v.maghrib_lead_minutes, 0, 60, JAMAAT_POLICY_DEFAULT.maghrib_lead_minutes),
     adhan_before_jamaat_minutes: between(v.adhan_before_jamaat_minutes, 0, 60, JAMAAT_POLICY_DEFAULT.adhan_before_jamaat_minutes),
+    nasihat_interval_minutes: between(v.nasihat_interval_minutes, 5, 60, JAMAAT_POLICY_DEFAULT.nasihat_interval_minutes),
   };
 }
 
@@ -223,6 +229,23 @@ export function prayerStream({ prayer, waqt, adhanAt, jamaatAt, repeat = 5, magh
     step: t === end && t !== adhanT ? "now" : t === adhanT ? "adhan" : t < adhanT ? "prepare" : "reminder",
     minutes: left(t),
   }));
+}
+
+/**
+ * Nasihat (Gmail) times after a jamaat: the first one `NASIHAT_FIRST_AFTER_MINUTES`
+ * after the jamaat starts, then every `interval` minutes. They stop at the next
+ * waqt or after `NASIHAT_MAX_WINDOW_MINUTES`, whichever is first.
+ * @returns {Date[]}
+ */
+export function nasihatSlots({ jamaatAt, nextWaqt = null, interval = NASIHAT_DEFAULT_INTERVAL_MINUTES, maxWindow = NASIHAT_MAX_WINDOW_MINUTES }) {
+  if (!jamaatAt) return [];
+  const step = Math.min(60, Math.max(5, Math.round(Number(interval) || NASIHAT_DEFAULT_INTERVAL_MINUTES))) * 60000;
+  const start = jamaatAt.getTime() + NASIHAT_FIRST_AFTER_MINUTES * 60000;
+  let end = jamaatAt.getTime() + maxWindow * 60000;
+  if (nextWaqt && nextWaqt.getTime() < end) end = nextWaqt.getTime();
+  const out = [];
+  for (let t = start; t < end; t += step) out.push(new Date(t));
+  return out;
 }
 
 /** Template used for each step of the stream. */

@@ -30,9 +30,7 @@ const AdminSettings = () => {
 
   const refresh = useCallback(async () => {
     try {
-      const authHeaders = {
-        "x-admin-email": user?.email || "alahsanfoundationbangladesh@gmail.com",
-      };
+      const authHeaders = {};
       if (user?.token) {
         authHeaders["Authorization"] = `Bearer ${user.token}`;
       }

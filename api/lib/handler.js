@@ -13,20 +13,13 @@ import {
   dbInsertExpense,
 } from "./supabase.js";
 
-export const ADMIN_EMAILS = [
-  "alahsanfoundationbangladesh@gmail.com",
-  "fakenewsbd.tv@gmail.com",
-  "muhiussunnahfoundation.bd.2@gmail.com",
-  "muhiussunnahfoundation.bd@gmail.com",
-];
+// The single Super Admin identity comes from server env (SUPER_ADMIN_EMAIL), not from code.
+const SUPER_ADMIN_EMAIL = (process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
 
 export function isAdminEmail(email) {
-  if (!email) return false;
-  const clean = String(email).trim().toLowerCase();
-  return ADMIN_EMAILS.some((adm) => adm.toLowerCase() === clean);
+  if (!email || !SUPER_ADMIN_EMAIL) return false;
+  return String(email).trim().toLowerCase() === SUPER_ADMIN_EMAIL;
 }
-
-const ADMIN_EMAIL = ADMIN_EMAILS[0];
 
 // In-memory fallback stores when Supabase is not yet configured in environment variables
 const memoryDonations = new Map();
@@ -374,13 +367,9 @@ export function verifyInternalToken(token) {
   }
 }
 
-async function verifyAdmin(authHeader, adminEmailHeader, clientUser) {
-  // 1. Client context / Netlify Identity (if enabled)
-  if (clientUser?.email && isAdminEmail(clientUser.email)) {
-    return { ok: true, email: clientUser.email };
-  }
-
-  // 2. Authorization Bearer Token
+// Identity comes only from the Authorization header. Client-sent emails or headers are never trusted.
+async function verifyAdmin(authHeader) {
+  // Authorization Bearer Token
   if (authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
     const token = authHeader.slice(7).trim();
 
@@ -407,15 +396,10 @@ async function verifyAdmin(authHeader, adminEmailHeader, clientUser) {
     }
   }
 
-  // 3. Secret token fallback (optional ADMIN_SECRET_KEY in server env)
+  // Deployment-only admin key from server env.
   const envSecret = process.env.ADMIN_SECRET_KEY;
   if (envSecret && authHeader === `Bearer ${envSecret}`) {
-    return { ok: true, email: ADMIN_EMAIL };
-  }
-
-  // 4. Admin email header or input verification
-  if (adminEmailHeader && isAdminEmail(adminEmailHeader)) {
-    return { ok: true, email: String(adminEmailHeader).trim().toLowerCase() };
+    return { ok: true, email: SUPER_ADMIN_EMAIL };
   }
 
   return { ok: false, error: "অ্যাডমিন অনুমতি নেই। সঠিক অ্যাকাউন্টে লগইন করুন।" };
@@ -675,7 +659,7 @@ export async function handleApiRequest(req, res, context) {
         return send({ error: "সকল প্রয়োজনীয় তথ্য পূরণ করুন।" }, 400);
       }
 
-      if (email === ADMIN_EMAIL.toLowerCase()) {
+      if (email === SUPER_ADMIN_EMAIL) {
         return send({ error: "অ্যাডমিন অ্যাকাউন্টে সরাসরি লগইন করুন।" }, 400);
       }
 
@@ -736,10 +720,10 @@ export async function handleApiRequest(req, res, context) {
 
       const hash = crypto.createHash("sha256").update(password).digest("hex");
 
-      if (email === ADMIN_EMAIL.toLowerCase()) {
+      if (email === SUPER_ADMIN_EMAIL) {
         if (useSupabase) {
           await dbSetSetting("admin_auth", {
-            email: ADMIN_EMAIL,
+            email: SUPER_ADMIN_EMAIL,
             passwordHash: hash,
             updatedAt: new Date().toISOString(),
           });
@@ -766,13 +750,8 @@ export async function handleApiRequest(req, res, context) {
     // 0. Save Content / Save Settings (POST) - Primary Admin Endpoint
     if ((action === "save-content" || action === "save-settings") && method === "POST") {
       const input = await parseBody();
-      const adminEmailHeader = getHeader("x-admin-email") || input?.adminEmail || "";
-      const auth = await verifyAdmin(
-        getHeader("authorization"),
-        adminEmailHeader,
-        context?.clientContext?.user
-      );
-      if (!auth.ok && !isAdminEmail(adminEmailHeader)) {
+      const auth = await verifyAdmin(getHeader("authorization"));
+      if (!auth.ok) {
         return send({ error: auth.error || "অ্যাডমিন অনুমতি নেই।" }, 401);
       }
 
@@ -893,11 +872,7 @@ export async function handleApiRequest(req, res, context) {
 
     // 4. Admin Data (GET)
     if (action === "admin-data" && method === "GET") {
-      const auth = await verifyAdmin(
-        getHeader("authorization"),
-        getHeader("x-admin-email"),
-        context?.clientContext?.user
-      );
+      const auth = await verifyAdmin(getHeader("authorization"));
       if (!auth.ok) return send({ error: auth.error }, 401);
 
       let donations = [];
@@ -940,11 +915,7 @@ export async function handleApiRequest(req, res, context) {
 
     // 5. Admin Actions (POST)
     if (action === "admin" && method === "POST") {
-      const auth = await verifyAdmin(
-        getHeader("authorization"),
-        getHeader("x-admin-email"),
-        context?.clientContext?.user
-      );
+      const auth = await verifyAdmin(getHeader("authorization"));
       if (!auth.ok) return send({ error: auth.error }, 401);
       const input = await parseBody();
 

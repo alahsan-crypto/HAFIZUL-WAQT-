@@ -1,0 +1,65 @@
+// Sends automatic emails from the owner's personal Gmail through the Gmail API
+// (OAuth 2.0, refresh token). Secrets live only in Supabase function secrets:
+// GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER.
+// Nothing here is sent to the browser.
+import { buildRawMessage } from "./gmailMime.js";
+
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const REQUIRED = ["GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN", "GMAIL_SENDER"];
+
+export type GmailResult = { ok: boolean; id?: string; status?: number; error?: string; permanent?: boolean };
+
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+export function gmailConfigured(): boolean {
+  return REQUIRED.every((name) => Boolean(Deno.env.get(name)));
+}
+
+async function accessToken(): Promise<string> {
+  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
+  const res = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: Deno.env.get("GMAIL_CLIENT_ID") || "",
+      client_secret: Deno.env.get("GMAIL_CLIENT_SECRET") || "",
+      refresh_token: Deno.env.get("GMAIL_REFRESH_TOKEN") || "",
+      grant_type: "refresh_token",
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.access_token) {
+    throw new Error(`Gmail token refresh failed: ${body.error_description || body.error || res.status}`);
+  }
+  cachedToken = { value: body.access_token, expiresAt: Date.now() + (Number(body.expires_in) || 3600) * 1000 };
+  return cachedToken.value;
+}
+
+export async function sendGmail({ to, subject, html, text, headers }: {
+  to: string; subject: string; html?: string; text?: string; headers?: Record<string, string>;
+}): Promise<GmailResult> {
+  try {
+    const sender = Deno.env.get("GMAIL_SENDER") || "";
+    const raw = buildRawMessage({
+      from: `Al Ahsan Namaz Portal <${sender}>`, to, subject, html, text, headers,
+    });
+    const res = await fetch(SEND_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ raw }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) return { ok: true, id: body.id, status: res.status };
+    // 4xx (except rate limit) will not succeed on retry: bad address, revoked grant, etc.
+    return {
+      ok: false,
+      status: res.status,
+      error: body.error?.message || `HTTP ${res.status}`,
+      permanent: res.status >= 400 && res.status < 500 && res.status !== 429,
+    };
+  } catch (e) {
+    // Network failure or token refresh failure: retry later.
+    return { ok: false, error: String((e as Error).message || e) };
+  }
+}
