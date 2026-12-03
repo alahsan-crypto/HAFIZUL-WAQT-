@@ -60,11 +60,11 @@ describe("planJamaatJobsForUser", () => {
   it("plans nothing when turned off", () => {
     expect(planJamaatJobsForUser(adhan, { user, prefs, jamaat: { ...jamaat, enabled: false }, location: DHAKA, settings: {}, now })).toEqual([]);
   });
-  it("skips a reminder once the user answered", () => {
+  it("never drops a scheduled reminder because the user answered", () => {
     const job = rows[0];
     const ctx = { prefs, emailVerified: true, now: new Date(job.scheduled_at) };
     expect(skipReason(job, { ...ctx, jamaat: { enabled: true } })).toBe(null);
-    expect(skipReason(job, { ...ctx, jamaat: { enabled: true }, jamaatAnswered: true })).toBe("user already answered");
+    expect(skipReason(job, { ...ctx, jamaat: { enabled: true }, prayed: true })).toBe(null);
     expect(skipReason(job, { ...ctx, jamaat: { enabled: false } })).toBe("jamaat reminders turned off");
   });
   it("renders the greeting and the answer links", () => {
@@ -158,21 +158,17 @@ describe("reminders from the start of the waqt (one-tap)", () => {
     expect(withoutJamaat.filter((r) => r.payload.prayer === "dhuhr" && r.payload.minutes === 0)).toHaveLength(3);
   });
 
-  it("'Getting ready' stops the repeats but keeps the 'jamaat is starting' call", () => {
+  it("an answer never removes a push, including 'jamaat is starting'", () => {
     const rows = planJamaatJobsForUser(adhan, { user, prefs, jamaat, mosque, location: DHAKA, settings: {}, now, lookaheadHours: 6 });
     const push = rows.filter((r) => r.channel === "push");
-    const mid = push[1];
-    const last = push.at(-1);
-    const ctx = { prefs, emailVerified: true, jamaat: { enabled: true }, jamaatAnswered: "preparing" };
-    expect(skipReason(mid, { ...ctx, now: new Date(mid.scheduled_at) })).toBe("user already answered");
-    expect(skipReason(last, { ...ctx, now: new Date(last.scheduled_at) })).toBe(null);
-    expect(skipReason(last, { ...ctx, jamaatAnswered: "later", now: new Date(last.scheduled_at) })).toBe("user already answered");
+    const ctx = { prefs, emailVerified: true, jamaat: { enabled: true }, prayed: true };
+    for (const r of push) expect(skipReason(r, { ...ctx, now: new Date(r.scheduled_at) })).toBe(null);
   });
 });
 
 describe("one rule from the admin panel", () => {
   it("reads the admin's rule with safe defaults", () => {
-    expect(jamaatPolicy(undefined)).toEqual({ admin_controlled: true, start_from_waqt: true, repeat_minutes: 5, max_window_minutes: 120, maghrib_lead_minutes: 30, adhan_before_jamaat_minutes: 15 });
+    expect(jamaatPolicy(undefined)).toEqual({ admin_controlled: true, start_from_waqt: true, repeat_minutes: 5, max_window_minutes: 120, maghrib_lead_minutes: 30, adhan_before_jamaat_minutes: 15, nasihat_interval_minutes: 15 });
     expect(jamaatPolicy({ maghrib_lead_minutes: 99, adhan_before_jamaat_minutes: 10 })).toMatchObject({ maghrib_lead_minutes: 30, adhan_before_jamaat_minutes: 10 });
     expect(jamaatPolicy({ repeat_minutes: 7, max_window_minutes: 9999 })).toMatchObject({ repeat_minutes: 5, max_window_minutes: 120 });
     expect(jamaatPolicy({ repeat_minutes: 10, max_window_minutes: 60, admin_controlled: false })).toMatchObject({ repeat_minutes: 10, max_window_minutes: 60, admin_controlled: false });

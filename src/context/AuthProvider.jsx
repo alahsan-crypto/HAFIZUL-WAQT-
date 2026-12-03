@@ -8,24 +8,9 @@ export const AuthContext = createContext(null);
 
 const STORAGE_KEY = "ahf_user_session";
 
-export const ADMIN_EMAILS = [
-  "alahsanfoundationbangladesh@gmail.com",
-  "fakenewsbd.tv@gmail.com",
-  "muhiussunnahfoundation.bd.2@gmail.com",
-  "muhiussunnahfoundation.bd@gmail.com",
-];
-
-export const isAdminEmail = (email) => {
-  if (!email) return false;
-  const clean = String(email).trim().toLowerCase();
-  return ADMIN_EMAILS.some((adm) => adm.toLowerCase() === clean);
-};
-
-export const isAdminUser = (user) => {
-  if (!user) return false;
-  if (user.role === "admin") return true;
-  return isAdminEmail(user.email);
-};
+// Admin status comes only from the server (is_admin() in the database), never from an email
+// address or a value stored in the browser. See syncServerState below.
+export const isAdminUser = (user) => user?.role === "super_admin";
 
 // Turn error objects into readable Bengali messages.
 // eslint-disable-next-line react-refresh/only-export-components
@@ -48,9 +33,6 @@ const AuthProvider = ({ children }) => {
   const [pendingRecovery, setPendingRecovery] = useState(false);
 
   const saveUserSession = (userData) => {
-    if (userData && isAdminEmail(userData.email)) {
-      userData.role = "admin";
-    }
     setUser(userData);
     try {
       if (userData) {
@@ -63,43 +45,37 @@ const AuthProvider = ({ children }) => {
     }
   };
 
+  // Asks the database who this session is (is_admin) and claims the one-time welcome email.
+  const syncServerState = async (appUser) => {
+    try {
+      const supabase = await getSupabaseClient();
+      if (!supabase) return;
+      const { data: isSuperAdmin, error } = await supabase.rpc("is_admin");
+      if (!error) saveUserSession({ ...appUser, role: isSuperAdmin === true ? "super_admin" : "user" });
+      await supabase.rpc("claim_welcome_email");
+    } catch (err) {
+      console.warn("Server session sync warning:", err);
+    }
+  };
+
   const syncSupabaseSession = (session) => {
     if (!session?.user) return null;
     const sUser = session.user;
     const email = (sUser.email || "").toLowerCase().trim();
-    const isAdm = isAdminEmail(email);
     const meta = sUser.user_metadata || {};
-
-    let displayName = meta.full_name || meta.name || "";
-    let photoURL = meta.avatar_url || meta.picture || "";
-
-    if (isAdm) {
-      if (email === "fakenewsbd.tv@gmail.com") {
-        displayName = displayName || "মো. শামীম এহসান";
-        photoURL = photoURL || "https://i.ibb.co.com/nsgmKpH/Shamsh-Hadi.jpg";
-      } else if (email.startsWith("muhiussunnah")) {
-        displayName = displayName || "মুফতি মুহিউস সুন্নাহ";
-        photoURL = photoURL || "https://i.ibb.co.com/xLVb14x/website-photos-2.webp";
-      } else {
-        displayName = displayName || "আল আহসান অ্যাডমিন";
-        photoURL = photoURL || "/Warm-Hearts-Initiative.png";
-      }
-    } else {
-      displayName = displayName || email.split("@")[0];
-      photoURL = photoURL || "/Warm-Hearts-Initiative.png";
-    }
 
     const appUser = {
       id: sUser.id,
       email,
-      displayName,
-      photoURL,
-      role: isAdm ? "admin" : "user",
+      displayName: meta.full_name || meta.name || email.split("@")[0],
+      photoURL: meta.avatar_url || meta.picture || "/Warm-Hearts-Initiative.png",
+      role: "user",
       provider: sUser.app_metadata?.provider || "google",
       token: session.access_token,
     };
 
     saveUserSession(appUser);
+    syncServerState(appUser);
     return appUser;
   };
 
@@ -113,8 +89,8 @@ const AuthProvider = ({ children }) => {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && parsed.email) {
-          if (isAdminEmail(parsed.email)) parsed.role = "admin";
-          if (isMounted) setUser(parsed);
+          // A stored role is never trusted; the server confirms it after sign-in.
+          if (isMounted) setUser({ ...parsed, role: "user" });
         }
       }
     } catch (e) {
@@ -206,13 +182,12 @@ const AuthProvider = ({ children }) => {
       throw new Error(data.error || "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।");
     }
 
-    const isAdm = data.user.role === "admin" || isAdminEmail(trimmedEmail);
     const appUser = {
-      id: data.user.id || (isAdm ? `admin-${trimmedEmail.split("@")[0]}` : `user-${Date.now()}`),
+      id: data.user.id || `user-${Date.now()}`,
       email: data.user.email,
-      displayName: data.user.displayName || (isAdm ? "আল আহসান অ্যাডমিন" : trimmedEmail.split("@")[0]),
+      displayName: data.user.displayName || trimmedEmail.split("@")[0],
       photoURL: data.user.photoURL || "/Warm-Hearts-Initiative.png",
-      role: isAdm ? "admin" : "user",
+      role: "user",
       token: data.token,
     };
 
@@ -245,13 +220,12 @@ const AuthProvider = ({ children }) => {
       throw new Error(data.error || "অ্যাকাউন্ট তৈরি করতে সমস্যা হয়েছে।");
     }
 
-    const isAdm = isAdminEmail(trimmedEmail);
     const appUser = {
       id: data.user.id,
       email: data.user.email,
       displayName: data.user.displayName || name,
       photoURL: data.user.photoURL || photoURL || "",
-      role: isAdm ? "admin" : (data.user.role || "user"),
+      role: "user",
       token: data.token,
     };
 
@@ -302,7 +276,7 @@ const AuthProvider = ({ children }) => {
         Authorization: user?.token ? `Bearer ${user.token}` : undefined,
       },
       body: JSON.stringify({
-        email: user?.email || ADMIN_EMAILS[0],
+        email: user?.email,
         password,
       }),
     });
@@ -327,7 +301,6 @@ const AuthProvider = ({ children }) => {
     resetPassword,
     setNewPassword,
     pendingRecovery,
-    ADMIN_EMAILS,
     isAdmin: isAdminUser(user),
   };
 

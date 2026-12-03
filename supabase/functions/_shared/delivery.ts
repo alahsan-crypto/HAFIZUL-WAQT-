@@ -1,8 +1,9 @@
-// Delivery: claims due jobs and sends them through in-app / email (Resend) / Web Push.
+// Delivery: claims due jobs and sends them through in-app / email (Gmail) / Web Push.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import webpush from "npm:web-push@3.6.7";
 import { processJob } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
+import { gmailConfigured, sendGmail } from "./gmail.ts";
 import { healthLog, platformSettings } from "./server.ts";
 
 type Job = Record<string, any>;
@@ -20,8 +21,6 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
   const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
   const manageUrl = `${siteUrl}/namaz/notifications`;
   const pushReady = configurePush();
-  const resendKey = Deno.env.get("RESEND_API_KEY") || "";
-  const fromEmail = Deno.env.get("NOTIFY_FROM_EMAIL") || Deno.env.get("RESEND_FROM_EMAIL") || "";
 
   const { data: claimed, error } = await db.rpc("claim_notification_jobs", { _batch: batch });
   if (error) throw error;
@@ -37,17 +36,21 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     db.from("profiles").select("id,email,is_active").in("id", userIds),
     db.from("push_subscriptions").select("*").in("user_id", userIds).eq("is_active", true),
   ]);
-  // Jamaat reminders: the user's switch and whether they already answered.
-  const jamaatJobs = jobs.filter((j) => j.kind === "jamaat_reminder");
+  // Jamaat reminders and nasihat: the user's switch, and which prayers are already marked done.
+  const jamaatJobs = jobs.filter((j) => j.kind === "jamaat_reminder" || j.kind === "nasihat");
   const jamaatUsers = [...new Set(jamaatJobs.map((j) => j.user_id))];
   const jamaatDates = [...new Set(jamaatJobs.map((j) => j.payload?.date).filter(Boolean))];
-  const [{ data: jamaatPrefs }, { data: answers }] = jamaatUsers.length
+  const [{ data: jamaatPrefs }, { data: answers }, { data: tracked }] = jamaatUsers.length
     ? await Promise.all([
       db.from("jamaat_preferences").select("user_id,enabled").in("user_id", jamaatUsers),
       db.from("jamaat_responses").select("user_id,prayer_date,prayer,response").in("user_id", jamaatUsers).in("prayer_date", jamaatDates),
+      db.from("prayer_tracking").select("user_id,prayer_date,prayer,status").in("user_id", jamaatUsers).in("prayer_date", jamaatDates).in("status", ["on_time", "late", "qada"]),
     ])
-    : [{ data: [] }, { data: [] }];
-  const answered = new Map((answers || []).map((a: any) => [`${a.user_id}|${a.prayer_date}|${a.prayer}`, a.response || "answered"]));
+    : [{ data: [] }, { data: [] }, { data: [] }];
+  const prayed = new Set<string>([
+    ...(answers || []).filter((a: any) => a.response === "prayed").map((a: any) => `${a.user_id}|${a.prayer_date}|${a.prayer}`),
+    ...(tracked || []).map((t: any) => `${t.user_id}|${t.prayer_date}|${t.prayer}`),
+  ]);
   const actionSecret = Deno.env.get("JAMAAT_ACTION_SECRET") || Deno.env.get("CRON_SECRET") || "";
   const respondFn = `${(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "")}/functions/v1/jamaat-respond`;
 
@@ -74,17 +77,10 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       return error ? { ok: false, error: error.message, provider: "in_app" } : { ok: true, provider: "in_app" };
     },
     email: async (job: Job, msg: any, ctx: any) => {
-      if (!resendKey || !fromEmail) return { ok: false, permanent: true, provider: "resend", error: "RESEND_API_KEY / NOTIFY_FROM_EMAIL not configured" };
-      if (!ctx.email) return { ok: false, permanent: true, provider: "resend", error: "user has no email" };
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json", "Idempotency-Key": job.idempotency_key.slice(0, 256) },
-        body: JSON.stringify({ from: fromEmail, to: [ctx.email], subject: msg.subject, html: msg.html, text: msg.text,
-          headers: { "List-Unsubscribe": `<${manageUrl}>` } }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (res.ok) return { ok: true, provider: "resend", id: body.id, status: res.status };
-      return { ok: false, provider: "resend", status: res.status, error: body.message || `HTTP ${res.status}`, permanent: res.status >= 400 && res.status < 500 && res.status !== 429 };
+      if (!gmailConfigured()) return { ok: false, permanent: true, provider: "gmail", error: "Gmail is not connected (GMAIL_* secrets missing)" };
+      if (!ctx.email) return { ok: false, permanent: true, provider: "gmail", error: "user has no email" };
+      const result = await sendGmail({ to: ctx.email, subject: msg.subject, html: msg.html, text: msg.text, headers: { "List-Unsubscribe": `<${manageUrl}>` } });
+      return { ...result, provider: "gmail" };
     },
     push: async (job: Job, msg: any, ctx: any) => {
       if (!pushReady) return { ok: false, permanent: true, provider: "webpush", error: "VAPID keys not configured" };
@@ -144,7 +140,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       getContext: async () => ({ prefs, profile, global, email: profile?.email, emailVerified: verified.get(job.user_id),
         pushSubs: (subs || []).filter((s: any) => s.user_id === job.user_id),
         jamaat: (jamaatPrefs || []).find((j: any) => j.user_id === job.user_id),
-        jamaatAnswered: answered.get(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) || false }),
+        prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);
     if (outcome.logs.length) {

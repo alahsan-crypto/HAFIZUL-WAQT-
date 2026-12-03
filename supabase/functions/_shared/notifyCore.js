@@ -5,12 +5,12 @@
 // idempotency, consent checks, retries) are tested without a network.
 // =====================================================================
 import { PRAYER_LABELS, computeDay, zonedDateString, zonedParts, addDays, planReminders, formatClock, renderTemplate } from "./prayerCore.js";
-import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatTimesForDay, mosqueForDate, prayerStream, reminderOffsets } from "./jamaatCore.js";
+import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, jamaatTimesForDay, mosqueForDate, nasihatSlots, prayerStream, reminderOffsets } from "./jamaatCore.js";
 
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 4 };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60 };
 
 export const backoffMinutes = (attempt) => BACKOFF_MINUTES[Math.min(Math.max(attempt, 1), BACKOFF_MINUTES.length) - 1];
 
@@ -144,6 +144,60 @@ export function planJamaatJobsForUser(adhan, { user, prefs, jamaat: rawJamaat, p
   return rows;
 }
 
+/**
+ * Nasihat emails for one user: after each jamaat, every admin-set interval
+ * until the next waqt. Email only; the send-time check stops them once the
+ * prayer is marked done (see skipReason).
+ */
+export function planNasihatJobsForUser(adhan, { user, prefs, jamaat: rawJamaat, policy = null, mosque = null, calendar = [], location, settings, overrides = [], global = {}, now = new Date(), lookaheadHours = 6, graceMinutes = 2, channels }) {
+  if (!rawJamaat?.enabled) return [];
+  const chans = channels || enabledChannels(prefs, global, user);
+  if (!chans.includes("email") || !location) return [];
+  const interval = jamaatPolicy(policy).nasihat_interval_minutes;
+  const tz = settings?.timezone_override || location.timezone || "UTC";
+  const from = now.getTime() - graceMinutes * 60000;
+  const to = now.getTime() + lookaheadHours * 3600000;
+  const today = zonedDateString(now, tz);
+  const lang = prefs?.language === "en" ? "en" : "bn";
+  const dates = [addDays(today, -1), today, addDays(today, 1), addDays(today, 2)];
+  const timesByDate = Object.fromEntries(dates.map((date) => [date, computeDay(adhan, {
+    latitude: location.latitude, longitude: location.longitude, date, settings, overrides, timeZone: tz,
+    locationKey: location.location_key || null,
+  })]));
+  const rows = [];
+  for (const date of dates.slice(0, 3)) {
+    const times = timesByDate[date];
+    const [y, m, d] = date.split("-").map(Number);
+    const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const dayMosque = mosqueForDate(mosque, calendar, date);
+    const place = dayMosque?.name || location.label || location.city || "";
+    const jt = jamaatTimesForDay({ times, date, timeZone: tz, weekday, custom: rawJamaat.custom_times || {}, mosque: dayMosque });
+    const waqts = [...Object.values(times), ...Object.values(timesByDate[addDays(date, 1)])]
+      .filter(Boolean).sort((a, b) => a.getTime() - b.getTime());
+    for (const [prayer, jamaatAt] of Object.entries(jt)) {
+      const nextWaqt = waqts.find((w) => w.getTime() > jamaatAt.getTime()) || null;
+      const isJumuah = prayer === "dhuhr" && weekday === 5;
+      for (const at of nasihatSlots({ jamaatAt, nextWaqt, interval })) {
+        const fire = at.getTime();
+        if (fire < from || fire > to) continue;
+        for (const channel of ["email"]) {
+          rows.push({
+            user_id: user.id, channel, kind: "nasihat", template_key: "nasihat",
+            scheduled_at: at.toISOString(), max_attempts: 1,
+            idempotency_key: idempotencyKey(user.id, channel, `nasihat:${date}:${prayer}:${fire}`),
+            payload: {
+              prayer, prayer_label: PRAYER_LABELS[lang][isJumuah ? "jumuah" : prayer],
+              prayer_time: jamaatAt.toISOString(), minutes_after: Math.round((fire - jamaatAt.getTime()) / 60000),
+              date, timezone: tz, location: place, language: lang, tag: `nasihat:${date}:${prayer}`,
+            },
+          });
+        }
+      }
+    }
+  }
+  return rows;
+}
+
 /** `date:prayer` pairs whose jamaat stream opens with the adhan message. */
 export function adhanKeys(jamaatRows = []) {
   return new Set(jamaatRows.filter((r) => r.payload?.adhan).map((r) => `${r.payload.date}:${r.payload.prayer}`));
@@ -155,8 +209,9 @@ export function adhanKeys(jamaatRows = []) {
  */
 export function planUserJobs(adhan, opts) {
   const jamaatRows = opts.jamaat ? planJamaatJobsForUser(adhan, opts) : [];
+  const nasihatRows = opts.jamaat ? planNasihatJobsForUser(adhan, opts) : [];
   const suppress = adhanKeys(jamaatRows);
-  return [...planJobsForUser(adhan, { ...opts, suppress }), ...jamaatRows];
+  return [...planJobsForUser(adhan, { ...opts, suppress }), ...jamaatRows, ...nasihatRows];
 }
 
 /** Jobs for a published announcement, one per enabled channel per opted-in user. */
@@ -181,18 +236,17 @@ export function planAnnouncementJobs(announcement, users, global = {}, now = new
 }
 
 /** Reason to skip a claimed job at send time, or null to send it. */
-export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, jamaatAnswered = false, now = new Date() }) {
+export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, now = new Date() }) {
   if (global.paused) return "notifications paused by administrator";
   if (profile && profile.is_active === false) return "user deactivated";
   if (!prefs) return "no preferences";
   if (prefs.admin_paused) return "user paused by administrator";
   if (job.kind !== "test") {
     if (job.kind === "announcement" && !prefs.announcements_enabled) return "announcements disabled";
-    if (job.kind === "jamaat_reminder" && !jamaat?.enabled) return "jamaat reminders turned off";
-    // "Preparing" stops the repeats but still lets the "jamaat is starting" call through.
-    if (job.kind === "jamaat_reminder" && jamaatAnswered
-      && !(jamaatAnswered === "preparing" && Number(job.payload?.minutes) === 0)) return "user already answered";
-    if (job.channel === "email" && (!prefs.email_enabled || !prefs.email_consent_at)) return "email disabled or no consent";
+    if ((job.kind === "jamaat_reminder" || job.kind === "nasihat") && !jamaat?.enabled) return "jamaat reminders turned off";
+    // Reminders are never dropped because the user answered; only the nasihat stops once the prayer is marked done.
+    if (job.kind === "nasihat" && prayed) return "prayer already marked as done";
+    if (job.channel === "email" && job.kind !== "welcome" && (!prefs.email_enabled || !prefs.email_consent_at)) return "email disabled or no consent";
     if (job.channel === "push" && (!prefs.push_enabled || !prefs.push_consent_at)) return "push disabled or no consent";
     if (job.channel === "in_app" && !prefs.in_app_enabled) return "in-app disabled";
   }
@@ -212,7 +266,7 @@ export function renderJob(job, { templates = [], emailTemplates = [], manageUrl 
   const locale = lang === "en" ? "en-GB" : "bn-BD";
   const time = p.prayer_time ? formatClock(new Date(p.prayer_time), p.timezone || "UTC", locale) : "";
   const minutes = p.minutes !== undefined ? new Intl.NumberFormat(locale).format(p.minutes) : "";
-  const vars = { prayer: p.prayer_label || "", time, minutes, location: p.location || "", title: p.title || "", body: p.body || "", manage_url: manageUrl, ...Object.fromEntries(Object.entries(extraVars).filter(([k]) => !k.startsWith("_"))) };
+  const vars = { prayer: p.prayer_label || PRAYER_LABELS[lang]?.[p.prayer] || "", time, minutes, location: p.location || "", title: p.title || "", body: p.body || "", manage_url: manageUrl, ...Object.fromEntries(Object.entries(extraVars).filter(([k]) => !k.startsWith("_"))) };
   const tpl = pick(templates) || { title: p.title || "Al Ahsan Namaz Portal", body: p.body || "" };
   const out = { title: renderTemplate(tpl.title, vars), body: renderTemplate(tpl.body, vars), link: extraVars.respond_url || p.link || "/namaz" };
   if (extraVars._token) out.token = extraVars._token;

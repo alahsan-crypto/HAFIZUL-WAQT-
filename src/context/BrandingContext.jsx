@@ -468,7 +468,6 @@ export function BrandingProvider({ children }) {
 
       const headers = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
-      if (adminEmail) headers["x-admin-email"] = adminEmail;
 
       const res = await fetch(getApiUrl("save-content"), {
         method: "POST",
