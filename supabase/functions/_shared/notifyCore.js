@@ -10,7 +10,21 @@ import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, ja
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60 };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_manual: 60, rule_test: 30 };
+/** Test sends reach the admin whatever their own reminder switches say. */
+export const TEST_KINDS = ["test", "rule_test"];
+/** Rule kinds that stop once the prayer is marked as prayed. */
+export const PRAYED_STOPS_KINDS = ["nasihat", "rule_reminder", "rule_snooze"];
+export const DEFAULT_MAX_ATTEMPTS = 4;
+
+/**
+ * Give every queue row the same columns before a bulk insert. PostgREST fills
+ * a column missing from some rows with NULL (not the column default), so a mix
+ * of rows with and without max_attempts used to fail the whole insert.
+ */
+export function normalizeJobRows(rows = []) {
+  return rows.map((r) => ({ ...r, max_attempts: Number.isInteger(r.max_attempts) && r.max_attempts > 0 ? r.max_attempts : DEFAULT_MAX_ATTEMPTS }));
+}
 
 export const backoffMinutes = (attempt) => BACKOFF_MINUTES[Math.min(Math.max(attempt, 1), BACKOFF_MINUTES.length) - 1];
 
@@ -217,13 +231,16 @@ export function planUserJobs(adhan, opts) {
 /** Jobs for a published announcement, one per enabled channel per opted-in user. */
 export function planAnnouncementJobs(announcement, users, global = {}, now = new Date()) {
   const rows = [];
+  // The admin may limit an announcement to some channels (default: all).
+  const allowed = Array.isArray(announcement.channels) && announcement.channels.length ? announcement.channels : CHANNELS;
   for (const u of users) {
     if (!u.prefs?.announcements_enabled) continue;
-    for (const channel of enabledChannels(u.prefs, global, u)) {
+    for (const channel of enabledChannels(u.prefs, global, u).filter((c) => allowed.includes(c))) {
       const lang = u.prefs.language === "en" ? "en" : "bn";
       rows.push({
-        user_id: u.id, channel, kind: "announcement", template_key: "announcement", scheduled_at: now.toISOString(),
-        idempotency_key: idempotencyKey(u.id, channel, `announcement:${announcement.id}`),
+        user_id: u.id, channel, kind: "announcement", template_key: "announcement", scheduled_at: now.toISOString(), max_attempts: DEFAULT_MAX_ATTEMPTS,
+        // starts_at in the key: "send now" again (new time) is a new delivery; a re-run is not.
+        idempotency_key: idempotencyKey(u.id, channel, `announcement:${announcement.id}${announcement.starts_at ? `:${new Date(announcement.starts_at).getTime()}` : ""}`),
         payload: {
           language: lang, announcement_id: announcement.id, link: announcement.link || null,
           title: (lang === "en" && announcement.title_en) || announcement.title_bn,
@@ -236,12 +253,18 @@ export function planAnnouncementJobs(announcement, users, global = {}, now = new
 }
 
 /** Reason to skip a claimed job at send time, or null to send it. */
-export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, now = new Date() }) {
+export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, now = new Date() }) {
   if (global.paused) return "notifications paused by administrator";
   if (profile && profile.is_active === false) return "user deactivated";
   if (!prefs) return "no preferences";
   if (prefs.admin_paused) return "user paused by administrator";
-  if (job.kind !== "test") {
+  if (!TEST_KINDS.includes(job.kind)) {
+    // Admin rules: a deleted/switched-off rule, or an edited one (new version), stops its waiting messages.
+    if (["rule_reminder", "rule_snooze", "rule_manual"].includes(job.kind)) {
+      if (!rule || (job.kind !== "rule_manual" && rule.is_active === false)) return "নিয়ম মুছে ফেলা বা বন্ধ করা হয়েছে";
+      if (job.kind === "rule_reminder" && Number(job.payload?.version) !== Number(rule.version)) return "নিয়ম বদলানো হয়েছে";
+    }
+    if (PRAYED_STOPS_KINDS.includes(job.kind) && prayed && job.kind !== "nasihat") return "নামাজ পড়া হয়েছে বলে চিহ্নিত";
     if (job.kind === "announcement" && !prefs.announcements_enabled) return "announcements disabled";
     if ((job.kind === "jamaat_reminder" || job.kind === "nasihat") && !jamaat?.enabled) return "jamaat reminders turned off";
     // Reminders are never dropped because the user answered; only the nasihat stops once the prayer is marked done.
@@ -286,6 +309,8 @@ export function renderJob(job, { templates = [], emailTemplates = [], manageUrl 
 
 /** Outcome after a send attempt → job update. Permanent errors are not retried. */
 export function nextJobState(job, result, now = new Date()) {
+  // Daily email limit reached: wait for the next day without using up an attempt.
+  if (result.defer_until) return { status: "retry", last_error: result.error, locked_at: null, next_attempt_at: result.defer_until, attempts: Math.max(0, (job.attempts || 1) - 1) };
   if (result.ok) return { status: "sent", sent_at: now.toISOString(), last_error: null, locked_at: null };
   if (result.skipped) return { status: "skipped", last_error: result.error, locked_at: null };
   if (result.permanent || job.attempts >= job.max_attempts) return { status: "failed", last_error: result.error, locked_at: null };
@@ -309,7 +334,8 @@ export async function processJob(job, deps) {
     return { update: nextJobState(job, { skipped: true, error: reason }, now), logs: [{ status: "skipped", error: reason, provider: null }] };
   }
   const extraVars = deps.extraVars ? await deps.extraVars(job, ctx) : {};
-  const msg = renderJob(job, { ...deps, extraVars });
+  // Admin-rule messages bring their own renderer; everything else uses the templates.
+  const msg = (deps.render ? await deps.render(job, ctx) : null) || renderJob(job, { ...deps, extraVars });
   let result;
   try {
     result = await deps.send[job.channel](job, msg, ctx);
@@ -317,7 +343,7 @@ export async function processJob(job, deps) {
     result = { ok: false, error: String(e?.message || e) };
   }
   const logs = (result.logs && result.logs.length ? result.logs : [{
-    status: result.ok ? "sent" : "failed", provider: result.provider || null, provider_message_id: result.id || null,
+    status: result.ok ? "sent" : result.skipped || result.defer_until ? "skipped" : "failed", provider: result.provider || null, provider_message_id: result.id || null,
     provider_status: result.status || null, error: result.ok ? null : result.error,
   }]);
   return { update: nextJobState(job, result, now), logs };

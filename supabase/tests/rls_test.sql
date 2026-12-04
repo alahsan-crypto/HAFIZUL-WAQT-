@@ -309,4 +309,117 @@ do $$ begin
   assert (select adhan_times from public.mosques where id = '00000000-0000-0000-0000-0000000000a2') = '{}'::jsonb, 'manager cannot touch another mosque';
   raise notice 'PASS legacy mosque managers have no edit rights';
 end $$;
+-- ---------- notification rules (super admin only) ----------
+reset role;
+do $$ begin
+  assert (select count(*) from public.notification_rules) = 6, 'six example rules seeded';
+  assert not exists (select 1 from public.notification_rules where is_active), 'example rules start switched off';
+  raise notice 'PASS example rules seeded and off';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.notification_rules) = 0, 'normal user cannot read rules';
+  begin
+    insert into public.notification_rules (prayer, title, body) values ('fajr', 'x', 'y');
+    raise exception 'FAIL: normal user created a rule';
+  exception when insufficient_privilege then null; end;
+  raise notice 'PASS normal users cannot read or write rules';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+insert into public.notification_rules (id, prayer, rule_type, channels, title, body, is_active)
+  values ('00000000-0000-0000-0000-0000000000c1', 'asr', 'waqt', array['push','email'], 'আসর', 'সময় হয়েছে', true);
+do $$ begin
+  begin
+    insert into public.notification_rules (prayer, title, body, channels) values ('fajr', 'x', 'y', array['sms']);
+    raise exception 'FAIL: unknown channel accepted';
+  exception when check_violation then null; end;
+  raise notice 'PASS super admin writes rules; bad channels rejected';
+end $$;
+reset role;
+-- waiting messages of the rule (queued by the service)
+insert into public.notification_jobs (user_id, channel, kind, template_key, payload, scheduled_at, idempotency_key, max_attempts) values
+  ('00000000-0000-0000-0000-00000000000b', 'push', 'rule_reminder', 'rule', jsonb_build_object('rule_id', '00000000-0000-0000-0000-0000000000c1', 'version', 1, 'date', '2030-01-01', 'prayer', 'asr'), now() + interval '1 hour', 'rt-edit-1', 4),
+  ('00000000-0000-0000-0000-00000000000b', 'push', 'rule_reminder', 'rule', jsonb_build_object('rule_id', 'other', 'version', 1, 'date', '2030-01-02', 'prayer', 'isha'), now() + interval '1 hour', 'rt-pray-1', 4),
+  ('00000000-0000-0000-0000-00000000000b', 'push', 'rule_reminder', 'rule', jsonb_build_object('rule_id', 'other', 'version', 1, 'date', '2030-01-02', 'prayer', 'fajr'), now() + interval '1 hour', 'rt-pray-2', 4);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+update public.notification_rules set sort_order = 9 where id = '00000000-0000-0000-0000-0000000000c1';
+reset role;
+do $$ begin
+  assert (select version from public.notification_rules where id = '00000000-0000-0000-0000-0000000000c1') = 1, 'sort order alone keeps the version';
+  assert (select status from public.notification_jobs where idempotency_key = 'rt-edit-1') = 'pending', 'job kept when nothing changed';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+update public.notification_rules set body = 'নতুন লেখা' where id = '00000000-0000-0000-0000-0000000000c1';
+reset role;
+do $$ begin
+  assert (select version from public.notification_rules where id = '00000000-0000-0000-0000-0000000000c1') = 2, 'edit bumps the version';
+  assert (select status from public.notification_jobs where idempotency_key = 'rt-edit-1') = 'cancelled', 'edit cancels waiting messages';
+  raise notice 'PASS editing a rule updates its waiting messages';
+end $$;
+-- marking a prayer done stops that prayer's rule reminders only
+insert into public.prayer_tracking (user_id, prayer_date, prayer, status) values ('00000000-0000-0000-0000-00000000000b', '2030-01-02', 'isha', 'on_time');
+do $$ begin
+  assert (select status from public.notification_jobs where idempotency_key = 'rt-pray-1') = 'cancelled', 'prayed stops that prayer';
+  assert (select status from public.notification_jobs where idempotency_key = 'rt-pray-2') = 'pending', 'other prayers keep their reminders';
+  raise notice 'PASS prayed stops the remaining reminders of that prayer';
+end $$;
+-- deleting a rule cancels its messages
+insert into public.notification_jobs (user_id, channel, kind, template_key, payload, scheduled_at, idempotency_key, max_attempts) values
+  ('00000000-0000-0000-0000-00000000000b', 'email', 'rule_reminder', 'rule', jsonb_build_object('rule_id', '00000000-0000-0000-0000-0000000000c1', 'version', 2, 'date', '2030-01-03', 'prayer', 'asr'), now() + interval '1 hour', 'rt-del-1', 4);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+delete from public.notification_rules where id = '00000000-0000-0000-0000-0000000000c1';
+reset role;
+do $$ begin
+  assert (select status from public.notification_jobs where idempotency_key = 'rt-del-1') = 'cancelled', 'delete cancels waiting messages';
+  raise notice 'PASS deleting a rule cancels its waiting messages';
+end $$;
+-- ---------- scheduled announcements: channels + cancel ----------
+insert into public.announcements (id, title_bn, body_bn, is_published, notify_users, starts_at, channels)
+  values ('00000000-0000-0000-0000-0000000000d1', 'ঘোষণা', 'লেখা', true, true, now() + interval '1 day', array['push']);
+insert into public.notification_jobs (user_id, channel, kind, template_key, payload, scheduled_at, idempotency_key, max_attempts) values
+  ('00000000-0000-0000-0000-00000000000b', 'push', 'announcement', 'announcement', jsonb_build_object('announcement_id', '00000000-0000-0000-0000-0000000000d1'), now() + interval '1 day', 'ann-cancel-1', 4);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert not exists (select 1 from public.announcements where id = '00000000-0000-0000-0000-0000000000d1'), 'future announcement hidden from users';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+update public.announcements set cancelled_at = now() where id = '00000000-0000-0000-0000-0000000000d1';
+reset role;
+do $$ begin
+  assert (select status from public.notification_jobs where idempotency_key = 'ann-cancel-1') = 'cancelled', 'cancel stops waiting announcement messages';
+  begin
+    update public.announcements set channels = array['fax'] where id = '00000000-0000-0000-0000-0000000000d1';
+    raise exception 'FAIL: unknown announcement channel accepted';
+  exception when check_violation then null; end;
+  assert (select (value->>'daily_limit')::int from public.platform_settings where key = 'email_limits') = 500, 'Gmail daily limit 500';
+  raise notice 'PASS announcements: channels, cancel and Gmail limit';
+end $$;
+-- ---------- default mosque in one step ----------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  begin
+    perform public.admin_set_default_mosque('00000000-0000-0000-0000-0000000000a2');
+    raise exception 'FAIL: normal user set the default mosque';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+select public.admin_set_default_mosque('00000000-0000-0000-0000-0000000000a2');
+reset role;
+do $$ begin
+  assert (select count(*) from public.mosques where is_default) = 1, 'exactly one default mosque';
+  assert (select is_default from public.mosques where id = '00000000-0000-0000-0000-0000000000a2'), 'new default set';
+  raise notice 'PASS default mosque set atomically by the super admin only';
+end $$;
 select 'ALL RLS TESTS PASSED' as result;

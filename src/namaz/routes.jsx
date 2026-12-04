@@ -12,6 +12,7 @@ const Tracker = lazy(() => import("./pages/Tracker"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Inbox = lazy(() => import("./pages/Inbox"));
 const JamaatRespond = lazy(() => import("./pages/JamaatRespond"));
+const RuleAction = lazy(() => import("./pages/RuleAction"));
 const Report = lazy(() => import("./pages/Report"));
 const JamaatCalendar = lazy(() => import("./pages/JamaatCalendar"));
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
@@ -49,6 +50,7 @@ export const namazRoute = {
     { path: "notifications", element: <S><Notifications /></S> },
     { path: "inbox", element: <S><Inbox /></S> },
     { path: "respond", element: <S><JamaatRespond /></S> },
+    { path: "action", element: <S><RuleAction /></S> },
     { path: "login", element: <S><Login /></S> },
     { path: "register", element: <S><Register /></S> },
     { path: "forgot-password", element: <S><Forgot /></S> },

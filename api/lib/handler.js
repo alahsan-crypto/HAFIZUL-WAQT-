@@ -469,7 +469,7 @@ async function sendReceiptEmail(donation, attemptKey = "initial", config = null)
   return { invoiceNumber, emailId: result.id };
 }
 
-export async function handleApiRequest(req, res, context) {
+export async function handleApiRequest(req, res) {
   const isNode = Boolean(res && typeof res.status === "function");
 
   const send = (body, status = 200, customHeaders = {}) => {

@@ -12,6 +12,8 @@ import { computeDay, DEFAULT_SETTINGS } from "../lib/prayer";
 import { BD_DISTRICTS } from "../data/bangladesh";
 import { locationKey } from "../context/NamazContext";
 import { localNumber } from "../i18n";
+import BulkJamaatCalendar from "./BulkJamaatCalendar";
+import { AnnouncementsAdmin, NotifyRulesAdmin } from "./NotifyAdmin";
 
 const useL = () => { const { lang } = useNamaz(); return (bn, en) => (lang === "bn" ? bn : en); };
 const fmt = (d) => (d ? new Date(d).toLocaleString() : "—");
@@ -337,6 +339,9 @@ function Mosques() {
         </div>
       </form>
       <ul className="mt-4 divide-y divide-gray-100 text-sm dark:divide-slate-700">
+        {isAdmin && rows.length > 0 && !rows.some((m) => m.is_default) && (
+          <li className="py-2"><Notice tone="gold">{L("কোনো ডিফল্ট মসজিদ নেই। যাঁরা নিজের মসজিদ বাছেননি তাঁদের জামাতের রিমাইন্ডার পেতে একটি মসজিদের পাশে ☆ ডিফল্ট চাপুন।", "No default mosque. Press ☆ Default next to one so users without a mosque get jamaat reminders.")}</Notice></li>
+        )}
         {rows.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
             <strong>{m.name}</strong>{m.area && <span className="text-gray-500">({m.area})</span>}
@@ -345,10 +350,9 @@ function Mosques() {
               {isAdmin && <>
               <Button variant="ghost" className={`!min-h-0 ${m.is_default ? "text-[#C9A227]" : "text-gray-400"}`} title={L("ডিফল্ট মসজিদ: যাঁরা মসজিদ বাছেননি তাঁরা এটি অনুসরণ করবেন", "Default mosque: users who haven't picked one follow it")}
                 onClick={async () => {
-                  const clear = await supabase.from("mosques").update({ is_default: false }).eq("is_default", true);
-                  if (clear.error) return toast.error(clear.error.message);
-                  if (!m.is_default) { const { error } = await supabase.from("mosques").update({ is_default: true, is_active: true }).eq("id", m.id); if (error) return toast.error(error.message); }
-                  toast.success("✓"); reload();
+                  const { error } = await supabase.rpc("admin_set_default_mosque", { _mosque: m.is_default ? null : m.id });
+                  if (error) return toast.error(error.message);
+                  toast.success(m.is_default ? L("ডিফল্ট মসজিদ সরানো হয়েছে", "Default cleared") : L(`"${m.name}" এখন ডিফল্ট মসজিদ`, `"${m.name}" is now the default`)); reload();
                 }}>{m.is_default ? "★" : "☆"} <span className="text-xs">{L("ডিফল্ট", "Default")}</span></Button>
               <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={m.is_active} aria-label="active" onChange={async (e) => { await supabase.from("mosques").update({ is_active: e.target.checked }).eq("id", m.id); reload(); }} />
               </>}
@@ -426,6 +430,8 @@ function JamaatCalendarAdmin() {
 
   if (!mosques.length) return <Notice tone="gold">{L("আগে \"মসজিদ ও জামাত\" ট্যাবে একটি মসজিদ যোগ করুন।", "Add a mosque in the Mosques & jamaat tab first.")}</Notice>;
   return (
+    <>
+    {isAdmin && <BulkJamaatCalendar key={mosques.map((m) => m.id + m.is_default).join()} mosques={mosques} onSaved={load} />}
     <Card>
       <SectionTitle right={<div className="flex gap-2"><Button variant="outline" onClick={() => shift(-1)}>‹</Button><span className="self-center text-sm font-medium">{ym.year}-{String(ym.month).padStart(2, "0")}</span><Button variant="outline" onClick={() => shift(1)}>›</Button></div>}>
         📅 {L("তারিখভিত্তিক জামাতের ক্যালেন্ডার", "Date-wise jamaat calendar")}
@@ -467,6 +473,7 @@ function JamaatCalendarAdmin() {
       </div>
       <Button className="mt-4" onClick={save} disabled={busy}>{busy ? "…" : L("সংরক্ষণ", "Save")}</Button>
     </Card>
+    </>
   );
 }
 
@@ -769,45 +776,6 @@ function Templates() {
 }
 
 // ---------------------------------------------------------------- Announcements + Ramadan
-function Announcements() {
-  const { supabase } = useNamaz();
-  const L = useL();
-  const [rows, reload] = useRows("announcements", (q) => q.order("created_at", { ascending: false }));
-  const blank = { title_bn: "", title_en: "", body_bn: "", body_en: "", link: "", is_published: false, notify_users: false, ends_at: "" };
-  const [f, setF] = useState(blank);
-  const submit = async (e) => {
-    e.preventDefault();
-    const { error } = await supabase.from("announcements").insert({ ...f, ends_at: f.ends_at || null, link: f.link || null, title_en: f.title_en || null, body_en: f.body_en || null });
-    if (error) toast.error(error.message); else { toast.success("✓"); setF(blank); reload(); }
-  };
-  const upd = async (id, patch) => { const { error } = await supabase.from("announcements").update(patch).eq("id", id); if (error) toast.error(error.message); else reload(); };
-  return (
-    <Card>
-      <SectionTitle>{L("ঘোষণা", "Announcements")}</SectionTitle>
-      <form onSubmit={submit} className="grid gap-2 sm:grid-cols-2">
-        <input required className={inputCls} placeholder="শিরোনাম (বাংলা)" value={f.title_bn} onChange={(e) => setF({ ...f, title_bn: e.target.value })} />
-        <input className={inputCls} placeholder="Title (English)" value={f.title_en} onChange={(e) => setF({ ...f, title_en: e.target.value })} />
-        <textarea required className={inputCls} rows={3} placeholder="বিস্তারিত (বাংলা)" value={f.body_bn} onChange={(e) => setF({ ...f, body_bn: e.target.value })} />
-        <textarea className={inputCls} rows={3} placeholder="Body (English)" value={f.body_en} onChange={(e) => setF({ ...f, body_en: e.target.value })} />
-        <input className={inputCls} placeholder="Link (optional)" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} />
-        <Field label={L("শেষ হবে (ঐচ্ছিক)", "Ends at (optional)")}><input type="datetime-local" className={inputCls} value={f.ends_at} onChange={(e) => setF({ ...f, ends_at: e.target.value })} /></Field>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="checkbox checkbox-sm" checked={f.is_published} onChange={(e) => setF({ ...f, is_published: e.target.checked })} />{L("প্রকাশ করুন", "Publish")}</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="checkbox checkbox-sm" checked={f.notify_users} onChange={(e) => setF({ ...f, notify_users: e.target.checked })} />{L("সম্মতি দেওয়া ব্যবহারকারীদের নোটিফিকেশন পাঠান", "Notify opted-in users")}</label>
-        <Button type="submit" className="sm:col-span-2">{L("যোগ করুন", "Add")}</Button>
-      </form>
-      <ul className="mt-4 divide-y divide-gray-100 text-sm dark:divide-slate-700">
-        {rows.map((a) => (
-          <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
-            <div className="flex-1"><p className="font-medium">{a.title_bn}</p><p className="text-xs text-gray-500">{fmt(a.starts_at)} {a.notified_at && `· ${L("পাঠানো", "notified")} ${fmt(a.notified_at)}`}</p></div>
-            <label className="flex items-center gap-1 text-xs"><input type="checkbox" className="toggle toggle-primary toggle-xs" checked={a.is_published} onChange={(e) => upd(a.id, { is_published: e.target.checked })} />{L("প্রকাশিত", "Published")}</label>
-            <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { await supabase.from("announcements").delete().eq("id", a.id); reload(); }}>✕</Button>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
 function Ramadan() {
   const { isSuperAdmin } = useNamaz();
   const L = useL();
@@ -891,7 +859,7 @@ const AdminDashboard = () => {
   const L = useL();
   const allTabs = [
     ["", L("সারসংক্ষেপ", "Overview")], ["users", L("ব্যবহারকারী", "Users")], ["prayer", L("নামাজ ও হিসাব", "Prayer & calculation")], ["waqt-calendar", L("ওয়াক্ত ক্যালেন্ডার", "Waqt calendar")], ["mosques", L("মসজিদ ও জামাত", "Mosques & jamaat")], ["jamaat-calendar", L("জামাত ক্যালেন্ডার", "Jamaat calendar")],
-    ["notifications", L("নোটিফিকেশন ও শিডিউলার", "Notifications & scheduler")], ["templates", L("টেমপ্লেট", "Templates")],
+    ["notify-email", L("নোটিফিকেশন ও ইমেইল", "Notifications & email")], ["notifications", L("নোটিফিকেশন ও শিডিউলার", "Notifications & scheduler")], ["templates", L("টেমপ্লেট", "Templates")],
     ["announcements", L("ঘোষণা", "Announcements")], ["ramadan", L("রমজান", "Ramadan")], ["platform", L("প্ল্যাটফর্ম ও নিরাপত্তা", "Platform & security")],
   ];
   // Mosque managers only see their mosques' times and calendar.
@@ -921,9 +889,10 @@ const AdminDashboard = () => {
           <Route path="waqt-calendar" element={<WaqtCalendarAdmin />} />
           <Route path="mosques" element={<><Mosques /><JamaatRuleAdmin /><AdhanAdmin /></>} />
           <Route path="jamaat-calendar" element={<JamaatCalendarAdmin />} />
+          <Route path="notify-email" element={<NotifyRulesAdmin />} />
           <Route path="notifications" element={<NotificationsAdmin />} />
           <Route path="templates" element={<Templates />} />
-          <Route path="announcements" element={<Announcements />} />
+          <Route path="announcements" element={<AnnouncementsAdmin />} />
           <Route path="ramadan" element={<Ramadan />} />
           <Route path="platform" element={<Platform />} />
         </Routes>
