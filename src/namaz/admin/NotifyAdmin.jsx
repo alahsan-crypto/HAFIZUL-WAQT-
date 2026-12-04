@@ -46,13 +46,13 @@ export function EmailStats({ settings, saveSetting, reloadKey }) {
       {stats ? (
         <>
           <div className="grid gap-3 sm:grid-cols-5">
-            <Stat label="আজ পাঠানো" value={bn(stats.sent)} tone="text-green-600" />
+            <Stat label="আজ পাঠানো" value={bn(stats.sent)} tone="text-blue-600" />
             <Stat label="ব্যর্থ" value={bn(stats.failed)} tone="text-red-600" />
             <Stat label="বাদ পড়েছে" value={bn(stats.skipped)} />
             <Stat label="অপেক্ষমাণ" value={bn(stats.waiting)} />
-            <Stat label="আজ আর পাঠানো যাবে" value={bn(stats.remaining)} tone="text-[#C9A227]" />
+            <Stat label="আজ আর পাঠানো যাবে" value={bn(stats.remaining)} tone="text-primary" />
           </div>
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"><div className={`h-full ${pct >= 90 ? "bg-red-500" : "bg-[#C9A227]"}`} style={{ width: `${pct}%` }} /></div>
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"><div className={`h-full ${pct >= 90 ? "bg-red-500" : "bg-primary"}`} style={{ width: `${pct}%` }} /></div>
           <p className="mt-1 text-xs text-gray-500">দৈনিক সীমা {bn(stats.limit)} (বাংলাদেশ সময় রাত ১২টায় নতুন দিন শুরু)। সীমা পূর্ণ হলে ঘোষণার ইমেইল পরের দিন যাবে, আর সময়-নির্ভর রিমাইন্ডার ইমেইল বাদ পড়বে (ফোনের নোটিফিকেশন চলতে থাকবে)।</p>
         </>
       ) : <p className="text-sm text-gray-500">হিসাব আনা যাচ্ছে না। সার্ভারের “admin-notify” ফাংশন চালু (deploy) হয়েছে কিনা দেখুন।</p>}
@@ -146,7 +146,7 @@ export function DeliveryLog() {
             <tr key={l.id} className="border-t border-gray-100 dark:border-slate-700">
               <td className="p-2 whitespace-nowrap">{dhakaTime(l.created_at)}</td>
               <td className="p-2">{CHANNEL_SHORT[l.channel] || l.channel}</td>
-              <td className={`p-2 ${l.status === "sent" ? "text-green-600" : l.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{STATUS_BN[l.status] || l.status}</td>
+              <td className={`p-2 ${l.status === "sent" ? "text-blue-600" : l.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{STATUS_BN[l.status] || l.status}</td>
               <td className="max-w-[320px] truncate p-2" title={l.error || l.provider_message_id || ""}>{l.error || l.provider_message_id || ""}</td>
             </tr>))}
           </tbody>

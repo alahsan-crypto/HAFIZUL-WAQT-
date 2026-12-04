@@ -561,4 +561,81 @@ do $$ declare _today date := (now() at time zone 'Asia/Dhaka')::date; _sid uuid 
   assert (select status from public.notification_jobs where idempotency_key = 'att-keep-1') = 'cancelled', 'deleting a schedule cancels its messages';
   raise notice 'PASS attendance: RLS, answers, tracker, replies, stop rules, admin test/report/engine status';
 end $$;
+
+-- ---------- Contact messages ----------
+reset role;
+select pg_temp.as_user(null);
+set role anon;
+do $$ begin
+  insert into public.contact_messages (name, email, message) values ('Guest', 'Guest@Example.com', 'Assalamu alaikum, test message');
+  begin
+    insert into public.contact_messages (name, email, message) values ('G', 'bad', 'x');
+    raise exception 'FAIL: invalid contact message accepted';
+  exception when check_violation then null; end;
+  assert (select count(*) from public.contact_messages) = 0, 'guests cannot read messages';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.contact_messages) = 0, 'users cannot read messages';
+  update public.contact_messages set is_read = true;
+  delete from public.contact_messages;
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from public.contact_messages) = 1, 'users cannot change or delete messages';
+  assert (select email from public.contact_messages) = 'guest@example.com', 'email normalised';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.contact_messages) = 1, 'super admin reads messages';
+  update public.contact_messages set is_read = true;
+  assert (select bool_and(is_read) from public.contact_messages), 'super admin marks read';
+end $$;
+reset role;
+select pg_temp.as_user(null);
+set role anon;
+do $$ declare i int; begin
+  for i in 1..4 loop insert into public.contact_messages (name, email, message) values ('Guest', 'guest@example.com', 'message number ' || i); end loop;
+  begin
+    insert into public.contact_messages (name, email, message) values ('Guest', 'guest@example.com', 'one too many');
+    raise exception 'FAIL: flood guard';
+  exception when raise_exception then
+    if sqlerrm like 'FAIL%' then raise; end if;
+  end;
+  raise notice 'PASS contact messages: guest insert, admin-only read/update/delete, validation, flood guard';
+end $$;
+reset role;
+-- Legacy tables locked down: visitors read site content only, admins write.
+select pg_temp.as_user(null);
+set role anon;
+do $$ begin
+  assert (select count(*) from public.site_settings) >= 1, 'guests read site settings';
+  begin
+    update public.site_settings set value = '{}'::jsonb;
+    raise exception 'FAIL: guest edited site settings';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform count(*) from public.donations;
+    raise exception 'FAIL: guest read donations';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ begin
+  update public.site_settings set value = '{"hacked":true}'::jsonb;
+  assert not exists (select 1 from public.site_settings where value ? 'hacked'), 'users cannot edit site settings';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+do $$ begin
+  update public.site_settings set value = value || '{"checked":true}'::jsonb where key = 'settings';
+  assert exists (select 1 from public.site_settings where value ? 'checked'), 'super admin edits site settings';
+  raise notice 'PASS legacy tables: public read, admin-only write, donations closed';
+end $$;
+reset role;
 select 'ALL RLS TESTS PASSED' as result;

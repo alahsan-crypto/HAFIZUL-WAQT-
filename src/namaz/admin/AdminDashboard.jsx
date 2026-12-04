@@ -88,7 +88,7 @@ function Overview() {
         <Stat label={L("৭ দিনে ট্র্যাক করা নামাজ", "Prayers tracked (7d)")} value={o?.tracked_prayers_7d} />
         <Stat label={L("জিমেইল চালু ব্যবহারকারী", "Email subscribers")} value={o?.email_subscribers} />
         <Stat label={L("নোটিফিকেশন চালু ব্যবহারকারী / ডিভাইস", "Push users / devices")} value={o ? `${o.push_subscribers} / ${o.push_devices}` : null} />
-        <Stat label={L("২৪ ঘণ্টায় পাঠানো", "Sent (24h)")} value={o?.sent_24h} tone="text-green-600" />
+        <Stat label={L("২৪ ঘণ্টায় পাঠানো", "Sent (24h)")} value={o?.sent_24h} tone="text-blue-600" />
         <Stat label={L("২৪ ঘণ্টায় ব্যর্থ", "Failed (24h)")} value={o?.failed_24h} tone={o?.failed_24h ? "text-red-600" : ""} />
         <Stat label={L("পাঠানোর অপেক্ষায়", "Queued jobs")} value={o?.jobs_pending} />
         <Stat label={L("ব্যর্থ মেসেজ", "Failed jobs")} value={o?.jobs_failed} tone={o?.jobs_failed ? "text-red-600" : ""} />
@@ -96,14 +96,14 @@ function Overview() {
       <Card>
         <SectionTitle>{L("সিস্টেম অবস্থা", "System health")}</SectionTitle>
         <div className="mb-3 grid gap-2 text-sm sm:grid-cols-2">
-          <p>{L("পরিকল্পনাকারী (প্রতি ১০ মিনিটে)", "Scheduler")}: <strong className={stale(o?.last_scheduler_run, 25) ? "text-red-600" : "text-green-600"}>{fmt(o?.last_scheduler_run)}</strong></p>
-          <p>{L("পাঠানোর ইঞ্জিন (প্রতি মিনিটে)", "Dispatcher")}: <strong className={stale(o?.last_dispatcher_run, 5) ? "text-amber-600" : "text-green-600"}>{fmt(o?.last_dispatcher_run)}</strong></p>
+          <p>{L("পরিকল্পনাকারী (প্রতি ১০ মিনিটে)", "Scheduler")}: <strong className={stale(o?.last_scheduler_run, 25) ? "text-red-600" : "text-blue-600"}>{fmt(o?.last_scheduler_run)}</strong></p>
+          <p>{L("পাঠানোর ইঞ্জিন (প্রতি মিনিটে)", "Dispatcher")}: <strong className={stale(o?.last_dispatcher_run, 5) ? "text-blue-600" : "text-blue-600"}>{fmt(o?.last_dispatcher_run)}</strong></p>
         </div>
         <p className="mb-2 text-xs text-gray-500">{L("পরিকল্পনাকারী ২৫ মিনিটের বেশি না চললে সার্ভারের নির্ধারিত চালু (Cron) সেটআপ পরীক্ষা করুন। পাঠানোর ইঞ্জিন শুধু কাজ থাকলে লগ লেখে।", "If the scheduler has not run for 25+ minutes, check the Cron/Vault setup. The dispatcher only logs when it had work.")}</p>
         <ul className="divide-y divide-gray-100 text-sm dark:divide-slate-700">
           {health.map((h) => (
             <li key={h.id} className="flex flex-wrap gap-2 py-1.5">
-              <span className={`rounded px-1.5 text-xs ${h.status === "ok" ? "bg-green-100 text-green-700" : h.status === "warning" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"}`}>{L({ ok: "ঠিক আছে", warning: "সতর্কতা", error: "ত্রুটি" }[h.status] || h.status, h.status)}</span>
+              <span className={`rounded px-1.5 text-xs ${h.status === "ok" ? "bg-blue-100 text-blue-700" : h.status === "warning" ? "bg-blue-100 text-blue-700" : "bg-red-100 text-red-700"}`}>{L({ ok: "ঠিক আছে", warning: "সতর্কতা", error: "ত্রুটি" }[h.status] || h.status, h.status)}</span>
               <span className="font-medium">{h.component}</span><span className="text-gray-600 dark:text-slate-300">{h.message}</span>
               <span className="ms-auto text-xs text-gray-400">{fmt(h.created_at)}</span>
             </li>
@@ -143,8 +143,8 @@ function Users() {
               return (
                 <tr key={u.id} className={`border-t border-gray-100 dark:border-slate-700 ${!u.is_active ? "opacity-60" : ""}`}>
                   <td className="p-2"><p className="font-medium">{u.full_name || "—"}</p><p className="text-xs text-gray-500">{u.email}</p></td>
-                  <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-[#C9A227] text-white" : r === "admin" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{L(ROLE_BN[r] || r, r)}</span>)}</td>
-                  <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-amber-600">⏸</span>}</td>
+                  <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-primary text-white" : r === "admin" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{L(ROLE_BN[r] || r, r)}</span>)}</td>
+                  <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-blue-600">⏸</span>}</td>
                   <td className="p-2 text-xs">{fmt(u.last_seen_at)}</td>
                   <td className="p-2">
                     {!isSuper && !self && (
@@ -359,12 +359,12 @@ function Mosques() {
             <span className="text-xs text-gray-600 dark:text-slate-300">{JAMAAT_KEYS.filter((k) => m.jamaat_times?.[k]).map((k) => `${prayerLabel(k, lang)} ${m.adhan_times?.[k] ? `${L("আজান", "adhan")} ${m.adhan_times[k]} / ` : ""}${m.jamaat_times[k]}`).join(" · ")}</span>
             <span className="ms-auto flex items-center gap-1">
               {isAdmin && <>
-              <Button variant="ghost" className={`!min-h-0 ${m.is_default ? "text-[#C9A227]" : "text-gray-400"}`} title={L("ডিফল্ট মসজিদ: যাঁরা মসজিদ বাছেননি তাঁরা এটি অনুসরণ করবেন", "Default mosque: users who haven't picked one follow it")}
+              <Button variant="ghost" className={`!min-h-0 ${m.is_default ? "text-primary" : "text-gray-400"}`} title={L("ডিফল্ট মসজিদ: যাঁরা মসজিদ বাছেননি তাঁরা এটি অনুসরণ করবেন", "Default mosque: users who haven't picked one follow it")}
                 onClick={async () => {
                   const { error } = await supabase.rpc("admin_set_default_mosque", { _mosque: m.is_default ? null : m.id });
                   if (error) return toast.error(error.message);
                   toast.success(m.is_default ? L("ডিফল্ট মসজিদ সরানো হয়েছে", "Default cleared") : L(`"${m.name}" এখন ডিফল্ট মসজিদ`, `"${m.name}" is now the default`)); reload();
-                }}><FiStar aria-hidden className={m.is_default ? "fill-current text-[#C9A227]" : ""} /> <span className="text-xs">{L("ডিফল্ট", "Default")}</span></Button>
+                }}><FiStar aria-hidden className={m.is_default ? "fill-current text-primary" : ""} /> <span className="text-xs">{L("ডিফল্ট", "Default")}</span></Button>
               <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={m.is_active} aria-label="active" onChange={async (e) => { await supabase.from("mosques").update({ is_active: e.target.checked }).eq("id", m.id); reload(); }} />
               </>}
               <Button variant="ghost" className="!min-h-0" onClick={() => { setEditing(m.id); setForm({ name: m.name, area: m.area || "", note: m.note || "", jamaat_times: m.jamaat_times || {}, adhan_times: m.adhan_times || {} }); }} aria-label={L("এডিট", "Edit")}><FiEdit2 aria-hidden /></Button>
@@ -471,7 +471,7 @@ function JamaatCalendarAdmin() {
           <thead><tr className="text-gray-500"><th className="p-1 text-start">{L("তারিখ", "Date")}</th>{JAMAAT_KEYS.map((k) => <th key={k} className="p-1 text-start">{prayerLabel(k, lang)}</th>)}<th className="p-1 text-start">{L("নোট", "Note")}</th></tr></thead>
           <tbody>
             {days.map((day) => (
-              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-amber-50 dark:bg-amber-500/10" : ""}`}>
+              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
                 <td className="p-1 font-medium">{day.slice(8)}</td>
                 {JAMAAT_KEYS.map((k) => (
                   <td key={k} className="p-1"><input className={`${inputCls} !px-2 !py-1`} placeholder={mosque?.[field]?.[k] || "—"} value={draft[day]?.[k] || ""} onChange={(e) => set(day, k, e.target.value)} aria-label={`${day} ${k}`} /></td>
@@ -587,7 +587,7 @@ function WaqtCalendarAdmin() {
           <thead><tr className="text-gray-500"><th className="p-1 text-start">{L("তারিখ", "Date")}</th>{WAQT_KEYS.map((k) => <th key={k} className="p-1 text-start">{prayerLabel(k, lang)}</th>)}</tr></thead>
           <tbody>
             {days.map((day) => (
-              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-amber-50 dark:bg-amber-500/10" : ""}`}>
+              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
                 <td className="p-1 font-medium">{localNumber(Number(day.slice(8)), lang)}</td>
                 {WAQT_KEYS.map((k) => (
                   <td key={k} className="p-1"><input className={`${inputCls} !px-2 !py-1`} placeholder={hhmm(computed[day]?.[k], tz)} value={draft[day]?.[k] || ""} onChange={(e) => set(day, k, e.target.value)} aria-label={`${day} ${k}`} /></td>
@@ -711,7 +711,7 @@ function Reports() {
   const byDay = {};
   for (const r of report) { const d = (byDay[r.day] ||= {}); const c = (d[r.channel] ||= {}); c[r.status] = Number(r.n); }
   const dayKeys = Object.keys(byDay).sort().reverse();
-  const cell = (c) => (c ? <><span className="text-green-600">{localNumber(c.sent || 0, "bn")}</span>{c.failed ? <span className="text-red-600"> / ব্যর্থ {localNumber(c.failed, "bn")}</span> : null}{c.skipped ? <span className="text-gray-400"> / বাদ {localNumber(c.skipped, "bn")}</span> : null}</> : "—");
+  const cell = (c) => (c ? <><span className="text-blue-600">{localNumber(c.sent || 0, "bn")}</span>{c.failed ? <span className="text-red-600"> / ব্যর্থ {localNumber(c.failed, "bn")}</span> : null}{c.skipped ? <span className="text-gray-400"> / বাদ {localNumber(c.skipped, "bn")}</span> : null}</> : "—");
   return (
     <>
       <Card>
@@ -765,12 +765,12 @@ function SectionsGlance() {
       <SectionTitle>ওয়াক্তের মেসেজ</SectionTitle>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {SECTIONS.map((sec) => (
-          <Link key={sec} to={`/namaz/admin/waqt/${sec}`} className="rounded-xl border border-gray-200 p-2 text-sm hover:border-[#C9A227] dark:border-slate-700">
+          <Link key={sec} to={`/namaz/admin/waqt/${sec}`} className="rounded-xl border border-gray-200 p-2 text-sm hover:border-primary dark:border-slate-700">
             <p className="font-semibold">{SECTION_BN[sec]}</p>
             {["push", "email"].map((ch) => {
               const on = secs.find((x) => x.section === sec && x.channel === ch)?.is_enabled !== false;
               const n = rules.filter((r) => r.prayer === sec && r.is_active && (r.channels || []).includes(ch)).length;
-              return <p key={ch} className="text-xs text-gray-500">{CHANNEL_SHORT[ch]}: {on ? (n ? <span className="text-green-600">{localNumber(n, "bn")}টি চালু</span> : "কোনো মেসেজ চালু নেই") : <span className="text-amber-600">বন্ধ</span>}</p>;
+              return <p key={ch} className="text-xs text-gray-500">{CHANNEL_SHORT[ch]}: {on ? (n ? <span className="text-blue-600">{localNumber(n, "bn")}টি চালু</span> : "কোনো মেসেজ চালু নেই") : <span className="text-blue-600">বন্ধ</span>}</p>;
             })}
           </Link>
         ))}
@@ -921,7 +921,7 @@ function Settings() {
     <>
       <nav className="flex gap-1 overflow-x-auto pb-1">
         {SETTINGS_TABS.map(([to, label]) => (
-          <NavLink key={to} to={`/namaz/admin/settings/${to}`} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${isActive ? "bg-[#C9A227] text-white" : "bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700"}`}>{label}</NavLink>
+          <NavLink key={to} to={`/namaz/admin/settings/${to}`} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${isActive ? "bg-primary text-white" : "bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700"}`}>{label}</NavLink>
         ))}
       </nav>
       <Routes>
@@ -1001,7 +1001,7 @@ const AdminDashboard = () => {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <h2 className="text-xl font-bold">{t("navAdmin")} <span className="ms-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span></h2>
+        <h2 className="text-xl font-bold">{t("navAdmin")} <span className="ms-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span></h2>
         <Routes>
           <Route path="attendance/*" element={<AttendanceAdmin />} />
           <Route path="engine" element={<EngineStatus />} />

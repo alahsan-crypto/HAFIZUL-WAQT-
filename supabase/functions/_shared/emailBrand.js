@@ -1,7 +1,7 @@
 // One branded layout for every Gmail message (rule messages, announcements,
 // welcome / thanks emails). Branding comes from the website's own settings
 // (site name, foundation name, logo, primary colour from the admin's
-// "Branding" page) with the Namaz portal accent as the second colour, so an
+// "Branding" page) with a darker brand blue as the accent (the site uses blue and white only), so an
 // email looks like the site the user signed up on.
 // Shared by the Edge Functions and the admin preview (same code, same look).
 
@@ -10,7 +10,7 @@ export const DEFAULT_EMAIL_BRAND = Object.freeze({
   foundationName: "আল আহসান ফাউন্ডেশন বাংলাদেশ",
   logoUrl: "",
   primary: "#4A90E2",
-  accent: "#C9A227",
+  accent: "#1E5FAF",
   siteUrl: "",
 });
 

@@ -1,5 +1,7 @@
 -- =====================================================================
--- আল আহসান ফাউন্ডেশন (Al-Ahsan Foundation) - Supabase Database Schema
+-- LEGACY base schema (site_settings table). Run once on a NEW project, then run
+-- every file in supabase/migrations in order. Migration 20261205000300 removes the
+-- open "allow all" policies below and closes the retired donations/expenses tables.
 -- Run this complete script in your Supabase SQL Editor:
 -- https://supabase.com/dashboard/project/_/sql
 -- =====================================================================

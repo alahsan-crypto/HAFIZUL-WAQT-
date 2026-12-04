@@ -2,6 +2,7 @@ import { FaFacebookF, FaInstagram, FaTwitter, FaYoutube, FaLinkedinIn } from "re
 import { NavLink } from "react-router-dom";
 import { useBranding } from "../context/BrandingContext";
 import { FaExternalLinkAlt } from "react-icons/fa";
+import { FOUNDATION_URL } from "../../shared/siteContent.js";
 
 const Footer = () => {
   const { settings } = useBranding();
@@ -34,16 +35,16 @@ const Footer = () => {
             <li><NavLink to="/namaz/calendar" className="hover:underline">মাসিক নামাজের ক্যালেন্ডার</NavLink></li>
             <li><NavLink to="/namaz/jamaat" className="hover:underline">জামাতের ক্যালেন্ডার</NavLink></li>
             <li><NavLink to="/namaz/tracker" className="hover:underline">ব্যক্তিগত নামাজ ট্র্যাকার</NavLink></li>
-            <li><NavLink to="/namaz/report" className="hover:underline">অগ্রগতির রিপোর্ট</NavLink></li>
+            <li><NavLink to="/namaz/report" className="hover:underline">নামাজের রিপোর্ট</NavLink></li>
             <li><NavLink to="/namaz/notifications" className="hover:underline">রিমাইন্ডার (জেলা ও মসজিদ)</NavLink></li>
             <li>
               <a
-                href="https://alahsanfoundation.site"
+                href={FOUNDATION_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:underline inline-flex items-center gap-1 font-semibold text-sky-200"
+                className="hover:underline inline-flex items-center gap-1 font-semibold text-white"
               >
-                <span>আমাদের ফাউন্ডেশন</span>
+                <span>{settings.navFoundationText || "আমাদের ফাউন্ডেশন"}</span>
                 <FaExternalLinkAlt className="text-xs" />
               </a>
             </li>
@@ -55,7 +56,7 @@ const Footer = () => {
           <p className="text-base font-bold text-white uppercase tracking-wider">{contact.contactInfoTitle || "যোগাযোগের ঠিকানা"}</p>
           <ul className="space-y-2 text-sm text-gray-100">
             <li>{contact.address || "বাংলাদেশ"}</li>
-            <li>{contact.email || "alahsanfoundationbangladesh@gmail.com"}</li>
+            <li><a href={`mailto:${contact.email || "alahsanfoundationbangladesh@gmail.com"}`} className="hover:underline break-all">{contact.email || "alahsanfoundationbangladesh@gmail.com"}</a></li>
             <li>{contact.helplineLabel || "হেল্পলাইন"}: {contact.phone || "+৮৮০ ১৩১২৫১৫৬৪৩"}</li>
             <li className="pt-2">
               <NavLink to="/about" className="hover:underline block text-xs opacity-90">আমাদের সম্পর্কে</NavLink>
@@ -76,7 +77,7 @@ const Footer = () => {
         <div className="flex items-center space-x-3">
           {contact.facebookUrl && (
             <a
-              className="rounded-full bg-white p-2.5 text-[#1877F2] hover:scale-110 transition shadow-sm"
+              className="rounded-full bg-white p-2.5 text-primary hover:scale-110 transition shadow-sm"
               href={contact.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -87,7 +88,7 @@ const Footer = () => {
           )}
           {contact.twitterUrl && (
             <a
-              className="rounded-full bg-white p-2.5 text-[#1DA1F2] hover:scale-110 transition shadow-sm"
+              className="rounded-full bg-white p-2.5 text-primary hover:scale-110 transition shadow-sm"
               href={contact.twitterUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -98,7 +99,7 @@ const Footer = () => {
           )}
           {contact.instagramUrl && (
             <a
-              className="rounded-full bg-white p-2.5 text-[#F56040] hover:scale-110 transition shadow-sm"
+              className="rounded-full bg-white p-2.5 text-primary hover:scale-110 transition shadow-sm"
               href={contact.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -109,7 +110,7 @@ const Footer = () => {
           )}
           {contact.youtubeUrl && (
             <a
-              className="rounded-full bg-white p-2.5 text-[#FF0000] hover:scale-110 transition shadow-sm"
+              className="rounded-full bg-white p-2.5 text-primary hover:scale-110 transition shadow-sm"
               href={contact.youtubeUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -120,7 +121,7 @@ const Footer = () => {
           )}
           {contact.linkedinUrl && (
             <a
-              className="rounded-full bg-white p-2.5 text-[#0A66C2] hover:scale-110 transition shadow-sm"
+              className="rounded-full bg-white p-2.5 text-primary hover:scale-110 transition shadow-sm"
               href={contact.linkedinUrl}
               target="_blank"
               rel="noopener noreferrer"

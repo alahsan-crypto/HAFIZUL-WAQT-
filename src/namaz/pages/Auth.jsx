@@ -1,12 +1,14 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FcGoogle } from "react-icons/fc";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, inputCls } from "../components/ui";
 
 const origin = () => window.location.origin;
+// Where to go after sign-in (?next=/admin). Only same-site paths are accepted.
+const safeNext = (value) => (typeof value === "string" && /^\/(?!\/)/.test(value) ? value : "/namaz");
 
 function Shell({ title, children }) {
   const { t, configured, ready } = useNamaz();
@@ -18,12 +20,12 @@ function Shell({ title, children }) {
   );
 }
 
-function GoogleButton() {
+function GoogleButton({ next = "/namaz" }) {
   const { t, supabase } = useNamaz();
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin()}/namaz` } });
+    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin()}${next}` } });
     if (error) { toast.error(error.message); setBusy(false); }
   };
   return (
@@ -37,10 +39,12 @@ function GoogleButton() {
 export function NamazLogin() {
   const { t, supabase, user } = useNamaz();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get("next"));
   const [form, setForm] = useState({ email: "", password: "" });
   const [busy, setBusy] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
-  useEffect(() => { if (user) navigate("/namaz", { replace: true }); }, [user, navigate]);
+  useEffect(() => { if (user) navigate(next, { replace: true }); }, [user, navigate, next]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -59,7 +63,7 @@ export function NamazLogin() {
 
   return (
     <Shell title={t("login")}>
-      <GoogleButton />
+      <GoogleButton next={next} />
       <form onSubmit={submit} className="space-y-3">
         <Field label={t("emailLabel")}><input required type="email" autoComplete="email" className={inputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
         <Field label={t("password")}><input required type="password" autoComplete="current-password" className={inputCls} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
@@ -182,7 +186,7 @@ export function NamazProfile() {
       <h2 className="text-xl font-bold">{t("profileTitle")}</h2>
       <div className="text-sm">
         <p>{t("signedInAs")}: <strong>{user.email}</strong></p>
-        <p className="mt-1">{emailVerified ? <span className="text-green-600">✓ {t("emailVerified")}</span> : <span className="text-amber-600">{t("emailUnverified")}</span>}</p>
+        <p className="mt-1">{emailVerified ? <span className="text-blue-600">✓ {t("emailVerified")}</span> : <span className="text-blue-600">{t("emailUnverified")}</span>}</p>
       </div>
       <form onSubmit={save} className="space-y-3">
         <Field label={t("fullName")}><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field>

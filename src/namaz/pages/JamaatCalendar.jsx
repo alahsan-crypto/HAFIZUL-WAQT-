@@ -90,7 +90,7 @@ const JamaatCalendar = () => {
               </thead>
               <tbody>
                 {rows.map(({ date, weekday, changed, jt }) => (
-                  <tr key={date} className={`border-b border-gray-100 dark:border-slate-800 ${date === today ? "font-semibold ring-2 ring-inset ring-primary/40" : ""} ${changed ? "bg-amber-50 dark:bg-amber-500/10" : ""}`}>
+                  <tr key={date} className={`border-b border-gray-100 dark:border-slate-800 ${date === today ? "font-semibold ring-2 ring-inset ring-primary/40" : ""} ${changed ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
                     <td className="p-2">{localNumber(Number(date.slice(8)), lang)} <span className="text-xs text-gray-500">{dayName(weekday)}</span></td>
                     {PRAYERS.map((p) => <td key={p} className="p-2 tabular-nums">{jt[p] ? clock(jt[p], timeZone, lang) : "—"}{p === "dhuhr" && weekday === 5 && jt[p] ? <span className="ms-1 text-xs text-primary">({prayerLabel("jumuah", lang)})</span> : null}</td>)}
                     <td className="p-2 text-xs text-gray-600 dark:text-slate-300">{changed?.note || ""}</td>

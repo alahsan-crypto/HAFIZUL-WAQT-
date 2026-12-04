@@ -1,21 +1,21 @@
 # Al Ahsan Namaz Portal — setup, deployment and test report
 
-The Namaz Portal lives inside the existing Al Ahsan Nation app. The donation site
-(`/`, `/donate`, `/admin`, …) is unchanged; the portal is mounted under **`/namaz`**
-and keeps the current theme (blue primary, gold accent, light/dark).
+The whole site is now the Al-Ahsan Namaz Portal (the old donation system was removed in
+Dec 2026; old donation addresses redirect to the portal). The portal pages live under
+**`/namaz`**, the public site (`/`, `/about`, `/contact`) and the content admin (`/admin`)
+sit around it. Two colours only: brand blue and white (light/dark).
+For setup and deployment start with the repository [README](../README.md).
 
 | Route | What it is |
 |---|---|
 | `/namaz` | Today: five prayers + sunrise/sunset, next-prayer countdown, Hijri date, method/source shown |
 | `/namaz/calendar` | Monthly schedule (print-friendly) |
-| `/namaz/qibla` | Qibla bearing + device compass (where the browser allows it) |
 | `/namaz/tracker` | Personal prayer tracker (signed in) |
 | `/namaz/report` | Weekly (Sat–Fri) and monthly report: prayed / missed / not marked, jamaat count, consistency %, change vs previous period, by-prayer bars, day-by-day grid, gentle "how attentive" message |
 | `/namaz/jamaat` | Month view of a mosque's jamaat times, with the admin's date-wise changes highlighted |
-| `/namaz/settings` | Location (GPS or manual, explicitly chosen), saved/default locations, calculation method, Asr madhab, high-latitude rule, timezone and per-prayer offsets |
 | `/namaz/notifications` | Channels (in-app / email / push), consent, per-prayer timings (60/30/15/5/at time), Jumu'ah, Sehri/Iftar, announcements, devices, test button |
 | `/namaz/inbox` | In-app notifications |
-| `/namaz/auth` | Google sign-in, email sign-up with verification, password reset |
+| `/namaz/login`, `/namaz/register`, `/namaz/forgot-password` | Google sign-in, email sign-up with verification, password reset |
 | `/namaz/admin/*` | Super Admin panel: side menu, one page per waqt with নোটিফিকেশন/জিমেইল tabs (see `docs/namaz-admin-waqt-bn.md`) |
 
 Languages: Bengali (default), English, Arabic (RTL).
@@ -121,10 +121,10 @@ Optional, manual: `supabase/optional/harden_legacy_tables.sql` replaces the perm
 | `VITE_SUPABASE_URL` | Vercel | public |
 | `VITE_SUPABASE_ANON_KEY` | Vercel | publishable/anon key, public |
 | `VITE_VAPID_PUBLIC_KEY` | Vercel | public half of the VAPID pair |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Vercel | legacy `/api` |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Vercel | `/api` (site content) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Vercel | **server only**, never `VITE_` |
-| `ADMIN_SECRET_KEY` | Vercel | required now; signs legacy admin tokens (no default fallback) |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Vercel | legacy donation receipts |
+| `SUPER_ADMIN_EMAIL` | Vercel | optional; this Gmail may save site content even before its DB role is set |
+| `ADMIN_SECRET_KEY` | Vercel | optional; only for scripts/CI calling `/api` |
 
 See `.env.example`. No real secret is committed.
 

@@ -5,39 +5,13 @@ import "swiper/css/navigation";
 import { Autoplay, Navigation } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { useBranding } from "../context/BrandingContext";
+import { DEFAULT_TESTIMONIALS } from "../../shared/siteContent.js";
 
 const TestimonialSlider = () => {
   const { settings } = useBranding();
   const testData = settings.testimonials || {};
-  const items = Array.isArray(testData.items) && testData.items.length > 0 ? testData.items : [
-    {
-      id: 1,
-      name: "মুহাম্মদ আব্দুল্লাহ",
-      role: "নিয়মিত ব্যবহারকারী",
-      image: "https://i.ibb.co.com/XZdP5hF/2023-05-15-1.jpg",
-      message: "প্রতি ওয়াক্ত নামাজের সঠিক সময় জানতে এই পোর্টালটি অসাধারণ। বিশেষ করে জামাতের ক্যালেন্ডার ও ওয়াক্তের রিমাইন্ডার খুব উপকারে আসে।",
-      location: "ঢাকা",
-      title: "নির্ভুল সময় ও জামাতের রিমাইন্ডার",
-    },
-    {
-      id: 2,
-      name: "তানভীর আহমেদ",
-      role: "ব্যবহারকারী",
-      image: "https://i.ibb.co.com/931fDV3/pexels-photo-749091.webp",
-      message: "মসজিদে জামাত ধরার জন্য সঠিক সময়সূচি এবং ব্যক্তিগত নামাজ ট্র্যাকার আমার নিয়মিত ইবাদতে দারুণ শৃঙ্খলা এনে দিয়েছে।",
-      location: "চট্টগ্রাম",
-      title: "দৈনন্দিন নামাজ ট্র্যাকিংয়ে স্বাচ্ছন্দ্য",
-    },
-    {
-      id: 3,
-      name: "মাহমুদুর রহমান",
-      role: "ব্যবহারকারী",
-      image: "https://i.ibb.co.com/tZc6dPW/pexels-1844773-3426975.webp",
-      message: "সহজ ও নির্ভরযোগ্য নামাজ পোর্টাল। পরিবারের সবার সাথে নামাজের সময়সূচি ও ক্যালেন্ডার দেখার জন্য এটি আমাদের প্রথম পছন্দ।",
-      location: "সিলেট",
-      title: "পরিবারের সবার জন্য উপযোগী",
-    },
-  ];
+  // Sanitized server content always has items; DEFAULT_TESTIMONIALS is the fallback.
+  const items = Array.isArray(testData.items) && testData.items.length > 0 ? testData.items : DEFAULT_TESTIMONIALS.items;
 
   return (
     <div data-aos="fade-right" className="my-16 max-w-6xl mx-auto px-4 sm:px-0">
@@ -71,12 +45,12 @@ const TestimonialSlider = () => {
                   &ldquo;{item.message}&rdquo;
                 </p>
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full overflow-hidden shadow-sm border border-gray-100 shrink-0">
-                    <img
-                      src={item.image || "https://i.ibb.co.com/XZdP5hF/2023-05-15-1.jpg"}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className="w-12 h-12 rounded-full overflow-hidden shadow-sm border border-gray-100 shrink-0 bg-primary text-white flex items-center justify-center font-bold">
+                    {item.image ? (
+                      <img src={item.image} alt={item.name} loading="lazy" className="w-full h-full object-cover" />
+                    ) : (
+                      <span aria-hidden="true">{(item.name || "?").trim().charAt(0)}</span>
+                    )}
                   </div>
                   <div>
                     <p className="font-semibold text-gray-800 text-sm sm:text-base">{item.name}</p>
@@ -90,16 +64,18 @@ const TestimonialSlider = () => {
           ))}
         </Swiper>
 
-        {/* Navigation Buttons (Primary Blue Theme) */}
+        {/* Navigation buttons */}
         <div className="absolute bottom-6 right-6 md:bottom-10 md:right-10 flex z-20">
           <button
-            aria-label="Previous"
+            type="button"
+            aria-label="আগের রিভিউ"
             className="bg-primary hover:bg-blue-600 p-3 rounded-full shadow-md cursor-pointer button-prev transition text-white"
           >
             <FaArrowLeft className="text-white text-sm" />
           </button>
           <button
-            aria-label="Next"
+            type="button"
+            aria-label="পরের রিভিউ"
             className="bg-primary hover:bg-blue-600 p-3 rounded-full shadow-md cursor-pointer button-next ml-3 transition text-white"
           >
             <FaArrowRight className="text-white text-sm" />

@@ -8,14 +8,14 @@ export const ATT_LABELS = {
   en: { prayed: "I prayed", not_prayed: "I didn't pray", qada: "I made it up (qada)" },
 };
 export const ATT_STYLE = {
-  prayed: "bg-green-600 text-white hover:bg-green-700",
+  prayed: "bg-blue-600 text-white hover:bg-blue-700",
   not_prayed: "bg-red-600 text-white hover:bg-red-700",
-  qada: "bg-amber-600 text-white hover:bg-amber-700",
+  qada: "bg-slate-600 text-white hover:bg-slate-700",
 };
 export const ATT_BADGE = {
-  prayed: "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-300",
+  prayed: "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300",
   not_prayed: "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300",
-  qada: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
+  qada: "bg-slate-100 text-slate-800 dark:bg-slate-500/20 dark:text-slate-300",
 };
 export const attLabel = (r, lang = "bn") => (ATT_LABELS[lang === "en" ? "en" : "bn"][r] || r);
 

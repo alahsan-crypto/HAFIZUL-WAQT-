@@ -67,9 +67,9 @@ const Today = () => {
             )}
           </div>
           <div className="space-y-2 text-sm sm:text-end">
-            <p className="flex items-center gap-2 sm:justify-end"><FaMapMarkerAlt className="text-[#F3D27A]" />{placeName}</p>
+            <p className="flex items-center gap-2 sm:justify-end"><FaMapMarkerAlt className="text-blue-100" />{placeName}</p>
             <p>{longDate(today, lang)}</p>
-            <p className="flex items-center gap-2 sm:justify-end"><FaMoon className="text-[#F3D27A]" />{hijriLabel(today, settings.hijri_offset_days, lang)}</p>
+            <p className="flex items-center gap-2 sm:justify-end"><FaMoon className="text-blue-100" />{hijriLabel(today, settings.hijri_offset_days, lang)}</p>
             {current && <p>{t("currentWaqt")}: <strong>{prayerLabel(current, lang)}</strong></p>}
           </div>
         </div>

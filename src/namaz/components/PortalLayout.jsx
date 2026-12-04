@@ -43,7 +43,7 @@ const PortalLayout = () => {
             </select>
             <button type="button" className="btn btn-ghost btn-sm btn-circle" onClick={() => setTheme(isDark ? "light" : "dark")}
               aria-label={isDark ? t("lightMode") : t("darkMode")} title={isDark ? t("lightMode") : t("darkMode")}>
-              {isDark ? <FaSun className="text-[#C9A227]" /> : <FaMoon />}
+              {isDark ? <FaSun className="text-primary" /> : <FaMoon />}
             </button>
           </div>
         </header>
