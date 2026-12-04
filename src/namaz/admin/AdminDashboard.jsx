@@ -7,23 +7,23 @@ import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../
 import { JAMAAT_KEYS, isValidJamaatSpec } from "../lib/jamaat";
 import { prayerLabel } from "../lib/format";
 import SetupGuide from "../components/SetupGuide";
-import { JAMAAT_REPEATS, jamaatPolicy } from "../lib/jamaat";
 import { computeDay, DEFAULT_SETTINGS } from "../lib/prayer";
 import { BD_DISTRICTS } from "../data/bangladesh";
 import { locationKey } from "../context/NamazContext";
 import { localNumber } from "../i18n";
 import BulkJamaatCalendar from "./BulkJamaatCalendar";
-import { DeliveryLog, EmailStats } from "./NotifyAdmin";
+import { DeliveryLog } from "./NotifyAdmin";
 import AnnouncementsAdmin from "./Announcements";
 import WaqtAdmin from "./WaqtAdmin";
+import SimplePrayerAdmin, { SimpleOverview } from "./SimplePrayerAdmin";
+import { SIMPLE_PRAYERS } from "./simplePrayer";
 import AttendanceAdmin from "./AttendanceAdmin";
 import EngineStatus from "./EngineStatus";
 import { OLD_ADMIN_PATHS } from "./adminHelpers";
 import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, STATUS_BN, TEMPLATE_BN } from "./labels";
-import { FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiCheckSquare, FiActivity, FiMenu, FiMoon, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiVolume2, FiX } from "react-icons/fi";
+import { FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiX } from "react-icons/fi";
 import { useBranding } from "../../context/BrandingContext";
 import { fromFriendly, toFriendly } from "../lib/placeholders";
-import { SECTIONS } from "../lib/rules";
 
 const useL = () => { const { lang } = useNamaz(); return (bn, en) => (lang === "bn" ? bn : en); };
 const fmt = (d) => (d ? new Date(d).toLocaleString() : "—");
@@ -130,7 +130,7 @@ function Users() {
   const call = async (fn, args) => { const { error } = await supabase.rpc(fn, args); if (error) toast.error(error.message); else { toast.success(L("সংরক্ষণ হয়েছে", "Saved")); load(); } };
   return (
     <Card>
-      <SectionTitle right={<form onSubmit={(e) => { e.preventDefault(); setPage(0); load(); }} className="flex gap-2"><input className={inputCls} placeholder={L("ইমেইল বা নাম", "Email or name")} value={q} onChange={(e) => setQ(e.target.value)} /><Button variant="outline">{L("খুঁজুন", "Search")}</Button></form>}>
+      <SectionTitle right={<form onSubmit={(e) => { e.preventDefault(); setPage(0); load(); }} className="flex gap-2"><input className={inputCls} placeholder={L("ইমেইল, নাম বা আইডি", "Email, name or ID")} value={q} onChange={(e) => setQ(e.target.value)} /><Button variant="outline">{L("খুঁজুন", "Search")}</Button></form>}>
         {L("ব্যবহারকারী", "Users")}
       </SectionTitle>
       <div className="mb-3"><Notice tone="blue">{L("নিরাপত্তার জন্য অ্যাডমিন প্যানেল এখন শুধু সুপার অ্যাডমিনের। সাব-অ্যাডমিন ও মসজিদ ব্যবস্থাপকের ভূমিকা বন্ধ, পুরনো ভূমিকা থাকলেও কোনো অ্যাক্সেস দেয় না।", "For security the admin panel is now super admin only. Sub-admin and mosque-manager roles are disabled; old roles grant no access.")}</Notice></div>
@@ -142,7 +142,7 @@ function Users() {
               const isSuper = u.roles?.includes("super_admin"); const self = u.id === me.id;
               return (
                 <tr key={u.id} className={`border-t border-gray-100 dark:border-slate-700 ${!u.is_active ? "opacity-60" : ""}`}>
-                  <td className="p-2"><p className="font-medium">{u.full_name || "—"}</p><p className="text-xs text-gray-500">{u.email}</p></td>
+                  <td className="p-2"><p className="font-medium">{u.full_name || "—"}</p><p className="text-xs text-gray-500">{u.email}</p>{u.member_id && <p className="font-mono text-xs text-primary">{u.member_id}</p>}</td>
                   <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-primary text-white" : r === "admin" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{L(ROLE_BN[r] || r, r)}</span>)}</td>
                   <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-blue-600">⏸</span>}</td>
                   <td className="p-2 text-xs">{fmt(u.last_seen_at)}</td>
@@ -603,46 +603,6 @@ function WaqtCalendarAdmin() {
 }
 
 // ---------------------------------------------------------------- Jamaat reminder rule (one rule for everyone)
-function JamaatRuleAdmin() {
-  const { isSuperAdmin } = useNamaz();
-  const L = useL();
-  const [settings, save] = usePlatform();
-  const cur = jamaatPolicy(settings.jamaat_reminders);
-  const [form, setForm] = useState(null);
-  const f = form || cur;
-  return (
-    <Card>
-      <SectionTitle>⏱️ {L("জামাত রিমাইন্ডারের নিয়ম", "Jamaat reminder rule")}</SectionTitle>
-      <p className="mb-2 text-xs text-gray-500">{L("গ্রাহকরা শুধু \"অনুমতি দিন\" চাপেন; কখন থেকে আর কত মিনিট পর পর নোটিফিকেশন যাবে, তা এখান থেকে সবার জন্য ঠিক হয়।", "Users only tap \"Allow\"; when reminders start and how often they repeat is set here for everyone.")}</p>
-      <Toggle label={L("নিয়ম অ্যাডমিন ঠিক করবে (গ্রাহক বদলাতে পারবে না)", "Admin sets the rule (users can't change it)")} checked={f.admin_controlled} disabled={!isSuperAdmin} onChange={(v) => setForm({ ...f, admin_controlled: v })} />
-      <Toggle label={L("ওয়াক্ত শুরু থেকেই রিমাইন্ডার, আজানের সময় আজান", "Start at the waqt, adhan at adhan time")} checked={f.start_from_waqt} disabled={!isSuperAdmin} onChange={(v) => setForm({ ...f, start_from_waqt: v })} />
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <Field label={L("কত মিনিট পর পর", "Repeat every")}>
-          <select className={inputCls} disabled={!isSuperAdmin} value={f.repeat_minutes} onChange={(e) => setForm({ ...f, repeat_minutes: Number(e.target.value) })}>
-            {JAMAAT_REPEATS.map((n) => <option key={n} value={n}>{localNumber(n, "bn")} {L("মিনিট", "minutes")}</option>)}
-          </select>
-        </Field>
-        <Field label={L("মাগরিবে ওয়াক্তের কত মিনিট আগে থেকে", "Maghrib: start this many minutes before the waqt")}>
-          <input type="number" min={0} max={60} className={inputCls} disabled={!isSuperAdmin} value={f.maghrib_lead_minutes} onChange={(e) => setForm({ ...f, maghrib_lead_minutes: Number(e.target.value) })} />
-        </Field>
-        <Field label={L("আজান জামাতের কত মিনিট আগে (মসজিদে আজানের সময় না থাকলে)", "Adhan this many minutes before the jamaat (when the mosque has no adhan time)")}>
-          <input type="number" min={0} max={60} className={inputCls} disabled={!isSuperAdmin} value={f.adhan_before_jamaat_minutes} onChange={(e) => setForm({ ...f, adhan_before_jamaat_minutes: Number(e.target.value) })} />
-        </Field>
-        <Field label={L("নসিহত ইমেইল: জামাতের পর কত মিনিট পর পর (৫–৬০)", "Nasihat email: every this many minutes after the jamaat (5–60)")} hint={L("নামাজ পড়েছি চিহ্নিত না করলে Gmail থেকে নসিহত যাবে", "Sent from Gmail until the user marks the prayer as prayed")}>
-          <input type="number" min={5} max={60} className={inputCls} disabled={!isSuperAdmin} value={f.nasihat_interval_minutes} onChange={(e) => setForm({ ...f, nasihat_interval_minutes: Number(e.target.value) })} />
-        </Field>
-        <Field label={L("জামাতের সর্বোচ্চ কত মিনিট আগে থেকে", "At most this many minutes before the jamaat")} hint={L("ওয়াক্ত আর জামাতের মাঝে অনেক সময় থাকলে (যেমন এশা) এর আগে থেকে শুরু হবে না", "Stops long gaps (e.g. Isha) from starting too early")}>
-          <input type="number" min={15} max={240} className={inputCls} disabled={!isSuperAdmin} value={f.max_window_minutes} onChange={(e) => setForm({ ...f, max_window_minutes: Number(e.target.value) })} />
-        </Field>
-      </div>
-      {isSuperAdmin
-        ? <Button className="mt-3" onClick={async () => { if (await save("jamaat_reminders", jamaatPolicy(f), true)) setForm(null); }}>{L("সংরক্ষণ", "Save")}</Button>
-        : <p className="mt-2 text-xs text-gray-500">{L("শুধু সুপার অ্যাডমিন বদলাতে পারেন।", "Super admin only.")}</p>}
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------- Adhan
 function AdhanAdmin() {
   const { isSuperAdmin } = useNamaz();
   const L = useL();
@@ -752,36 +712,8 @@ function Reports() {
 }
 
 // ---------------------------------------------------------------- Dashboard: sections at a glance + Gmail limit
-function SectionsGlance() {
-  const { supabase } = useNamaz();
-  const [rules, setRules] = useState([]);
-  const [secs, setSecs] = useState([]);
-  useEffect(() => {
-    supabase.from("notification_rules").select("prayer,channels,is_active").then(({ data }) => setRules(data || []));
-    supabase.from("notification_sections").select("section,channel,is_enabled").then(({ data }) => setSecs(data || []));
-  }, [supabase]);
-  return (
-    <Card>
-      <SectionTitle>ওয়াক্তের মেসেজ</SectionTitle>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        {SECTIONS.map((sec) => (
-          <Link key={sec} to={`/namaz/admin/waqt/${sec}`} className="rounded-xl border border-gray-200 p-2 text-sm hover:border-primary dark:border-slate-700">
-            <p className="font-semibold">{SECTION_BN[sec]}</p>
-            {["push", "email"].map((ch) => {
-              const on = secs.find((x) => x.section === sec && x.channel === ch)?.is_enabled !== false;
-              const n = rules.filter((r) => r.prayer === sec && r.is_active && (r.channels || []).includes(ch)).length;
-              return <p key={ch} className="text-xs text-gray-500">{CHANNEL_SHORT[ch]}: {on ? (n ? <span className="text-blue-600">{localNumber(n, "bn")}টি চালু</span> : "কোনো মেসেজ চালু নেই") : <span className="text-blue-600">বন্ধ</span>}</p>;
-            })}
-          </Link>
-        ))}
-      </div>
-      <p className="mt-2 text-xs text-gray-500">কোনো ওয়াক্তে অন্তত একটি মেসেজ চালু থাকলে পুরনো সাধারণ রিমাইন্ডারের বদলে সেটাই যায়।</p>
-    </Card>
-  );
-}
 function Dashboard() {
-  const [settings, saveSetting] = usePlatform();
-  return (<><Overview /><SectionsGlance /><EmailStats settings={settings} saveSetting={saveSetting} reloadKey={0} /></>);
+  return (<><SimpleOverview /><Overview /></>);
 }
 
 // ---------------------------------------------------------------- Templates
@@ -913,9 +845,29 @@ function Platform() {
 
 // ---------------------------------------------------------------- Settings (sub-tabs)
 const SETTINGS_TABS = [
-  ["prayer", "নামাজের সময় হিসাব"], ["waqt-calendar", "ওয়াক্ত ক্যালেন্ডার"], ["adhan", "আজান"], ["notify", "নোটিফিকেশন সুইচ"],
-  ["templates", "পুরনো ডিফল্ট লেখা"], ["platform", "প্ল্যাটফর্ম ও নিরাপত্তা"],
+  ["prayer", "নামাজের সময় হিসাব"], ["adhan", "আজান"], ["notify", "নোটিফিকেশন সুইচ"],
+  ["templates", "পুরনো ডিফল্ট লেখা"], ["platform", "প্ল্যাটফর্ম ও নিরাপত্তা"], ["advanced", "উন্নত"],
 ];
+// Tools most admins never need; kept here so nothing is lost.
+const ADVANCED_LINKS = [
+  ["/namaz/admin/engine", "ইঞ্জিনের অবস্থা", "শিডিউলার ও ডিসপ্যাচার শেষ কবে চলেছে, কত মেসেজ অপেক্ষায়"],
+  ["/namaz/admin/announcements", "ঘোষণা", "সবাইকে একবার একটি বার্তা পাঠানো"],
+  ["/namaz/admin/attendance", "হাজিরা", "আলাদা সময়ে \"নামাজ পড়েছেন?\" প্রশ্ন"],
+  ["/namaz/admin/ramadan", "রমজান", "সাহরি-ইফতার"],
+  ["/namaz/admin/waqt/fajr", "হাতে লেখা মেসেজ (পুরনো এডিটর)", "প্রতিটি মেসেজ আলাদা করে লেখা; সহজ পাতায় সংরক্ষণ করলে এগুলো বন্ধ হয়"],
+];
+function Advanced() {
+  return (
+    <Card>
+      <SectionTitle>উন্নত টুল</SectionTitle>
+      <ul className="divide-y divide-gray-100 dark:divide-slate-700">
+        {ADVANCED_LINKS.map(([to, label, note]) => (
+          <li key={to} className="py-2"><Link className="font-medium text-primary hover:underline" to={to}>{label}</Link><p className="text-xs text-gray-500">{note}</p></li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 function Settings() {
   return (
     <>
@@ -926,23 +878,27 @@ function Settings() {
       </nav>
       <Routes>
         <Route path="prayer" element={<Prayer />} />
-        <Route path="waqt-calendar" element={<WaqtCalendarAdmin />} />
+        <Route path="waqt-calendar" element={<Navigate to="/namaz/admin/calendar/waqt" replace />} />
         <Route path="adhan" element={<AdhanAdmin />} />
         <Route path="notify" element={<NotifyControls />} />
         <Route path="templates" element={<Templates />} />
         <Route path="platform" element={<Platform />} />
+        <Route path="advanced" element={<Advanced />} />
         <Route path="*" element={<Navigate to="/namaz/admin/settings/prayer" replace />} />
       </Routes>
     </>
   );
 }
 
-// Side menu: one entry per job. Old addresses redirect to their new home.
+// Side menu: only what the admin decides. The five prayers, the calendars,
+// and a small "আরও" group. Everything else runs in the background engine.
 const MENU = [
-  ["", FiGrid, "ড্যাশবোর্ড", "Dashboard"], ["waqt", FiClock, "ওয়াক্ত", "Waqt"], ["attendance", FiCheckSquare, "হাজিরা", "Attendance"], ["engine", FiActivity, "ইঞ্জিন", "Engine"], ["jamaat-calendar", FiCalendar, "জামাত ক্যালেন্ডার", "Jamaat calendar"],
-  ["announcements", FiVolume2, "ঘোষণা", "Announcements"], ["ramadan", FiMoon, "রমজান", "Ramadan"], ["users", FiUsers, "ব্যবহারকারী", "Users"],
-  ["reports", FiBarChart2, "রিপোর্ট", "Reports"], ["settings", FiSettings, "সেটিংস", "Settings"],
+  ["", FiGrid, "সারাংশ", "Overview"],
+  ...SIMPLE_PRAYERS.map((p) => [`prayer/${p}`, FiClock, SECTION_BN[p], p]),
+  ["calendar", FiCalendar, "ক্যালেন্ডার", "Calendar"],
 ];
+const MORE_MENU = [["users", FiUsers, "ব্যবহারকারী", "Users"], ["reports", FiBarChart2, "রিপোর্ট", "Reports"], ["settings", FiSettings, "সেটিংস", "Settings"]];
+const ALL_MENU = [...MENU, ...MORE_MENU];
 
 // Brand block on top of the admin menu: the website's own logo, name and
 // foundation (from the Branding settings), so the panel looks like the site.
@@ -963,30 +919,40 @@ function AdminBrand({ right = null }) {
 }
 function SideMenu({ onPick }) {
   const L = useL();
-  const { pathname } = useLocation();
-  const inWaqt = pathname.startsWith("/namaz/admin/waqt");
   const item = ({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${isActive ? "bg-primary text-white" : "text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-700"}`;
+  const link = ([to, Icon, bnLabel, enLabel]) => (
+    <NavLink key={to} to={to ? `/namaz/admin/${to}` : "/namaz/admin"} end={!to} onClick={onPick} className={item}>
+      <Icon aria-hidden className="shrink-0" />{L(bnLabel, enLabel)}
+    </NavLink>
+  );
   return (
     <nav aria-label={L("অ্যাডমিন মেনু", "Admin menu")} className="space-y-0.5">
-      {MENU.map(([to, Icon, bnLabel, enLabel]) => (
-        <div key={to}>
-          <NavLink to={to === "waqt" ? "/namaz/admin/waqt/fajr" : to ? `/namaz/admin/${to}` : "/namaz/admin"} end={!to} onClick={onPick}
-            className={(p) => item({ isActive: to === "waqt" ? inWaqt : p.isActive })}>
-            <Icon aria-hidden className="shrink-0" />{L(bnLabel, enLabel)}
-          </NavLink>
-          {to === "waqt" && inWaqt && (
-            <div className="ms-6 mt-0.5 space-y-0.5 border-s border-gray-200 ps-2 dark:border-slate-700">
-              {SECTIONS.map((sec) => (
-                <NavLink key={sec} to={`/namaz/admin/waqt/${sec}`} onClick={onPick}
-                  className={({ isActive }) => `block rounded-md px-2 py-1 text-sm ${isActive ? "font-semibold text-primary" : "text-gray-600 hover:text-gray-900 dark:text-slate-300"}`}>
-                  {SECTION_BN[sec]}
-                </NavLink>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
+      {link(MENU[0])}
+      <p className="px-3 pb-1 pt-3 text-xs font-semibold text-gray-400">{L("নামাজ", "Prayers")}</p>
+      {MENU.slice(1, 6).map(link)}
+      <div className="pt-2">{link(MENU[6])}</div>
+      <p className="px-3 pb-1 pt-3 text-xs font-semibold text-gray-400">{L("আরও", "More")}</p>
+      {MORE_MENU.map(link)}
     </nav>
+  );
+}
+
+// ---------------------------------------------------------------- Calendars (own menu)
+const CAL_TABS = [["waqt", "ওয়াক্তের ক্যালেন্ডার"], ["jamaat", "জামাতের ক্যালেন্ডার"]];
+function Calendars() {
+  return (
+    <>
+      <nav className="flex gap-1 overflow-x-auto pb-1">
+        {CAL_TABS.map(([to, label]) => (
+          <NavLink key={to} to={`/namaz/admin/calendar/${to}`} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${isActive ? "bg-primary text-white" : "bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700"}`}>{label}</NavLink>
+        ))}
+      </nav>
+      <Routes>
+        <Route path="waqt" element={<WaqtCalendarAdmin />} />
+        <Route path="jamaat" element={<><JamaatCalendarAdmin /><Mosques /></>} />
+        <Route path="*" element={<Navigate to="/namaz/admin/calendar/waqt" replace />} />
+      </Routes>
+    </>
   );
 }
 
@@ -995,7 +961,7 @@ const AdminDashboard = () => {
   const L = useL();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
-  const current = MENU.find(([to]) => to && pathname.startsWith(`/namaz/admin/${to}`)) || MENU[0];
+  const current = ALL_MENU.find(([to]) => to && pathname.startsWith(`/namaz/admin/${to}`)) || MENU[0];
 
   // Mosque managers (role disabled today) only see their mosques' times and calendar.
   if (!isAdmin) {
@@ -1035,9 +1001,15 @@ const AdminDashboard = () => {
         )}
         <Routes>
           <Route index element={<Dashboard />} />
+          <Route path="prayer/:prayer" element={<SimplePrayerAdmin />} />
+          <Route path="prayer" element={<Navigate to="/namaz/admin/prayer/fajr" replace />} />
+          <Route path="calendar/*" element={<Calendars />} />
+          <Route path="jamaat-calendar" element={<Navigate to="/namaz/admin/calendar/jamaat" replace />} />
+          {/* Advanced tools stay reachable from Settings, out of the main menu. */}
           <Route path="waqt/:section" element={<WaqtAdmin />} />
-          <Route path="waqt" element={<Navigate to="/namaz/admin/waqt/fajr" replace />} />
-          <Route path="jamaat-calendar" element={<><JamaatCalendarAdmin /><Mosques /><JamaatRuleAdmin /></>} />
+          <Route path="waqt" element={<Navigate to="/namaz/admin/prayer/fajr" replace />} />
+          <Route path="attendance/*" element={<AttendanceAdmin />} />
+          <Route path="engine" element={<EngineStatus />} />
           <Route path="announcements" element={<AnnouncementsAdmin />} />
           <Route path="ramadan" element={<Ramadan />} />
           <Route path="users" element={<Users />} />

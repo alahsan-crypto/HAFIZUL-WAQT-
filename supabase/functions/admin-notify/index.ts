@@ -35,8 +35,9 @@ Deno.serve(async (req) => {
         if (errs.length) return json({ ok: false, error: errs.join("; ") }, 400);
         const rule = normalizeRule({ ...b.rule, id: b.rule?.id || "test" });
         const { data: subs } = await db.from("push_subscriptions").select("id").eq("user_id", user.id).eq("is_active", true).limit(1);
-        const channels = rule.channels.filter((c) => c === "email" ? Boolean(user.email) : Boolean(subs?.length));
-        if (!channels.length) return json({ ok: false, error: "আপনার এই মাধ্যমে কোনো ডিভাইস/ইমেইল নেই। push-এর জন্য নোটিফিকেশন পেজ থেকে এই ডিভাইসে push চালু করুন।" }, 400);
+        // No phone with notifications on: the test still lands in the admin's own inbox (bell).
+        const channels = [...new Set(rule.channels.flatMap((c) => c === "email" ? (user.email ? ["email"] : []) : [subs?.length ? "push" : "in_app"]))];
+        if (!channels.length) return json({ ok: false, error: "আপনার অ্যাকাউন্টে কোনো ইমেইল নেই।" }, 400);
         const minute = Math.floor(now.getTime() / 60000);
         const payload = {
           rule_id: rule.id, rule_snapshot: rule, version: rule.version, prayer: basePrayer(rule.prayer), prayer_key: rule.prayer,

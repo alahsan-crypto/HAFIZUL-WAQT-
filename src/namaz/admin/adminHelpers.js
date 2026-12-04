@@ -2,8 +2,8 @@
 
 /** Old admin addresses → their place in the new side menu. */
 export const OLD_ADMIN_PATHS = {
-  "notify-email": "waqt/fajr", notifications: "reports", templates: "settings/templates", prayer: "settings/prayer",
-  "waqt-calendar": "settings/waqt-calendar", mosques: "jamaat-calendar", platform: "settings/platform",
+  "notify-email": "prayer/fajr", notifications: "reports", templates: "settings/templates",
+  "waqt-calendar": "calendar/waqt", mosques: "calendar/jamaat", platform: "settings/platform",
 };
 
 /** announcement row → [label, colour]. Mapping onto existing columns:

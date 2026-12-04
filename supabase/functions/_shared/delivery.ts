@@ -271,6 +271,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
         : job.kind?.startsWith("rule_") && msg.push
         ? {
           title: msg.title, body: msg.body, url: msg.link, tag: job.kind === "rule_test" ? `test:${job.id}` : (job.payload?.tag || job.idempotency_key),
+          // Brand line under the text, and "৩/৫" so repeated reminders don't look like duplicates.
+          brand: brand.siteName || "", step: Number(job.payload?.total) > 1 ? `${job.payload.step}/${job.payload.total}` : "",
           requireInteraction: true, adhan: isAdhanRule, audio: isAdhanRule ? (job.payload?.adhan_url || adhanDefault) : null,
           vibrate: isAdhanRule ? [800, 300, 800, 300, 800, 300, 1200] : [300, 150, 300, 150, 600],
           actions: msg.push.actions, links: msg.push.links, respond_url: ruleActionFn, respond_map: msg.push.respond,

@@ -4,6 +4,8 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+const toBn = (s) => String(s || "").replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
+
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
@@ -13,7 +15,8 @@ self.addEventListener("push", (event) => {
     .then((all) => all.forEach((c) => c.postMessage({ type: "namaz-push", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
     .catch(() => {});
   event.waitUntil(Promise.all([tellWindows, self.registration.showNotification(title, {
-    body: data.body || "",
+    // Brand line (and "২/৫" for repeated reminders) under the message text.
+    body: [data.body || "", [data.brand, typeof data.step === "string" ? toBn(data.step) : ""].filter(Boolean).join(" · ")].filter(Boolean).join("\n"),
     icon: "/namaz-icon-192.png",
     badge: "/namaz-icon-192.png",
     tag: data.tag || undefined,

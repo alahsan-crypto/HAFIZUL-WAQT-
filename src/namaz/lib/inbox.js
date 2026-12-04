@@ -23,6 +23,17 @@ export const KIND_LABELS = {
   },
 };
 
+/** Inbox folders, like Gmail. */
+export const INBOX_FOLDERS = ["all", "unread", "starred", "trash"];
+/** Messages in one folder (deleted ones only in the trash). */
+export function folderItems(items = [], folder = "all") {
+  if (folder === "trash") return items.filter((i) => i.deleted_at);
+  const live = items.filter((i) => !i.deleted_at);
+  if (folder === "unread") return live.filter((i) => !i.read_at);
+  if (folder === "starred") return live.filter((i) => i.starred_at);
+  return live;
+}
+
 /** Oldest first, grouped by calendar day in the user's time zone. */
 export function groupByDay(items = [], timeZone = "Asia/Dhaka") {
   const fmt = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });

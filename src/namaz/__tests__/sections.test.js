@@ -120,7 +120,7 @@ describe("simple Bangla placeholders in the editor", () => {
     expect(friendly).not.toMatch(/\{\{/);
     expect(friendly).toContain("«ওয়াক্তের নাম»");
     expect(fromFriendly(friendly)).toBe(raw);
-    expect(PLACEHOLDERS).toHaveLength(6);
+    expect(PLACEHOLDERS).toHaveLength(7);
   });
   it("inserts a chip at the cursor", () => {
     expect(insertAt("এখন  নামাজ", 4, 4, "ওয়াক্তের নাম")).toEqual({ value: "এখন «ওয়াক্তের নাম» নামাজ", cursor: 4 + "«ওয়াক্তের নাম»".length });

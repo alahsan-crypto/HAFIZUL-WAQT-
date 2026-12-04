@@ -15,7 +15,10 @@ export const RULE_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"
 export const SECTIONS = RULE_PRAYERS;
 /** Sections that are prayers (Iftar is not: it has its own buttons and does not touch the tracker). */
 export const PRAYER_SECTIONS = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
-export const RULE_TYPES = ["waqt", "jamaat"];
+// "until_jamaat": from the waqt start until the user's jamaat, spread evenly (the simple admin page).
+export const RULE_TYPES = ["waqt", "jamaat", "until_jamaat"];
+/** Simple admin page: how many messages between the waqt start and the jamaat. */
+export const SIMPLE_COUNTS = [1, 3, 5, 10];
 export const RULE_CHANNELS = ["push", "email"];
 export const RULE_BUTTON_ACTIONS = ["prayed", "later", "snooze", "done", "link"];
 /** Button actions offered per section: prayers use পড়েছি/পড়ে নিব, Iftar uses ইফতার করেছি. */
@@ -70,6 +73,7 @@ export function normalizeRule(r = {}) {
     adhan_play: ADHAN_PLAY.includes(r.adhan_play) ? r.adhan_play : "none",
     is_active: r.is_active !== false,
     version: int(r.version, 1, 1e9, 1),
+    simple_key: r.simple_key ? str(r.simple_key, 60) : null,
   };
 }
 
@@ -90,6 +94,7 @@ export function validateRule(raw = {}) {
     if (b?.action === "link" && !safeUrl(b?.url)) errs.push(`"${b?.label || "বাটন"}"-এর লিংক সঠিক নয় (/namaz/… বা https://…)`);
   }
   if ((raw.buttons || []).length > 2) errs.push("সর্বোচ্চ ২টি বাটন");
+  if (raw.prayer === "iftar" && raw.rule_type === "until_jamaat") errs.push("ইফতারের মেসেজে জামাত নেই");
   if (raw.prayer === "iftar" && raw.rule_type === "jamaat") errs.push("ইফতারের মেসেজ শুধু ইফতারের (মাগরিবের) সময় থেকে হিসাব হয়");
   const allowed = sectionButtonActions(raw.prayer);
   for (const b of Array.isArray(raw.buttons) ? raw.buttons : []) {
@@ -102,6 +107,25 @@ export function validateRule(raw = {}) {
 export function ruleOffsets(rule) {
   const r = normalizeRule(rule);
   return Array.from({ length: r.repeat_count }, (_, i) => r.offset_minutes + i * r.repeat_interval_minutes);
+}
+
+/**
+ * "Waqt start → jamaat" messages: `count` messages spread evenly from the waqt
+ * start, the last one before the jamaat. Without a usable jamaat (no mosque,
+ * or the jamaat is not after the waqt) they go every `fallbackInterval` minutes.
+ * Returns minutes from the waqt start, unique and ascending.
+ */
+export function untilJamaatOffsets(count, gapMinutes, fallbackInterval = 5) {
+  const n = int(count, 1, 30, 1);
+  const gap = Number(gapMinutes);
+  const step = Number.isFinite(gap) && gap > 0 ? gap / n : int(fallbackInterval, 1, 180, 5);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const m = Math.round(i * step);
+    if (Number.isFinite(gap) && gap > 0 && m >= gap && i > 0) break;
+    if (!out.includes(m)) out.push(m);
+  }
+  return out;
 }
 
 /** Should the message at index `i` (offset `minutes`) carry the adhan? */
@@ -205,14 +229,24 @@ export function planRuleJobsForUser(adhan, { user, prefs, rules = [], channels =
       const rule = normalizeRule(raw);
       const prayer = basePrayer(rule.prayer);
       let base = null;
-      if (rule.rule_type === "waqt") base = times[prayer] || null;
-      else if (!jamaatOptOut) base = jt[prayer] || null;
+      const jamaatAt = !jamaatOptOut ? jt[prayer] || null : null;
+      if (rule.rule_type === "waqt" || rule.rule_type === "until_jamaat") base = times[prayer] || null;
+      else base = jamaatAt;
       if (!base) continue;
-      const chans = rule.channels.filter((c) => channels.includes(c) && sectionEnabled(sections, rule.prayer, c));
+      // Every message reaches the user's own inbox (their ID): a push message goes
+      // to the bell inbox when this user has no phone with notifications on.
+      const chans = [...new Set(rule.channels.filter((c) => sectionEnabled(sections, rule.prayer, c)).flatMap((c) => {
+        if (channels.includes(c)) return [c];
+        if (c === "push" && channels.includes("in_app")) return ["in_app"];
+        return [];
+      }))];
       if (!chans.length) continue;
+      const offsets = rule.rule_type === "until_jamaat"
+        ? untilJamaatOffsets(rule.repeat_count, jamaatAt ? (jamaatAt.getTime() - base.getTime()) / 60000 : null, rule.repeat_interval_minutes)
+        : ruleOffsets(rule);
       const place = (rule.rule_type === "jamaat" && dayMosque?.name) || location.label || location.city || "";
       const end = endOf(rule.prayer);
-      ruleOffsets(rule).forEach((minutes, i) => {
+      offsets.forEach((minutes, i) => {
         const at = new Date(base.getTime() + minutes * 60000);
         const t = at.getTime();
         if (t < from || t > to) return;
@@ -224,7 +258,8 @@ export function planRuleJobsForUser(adhan, { user, prefs, rules = [], channels =
             idempotency_key: `${user.id}:${channel}:rule:${rule.id}:v${rule.version}:${date}:${i}`,
             payload: {
               rule_id: rule.id, version: rule.version, prayer, prayer_key: rule.prayer, rule_type: rule.rule_type,
-              date, timezone: tz, prayer_time: base.toISOString(), minutes, step: i + 1, total: rule.repeat_count,
+              date, timezone: tz, prayer_time: base.toISOString(), minutes, step: i + 1, total: offsets.length,
+              ...(jamaatAt ? { jamaat_time: jamaatAt.toISOString() } : {}),
               location: place, language: lang, tag: `rule:${date}:${rule.prayer}`,
               ...(end ? { waqt_end: end.toISOString() } : {}),
               // Same rule, day and minute = the same message, whatever the version: never sent twice.
@@ -251,6 +286,7 @@ export function ruleVars(payload = {}, lang = "bn") {
     minutes: new Intl.NumberFormat(locale).format(minutes),
     location: p.location || "",
     date: p.date || "",
+    jamaat: p.jamaat_time ? formatClock(new Date(p.jamaat_time), p.timezone || BD_TZ, locale) : (lang === "en" ? "at your mosque's time" : "মসজিদের সময়ে"),
     when: Number(p.minutes) < 0 ? (lang === "en" ? "before" : "আগে") : Number(p.minutes) > 0 ? (lang === "en" ? "after" : "পরে") : "",
   };
 }

@@ -5,8 +5,11 @@ import { SECTIONS, sectionButtonActions } from "../lib/rules";
 
 describe("admin side menu", () => {
   it("sends every old admin address to a new page", () => {
-    for (const k of ["notify-email", "notifications", "templates", "prayer", "waqt-calendar", "mosques", "platform"]) expect(OLD_ADMIN_PATHS[k]).toBeTruthy();
-    expect(OLD_ADMIN_PATHS["notify-email"]).toBe("waqt/fajr");
+    // "prayer" is a real page now (one simple page per prayer).
+    for (const k of ["notify-email", "notifications", "templates", "waqt-calendar", "mosques", "platform"]) expect(OLD_ADMIN_PATHS[k]).toBeTruthy();
+    expect(OLD_ADMIN_PATHS["notify-email"]).toBe("prayer/fajr");
+    expect(OLD_ADMIN_PATHS["waqt-calendar"]).toBe("calendar/waqt");
+    expect(OLD_ADMIN_PATHS["mosques"]).toBe("calendar/jamaat");
   });
   it("has a Bangla name for every section, channel, status and template", () => {
     for (const s of SECTIONS) expect(SECTION_BN[s]).toMatch(/[\u0980-\u09FF]/);

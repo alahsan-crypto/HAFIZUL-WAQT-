@@ -4,6 +4,7 @@
 export const PLACEHOLDERS = [
   { key: "prayer", label: "ওয়াক্তের নাম" },
   { key: "time", label: "সময়" },
+  { key: "jamaat", label: "জামাতের সময়" },
   { key: "minutes", label: "কত মিনিট" },
   { key: "when", label: "আগে/পরে" },
   { key: "location", label: "মসজিদ/এলাকা" },
