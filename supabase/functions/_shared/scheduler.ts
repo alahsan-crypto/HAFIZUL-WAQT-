@@ -7,6 +7,7 @@ import { enqueue, healthLog, platformSettings } from "./server.ts";
 import { enabledChannels, planAnnouncementJobs, planUserJobs } from "./notifyCore.js";
 import { jamaatPolicy, pickMosque } from "./jamaatCore.js";
 import { LEGACY_REMINDER_KINDS, activeRulesFor, planRuleJobsForUser } from "./ruleCore.js";
+import { planAttendanceJobsForUser } from "./attendanceCore.js";
 
 const PAGE = 500;
 
@@ -67,11 +68,12 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
   const defaultLoc = settings.default_location || null;
   const defaultCalc = settings.default_calculation || {};
   const policy = jamaatPolicy(settings.jamaat_reminders);
-  const [{ data: overrides }, { data: mosques }, { data: ruleRows }, { data: sections }] = await Promise.all([
+  const [{ data: overrides }, { data: mosques }, { data: ruleRows }, { data: sections }, { data: attSchedules }] = await Promise.all([
     db.from("prayer_time_overrides").select("*").eq("is_active", true),
     db.from("mosques").select("id,name,jamaat_times,adhan_times,is_default").eq("is_active", true),
     db.from("notification_rules").select("*").eq("is_active", true),
     db.from("notification_sections").select("*"),
+    db.from("attendance_schedules").select("*").eq("is_active", true),
   ]);
   // Only messages whose section tab is on count.
   const rules = activeRulesFor(ruleRows || [], sections || []);
@@ -143,6 +145,13 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
           }));
         }
       }
+      // হাজিরা messages run alongside whichever reminders are on.
+      if (attSchedules?.length) {
+        rows.push(...planAttendanceJobsForUser(adhan, {
+          user, prefs: p, schedules: attSchedules, channels, location: loc, settings: cs, overrides: overrides || [],
+          mosque: pickMosque(jpRow, mosques || []), calendar: calendar || [], now, lookaheadHours: lookahead,
+        }));
+      }
       users++;
     }
     planned += rows.length;
@@ -151,6 +160,7 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
   }
 
   inserted += await planDueAnnouncements(db, now);
-  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${rules.length ? `, rules ${rules.length}` : ""}`, { users, planned, inserted, lookahead, rules: rules.length });
-  return { ok: true, users, planned, inserted, rulesMode, iftarMode };
+  const attendance = attSchedules?.length || 0;
+  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${rules.length ? `, rules ${rules.length}` : ""}${attendance ? `, attendance ${attendance}` : ""}`, { users, planned, inserted, lookahead, rules: rules.length, attendance });
+  return { ok: true, users, planned, inserted, rulesMode, iftarMode, attendance };
 }

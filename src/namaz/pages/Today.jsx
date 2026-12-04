@@ -8,6 +8,7 @@ import { clock, countdown, hijriLabel, longDate, prayerLabel } from "../lib/form
 import { localNumber } from "../i18n";
 import { FALLBACK_METHODS } from "../data/methods";
 import JamaatToday from "../components/JamaatToday";
+import AttendanceToday from "../components/AttendanceToday";
 import OneTapReminder from "../components/OneTapReminder";
 import { useJamaat } from "../hooks/useJamaat";
 
@@ -95,6 +96,7 @@ const Today = () => {
       </section>
 
       <JamaatToday times={times} today={today} now={now} jamaat={jamaat} />
+      <AttendanceToday times={times} today={today} now={now} />
 
       <Card className="grid gap-3 text-sm sm:grid-cols-2">
         <p><span className="text-gray-500 dark:text-slate-400">{t("method")}: </span><strong>{methodName}</strong></p>

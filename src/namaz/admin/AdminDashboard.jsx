@@ -16,9 +16,11 @@ import BulkJamaatCalendar from "./BulkJamaatCalendar";
 import { DeliveryLog, EmailStats } from "./NotifyAdmin";
 import AnnouncementsAdmin from "./Announcements";
 import WaqtAdmin from "./WaqtAdmin";
+import AttendanceAdmin from "./AttendanceAdmin";
+import EngineStatus from "./EngineStatus";
 import { OLD_ADMIN_PATHS } from "./adminHelpers";
 import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, STATUS_BN, TEMPLATE_BN } from "./labels";
-import { FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiMoon, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiVolume2, FiX } from "react-icons/fi";
+import { FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiCheckSquare, FiActivity, FiMenu, FiMoon, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiVolume2, FiX } from "react-icons/fi";
 import { useBranding } from "../../context/BrandingContext";
 import { fromFriendly, toFriendly } from "../lib/placeholders";
 import { SECTIONS } from "../lib/rules";
@@ -937,7 +939,7 @@ function Settings() {
 
 // Side menu: one entry per job. Old addresses redirect to their new home.
 const MENU = [
-  ["", FiGrid, "ড্যাশবোর্ড", "Dashboard"], ["waqt", FiClock, "ওয়াক্ত", "Waqt"], ["jamaat-calendar", FiCalendar, "জামাত ক্যালেন্ডার", "Jamaat calendar"],
+  ["", FiGrid, "ড্যাশবোর্ড", "Dashboard"], ["waqt", FiClock, "ওয়াক্ত", "Waqt"], ["attendance", FiCheckSquare, "হাজিরা", "Attendance"], ["engine", FiActivity, "ইঞ্জিন", "Engine"], ["jamaat-calendar", FiCalendar, "জামাত ক্যালেন্ডার", "Jamaat calendar"],
   ["announcements", FiVolume2, "ঘোষণা", "Announcements"], ["ramadan", FiMoon, "রমজান", "Ramadan"], ["users", FiUsers, "ব্যবহারকারী", "Users"],
   ["reports", FiBarChart2, "রিপোর্ট", "Reports"], ["settings", FiSettings, "সেটিংস", "Settings"],
 ];
@@ -1001,6 +1003,8 @@ const AdminDashboard = () => {
       <div className="space-y-4">
         <h2 className="text-xl font-bold">{t("navAdmin")} <span className="ms-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span></h2>
         <Routes>
+          <Route path="attendance/*" element={<AttendanceAdmin />} />
+          <Route path="engine" element={<EngineStatus />} />
           <Route path="jamaat-calendar" element={<JamaatCalendarAdmin />} />
           <Route path="*" element={<Mosques />} />
         </Routes>

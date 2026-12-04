@@ -472,4 +472,93 @@ do $$ begin
   exception when check_violation then null; end;
   raise notice 'PASS waqt sections: iftar, split tabs, follow-ups, tab switch, admin reports';
 end $$;
+-- ---------- হাজিরা (attendance) ----------
+-- Normal user B: cannot see or edit schedules, cannot answer for someone else, sees only own answers.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$
+declare r jsonb; _today date := (now() at time zone 'Asia/Dhaka')::date;
+begin
+  assert (select count(*) from public.attendance_schedules) = 0, 'user cannot read schedules';
+  begin
+    insert into public.attendance_schedules (prayer, title, body) values ('fajr', 'x', 'y');
+    raise exception 'FAIL: user created attendance schedule';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.attendance_responses (user_id, prayer_date, prayer, response) values ('00000000-0000-0000-0000-00000000000a', _today, 'fajr', 'prayed');
+    raise exception 'FAIL: user wrote attendance directly';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.attendance_record('00000000-0000-0000-0000-00000000000a', _today, 'fajr', 'prayed', 'web', null);
+    raise exception 'FAIL: user called attendance_record for someone else';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform * from public.admin_attendance_report(_today - 7, _today);
+    raise exception 'FAIL: user read attendance report';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.admin_engine_status();
+    raise exception 'FAIL: user read engine status';
+  exception when insufficient_privilege then null; end;
+  r := public.my_attendance(_today, 'asr', 'not_prayed', 'popup');
+  assert (r->>'ok')::boolean and (r->>'tracked') = 'missed', 'not prayed → missed in tracker';
+  assert (r->>'replies_queued')::int = 2, 'nasihat queued to email + push';
+  assert (select count(*) from public.attendance_responses) = 1, 'user sees own answer';
+  r := public.my_attendance(_today, 'asr', 'not_prayed', 'web');
+  assert (r->>'replies_queued')::int = 0, 'same answer twice → no second reply';
+  r := public.my_attendance(_today, 'asr', 'qada', 'web');
+  assert (r->>'tracked') = 'qada' and (r->>'replies_queued')::int = 2, 'qada → tracker qada + nasihat';
+  begin
+    perform public.my_attendance(_today - 30, 'asr', 'prayed', 'web');
+    raise exception 'FAIL: old date accepted';
+  exception when invalid_parameter_value then null; end;
+end $$;
+reset role;
+do $$ declare _today date := (now() at time zone 'Asia/Dhaka')::date; begin
+  assert (select status from public.prayer_tracking where user_id = '00000000-0000-0000-0000-00000000000b' and prayer_date = _today and prayer = 'asr') = 'qada', 'tracker row written';
+  assert (select count(*) from public.notification_jobs where user_id = '00000000-0000-0000-0000-00000000000b' and kind = 'attendance_reply') = 4, 'reply jobs in the queue';
+  assert (select payload->>'response' from public.notification_jobs where user_id = '00000000-0000-0000-0000-00000000000b' and kind = 'attendance_reply' and channel = 'email' order by created_at desc, id limit 1) in ('qada', 'not_prayed'), 'reply carries the answer';
+end $$;
+
+-- Super admin: schedules, test, report, engine status; answering stops the remaining attendance messages.
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+do $$
+declare _id uuid; r jsonb; v int; _today date := (now() at time zone 'Asia/Dhaka')::date;
+begin
+  assert (select count(*) from public.attendance_schedules) = 5, 'five example schedules seeded';
+  assert (select count(*) from public.attendance_schedules where is_active) = 0, 'examples start switched off';
+  insert into public.attendance_schedules (prayer, timing, fixed_time, repeat_count, repeat_interval_minutes, channels, title, body, is_active)
+    values ('dhuhr', 'fixed', '14:30', 3, 10, array['push', 'email'], 'হাজিরা {{prayer}}', 'পড়েছেন?', true) returning id, version into _id, v;
+  update public.attendance_schedules set offset_minutes = offset_minutes where id = _id;
+  assert (select version from public.attendance_schedules where id = _id) = v, 'no-op save keeps version';
+  r := public.admin_attendance_test(_id);
+  assert (r->>'queued')::int = 2, 'test queues push + email for the admin';
+  update public.attendance_schedules set title = 'হাজিরা নতুন' where id = _id;
+  assert (select version from public.attendance_schedules where id = _id) = v + 1, 'edit bumps version';
+  assert (select count(*) from public.admin_attendance_report(_today - 1, _today)) >= 1, 'admin reads report';
+  r := public.admin_engine_status();
+  assert r ? 'sent_24h' and r ? 'overdue' and r ? 'cron', 'engine status shape';
+  begin
+    update public.attendance_schedules set fixed_time = '25:00' where id = _id;
+    raise exception 'FAIL: bad clock accepted';
+  exception when check_violation then null; end;
+end $$;
+reset role;
+do $$ declare _today date := (now() at time zone 'Asia/Dhaka')::date; _sid uuid := (select id from public.attendance_schedules where title = 'হাজিরা নতুন'); r jsonb; begin
+  assert (select count(*) from public.notification_jobs where kind = 'attendance' and status = 'cancelled' and payload->>'schedule_id' = _sid::text) = 2, 'editing a schedule cancels its waiting messages';
+  insert into public.notification_jobs (user_id, channel, kind, template_key, payload, scheduled_at, idempotency_key, max_attempts) values
+    ('00000000-0000-0000-0000-00000000000b', 'push', 'attendance', 'attendance', jsonb_build_object('schedule_id', _sid, 'version', 2, 'prayer', 'isha', 'date', _today::text), now() + interval '10 minutes', 'att-stop-1', 3),
+    ('00000000-0000-0000-0000-00000000000b', 'email', 'attendance', 'attendance', jsonb_build_object('schedule_id', _sid, 'version', 2, 'prayer', 'isha', 'date', _today::text), now() + interval '20 minutes', 'att-stop-2', 3),
+    ('00000000-0000-0000-0000-00000000000b', 'push', 'attendance', 'attendance', jsonb_build_object('schedule_id', _sid, 'version', 2, 'prayer', 'fajr', 'date', _today::text), now() + interval '20 minutes', 'att-keep-1', 3);
+  r := public.attendance_record('00000000-0000-0000-0000-00000000000b', _today, 'isha', 'prayed', 'push', _sid);
+  assert (r->>'stopped')::int = 2, 'answer stops remaining messages of that prayer';
+  assert (select status from public.notification_jobs where idempotency_key = 'att-keep-1') = 'pending', 'other prayers keep their messages';
+  assert (select status from public.prayer_tracking where user_id = '00000000-0000-0000-0000-00000000000b' and prayer_date = _today and prayer = 'isha') = 'on_time', 'prayed → on time';
+  r := public.attendance_record('00000000-0000-0000-0000-00000000000b', _today, 'jumuah', 'prayed', 'email', gen_random_uuid());
+  assert (select count(*) from public.prayer_tracking where user_id = '00000000-0000-0000-0000-00000000000b' and prayer_date = _today and prayer = 'dhuhr') = 1, 'Jumuah answer → Dhuhr slot; unknown schedule id is ignored';
+  delete from public.attendance_schedules where id = _sid;
+  assert (select status from public.notification_jobs where idempotency_key = 'att-keep-1') = 'cancelled', 'deleting a schedule cancels its messages';
+  raise notice 'PASS attendance: RLS, answers, tracker, replies, stop rules, admin test/report/engine status';
+end $$;
 select 'ALL RLS TESTS PASSED' as result;

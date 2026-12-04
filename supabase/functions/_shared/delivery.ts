@@ -5,6 +5,7 @@ import { PRAYED_STOPS_KINDS, processJob } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
 import { RULE_KINDS, dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions, sectionEnabled } from "./ruleCore.js";
 import { gmailConfigured, sendGmail } from "./gmail.ts";
+import { ATT_ACTIONS, ATT_RESPONSES, attendanceOpenUrl, attendancePushActions, renderAttendanceMessage, renderAttendanceReply } from "./attendanceCore.js";
 import { brandEmail, emailBrand } from "./emailBrand.js";
 import { healthLog, platformSettings } from "./server.ts";
 
@@ -61,6 +62,18 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     for (const d of (done || []) as any[]) sentKeys.add(`${d.user_id}|${d.channel}|${d.dedupe}`);
   }
   const dedupeKey = (job: Job) => (job.payload?.dedupe ? `${job.user_id}|${job.channel}|${job.payload.dedupe}` : "");
+  // হাজিরা: schedules of these jobs, and who already answered (one answer per prayer and day).
+  const attJobs = jobs.filter((j) => j.kind === "attendance");
+  const scheduleIds = [...new Set(attJobs.map((j) => j.payload?.schedule_id).filter(Boolean))];
+  const { data: scheduleRows } = scheduleIds.length ? await db.from("attendance_schedules").select("*").in("id", scheduleIds) : { data: [] };
+  const schedulesById = new Map((scheduleRows || []).map((r: any) => [r.id, r]));
+  const attUsers = [...new Set(attJobs.map((j) => j.user_id))];
+  const attDates = [...new Set(attJobs.map((j) => j.payload?.date).filter(Boolean))];
+  const { data: attAnswers } = attUsers.length
+    ? await db.from("attendance_responses").select("user_id,prayer_date,prayer").in("user_id", attUsers).in("prayer_date", attDates)
+    : { data: [] };
+  const attended = new Set((attAnswers || []).map((a: any) => `${a.user_id}|${a.prayer_date}|${a.prayer}`));
+  const replies = settings.attendance_replies || {};
   const ruleFor = (job: Job) => job.kind === "rule_test" ? (job.payload?.rule_snapshot || null) : (rulesById.get(job.payload?.rule_id) || null);
   // Gmail daily limit (Bangladesh day): emails already sent today.
   const limit = emailLimit(settings);
@@ -117,8 +130,36 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     }
     return out;
   };
+  /** Signed tokens for the three attendance answers (valid 36 hours). */
+  const attendanceTokens = async (job: Job) => {
+    const p = job.payload || {};
+    if (!actionSecret || !job.user_id || !p.date || !p.prayer) return {};
+    const exp = new Date(Date.now() + 36 * 3600000);
+    const out: Record<string, any> = {};
+    for (const r of ATT_RESPONSES) {
+      out[r] = await makeRuleToken({ userId: job.user_id, date: p.date, prayer: p.prayer, action: (ATT_ACTIONS as any)[r], ruleId: p.schedule_id || "-", expiresAt: exp }, actionSecret);
+    }
+    return out;
+  };
   /** Rule messages: content from the admin's rule, buttons as signed links. */
   const render = async (job: Job) => {
+    if (job.kind === "attendance") {
+      const schedule = schedulesById.get(job.payload?.schedule_id);
+      if (!schedule) return null;
+      const tokens = await attendanceTokens(job);
+      const actionUrls = Object.fromEntries(Object.entries(tokens).map(([r, t]) => [r, `${siteUrl}/namaz/action?${new URLSearchParams(t as any).toString()}`]));
+      const unsub = job.channel === "email" ? await unsubscribeUrl(job.user_id) : "";
+      const msg: any = renderAttendanceMessage(schedule, job.payload || {}, { actionUrls, brand, unsubscribeUrl: unsub, manageUrl });
+      msg.link = attendanceOpenUrl(job.payload || {});
+      msg.att = attendancePushActions(tokens, job.payload?.language === "en" ? "en" : "bn");
+      msg.unsubscribe = unsub;
+      return msg;
+    }
+    if (job.kind === "attendance_reply") {
+      const msg: any = renderAttendanceReply(replies, job.payload || {}, { brand, siteUrl, manageUrl });
+      msg.link = "/namaz/tracker";
+      return msg;
+    }
     if (!job.kind?.startsWith("rule_")) return null;
     const rule = ruleFor(job);
     if (!rule) return null;
@@ -184,7 +225,15 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       const isAdhan = Boolean(job.payload?.adhan);
       const openUrl = job.payload?.prayer ? `/namaz?${isAdhan ? "adhan" : "prayer"}=${job.payload.prayer}` : msg.link;
       const isAdhanRule = Boolean(job.payload?.adhan);
-      const payload = JSON.stringify(job.kind?.startsWith("rule_") && msg.push
+      const payload = JSON.stringify(job.kind === "attendance" && msg.att
+        ? {
+          title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.tag || job.idempotency_key, requireInteraction: true,
+          attendance: true, vibrate: [400, 200, 400, 200, 700],
+          actions: msg.att.actions, respond_url: ruleActionFn, respond_map: msg.att.respond,
+        }
+        : job.kind === "attendance_reply"
+        ? { title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.tag || job.idempotency_key, vibrate: [200, 100, 200] }
+        : job.kind?.startsWith("rule_") && msg.push
         ? {
           title: msg.title, body: msg.body, url: msg.link, tag: job.kind === "rule_test" ? `test:${job.id}` : (job.payload?.tag || job.idempotency_key),
           requireInteraction: true, adhan: isAdhanRule, audio: isAdhanRule ? (job.payload?.adhan_url || adhanDefault) : null,
@@ -236,6 +285,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
         rule: ruleFor(job),
         sectionOn: job.payload?.prayer_key ? sectionEnabled(sections || [], job.payload.prayer_key, job.channel) : true,
         duplicate: Boolean(dedupeKey(job) && sentKeys.has(dedupeKey(job))),
+        schedule: job.kind === "attendance" ? (schedulesById.get(job.payload?.schedule_id) || null) : null,
+        attended: job.kind === "attendance" && attended.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);

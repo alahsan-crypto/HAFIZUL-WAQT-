@@ -5,6 +5,7 @@ import { FaMoon, FaSun } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
 import { LANGS } from "../i18n";
 import PrayerAlert from "./PrayerAlert";
+import AttendancePopup from "./AttendancePopup";
 import { currentSubscription, pushSupported, registerServiceWorker, subscribePush } from "../lib/push";
 
 const PortalLayout = () => {
@@ -51,6 +52,7 @@ const PortalLayout = () => {
         </main>
       </div>
       <PrayerAlert />
+      <AttendancePopup />
     </div>
   );
 };

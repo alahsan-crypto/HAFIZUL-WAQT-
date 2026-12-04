@@ -293,7 +293,7 @@ export default function WaqtAdmin() {
   const { section } = useParams();
   const [params, setParams] = useSearchParams();
   const channel = params.get("tab") === "email" ? "email" : "push";
-  const { supabase } = useNamaz();
+  const { supabase, user } = useNamaz();
   const [settings, setSettings] = useState({});
   const [rules, setRules] = useState([]);
   const [sections, setSections] = useState([]);
@@ -319,6 +319,24 @@ export default function WaqtAdmin() {
   const todayBase = todayTimes?.[basePrayer(section)] || null;
   const defaultAdhan = settings.adhan?.audio_url || "/namaz-adhan.mp3";
   const sampleRule = list.find((r) => (r.buttons || []).some((b) => b.action === "later")) || null;
+
+  // One tap: three messages at 15 and 5 minutes before the jamaat and at the jamaat time.
+  const addPreset = async () => {
+    if (!confirm(`${SECTION_BN[section]} · ${TAB_BN[channel]}: জামাতের ১৫ মিনিট আগে, ৫ মিনিট আগে এবং জামাতের সময় — এই ৩টি মেসেজ যোগ হবে (চালু অবস্থায়)। এগিয়ে যাবেন?`)) return;
+    const name = "{{prayer}}";
+    const rows = [
+      [-15, `${name}-এর জামাত ১৫ মিনিট পর`, `আসসালামু আলাইকুম, আমি নামাজ পোর্টাল থেকে বলছি। ${name}-এর জামাত {{time}}-এ, আর ১৫ মিনিট বাকি। অজু করে প্রস্তুত হয়ে নিন।`],
+      [-5, `${name}-এর জামাত ৫ মিনিট পর`, `${name}-এর জামাত {{time}}-এ, আর মাত্র ৫ মিনিট। মসজিদের দিকে রওনা দিন।`],
+      [0, `${name}-এর জামাত শুরু হচ্ছে`, `${name}-এর জামাত এখন ({{time}})। আল্লাহ কবুল করুন।`],
+    ].map(([off, title, body], i) => ({
+      prayer: section, rule_type: "jamaat", channels: [channel], offset_minutes: off, repeat_count: 1, repeat_interval_minutes: 5,
+      title, body, nasihat: null, email_subject: channel === "email" ? title : null,
+      buttons: defaultButtons(section), adhan_audio_url: null, adhan_play: "none", is_active: true, sort_order: 100 + i, created_by: user?.id,
+    }));
+    const { error } = await supabase.from("notification_rules").insert(rows);
+    if (error) return toast.error(error.message);
+    toast.success("৩টি মেসেজ যোগ হয়েছে; ইঞ্জিন পরের ১০ মিনিটের মধ্যে সময়সূচিতে তুলবে।"); load(); setStatsKey((k) => k + 1);
+  };
 
   const setTab = async (v) => {
     const { error } = await supabase.from("notification_sections").upsert({ section, channel, is_enabled: v }, { onConflict: "section,channel" });
@@ -394,7 +412,10 @@ export default function WaqtAdmin() {
           onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); load(); setStatsKey((k) => k + 1); }} />
       ) : (
         <Card>
-          <SectionTitle right={<Button onClick={() => setEditing(blankRule(section, channel))}>+ নতুন মেসেজ</Button>}>মেসেজ</SectionTitle>
+          <SectionTitle right={<span className="flex flex-wrap gap-2">
+            {section !== "iftar" && <Button variant="outline" onClick={addPreset}>⚡ ১৫ / ৫ মিনিট আগে + জামাতের সময়</Button>}
+            <Button onClick={() => setEditing(blankRule(section, channel))}>+ নতুন মেসেজ</Button>
+          </span>}>মেসেজ</SectionTitle>
           {!list.length && <p className="text-sm text-gray-500">এখনো কোনো মেসেজ নেই।</p>}
           <ul className="divide-y divide-gray-100 dark:divide-slate-700">
             {list.map((r) => (

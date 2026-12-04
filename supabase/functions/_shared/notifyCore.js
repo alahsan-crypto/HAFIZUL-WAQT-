@@ -10,7 +10,7 @@ import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, ja
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30 };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180 };
 /** Test sends reach the admin whatever their own reminder switches say. */
 export const TEST_KINDS = ["test", "rule_test"];
 /** Rule kinds that stop once the prayer is marked as prayed. */
@@ -255,7 +255,7 @@ export function planAnnouncementJobs(announcement, users, global = {}, now = new
 }
 
 /** Reason to skip a claimed job at send time, or null to send it. */
-export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, now = new Date() }) {
+export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, schedule = null, attended = false, now = new Date() }) {
   if (global.paused) return "notifications paused by administrator";
   if (profile && profile.is_active === false) return "user deactivated";
   if (!prefs) return "no preferences";
@@ -269,6 +269,12 @@ export function skipReason(job, { prefs, global = {}, profile, emailVerified, ja
       if (duplicate) return "একই মেসেজ আগেই পাঠানো হয়েছে";
       // "পড়ে নিব" follow-ups and snoozes end with the waqt.
       if ((job.kind === "rule_followup" || job.kind === "rule_snooze") && job.payload?.waqt_end && now.getTime() >= new Date(job.payload.waqt_end).getTime()) return "ওয়াক্ত শেষ";
+    }
+    // হাজিরা: a deleted/switched-off/edited schedule stops its messages; one answer is enough.
+    if (job.kind === "attendance") {
+      if (!schedule || schedule.is_active === false) return "হাজিরার সময়সূচি মুছে ফেলা বা বন্ধ করা হয়েছে";
+      if (Number(job.payload?.version) !== Number(schedule.version)) return "হাজিরার সময়সূচি বদলানো হয়েছে";
+      if (attended && !job.payload?.test) return "ব্যবহারকারী আগেই হাজিরা দিয়েছেন";
     }
     // Iftar messages are not prayers: marking Maghrib prayed does not stop them.
     if (PRAYED_STOPS_KINDS.includes(job.kind) && prayed && job.kind !== "nasihat" && job.payload?.prayer_key !== "iftar") return "নামাজ পড়া হয়েছে বলে চিহ্নিত";

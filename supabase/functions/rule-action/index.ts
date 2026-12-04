@@ -12,6 +12,7 @@
 import { adminClient, corsHeaders, enqueue, json } from "../_shared/server.ts";
 import { RESPONSE_TRACKER_STATUS } from "../_shared/jamaatCore.js";
 import { BD_TZ, DEFAULT_SNOOZE_MINUTES, followupTimes, verifyRuleToken } from "../_shared/ruleCore.js";
+import { ATT_ACTION_TO_RESPONSE } from "../_shared/attendanceCore.js";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -23,6 +24,22 @@ Deno.serve(async (req) => {
   const db = adminClient();
   const now = new Date();
   const { u: userId, d: date, p: prayer, a: action } = fields;
+
+  // হাজিরা: নামাজ পড়েছি / পড়িনি / কাজা আদায় করেছি → saved, tracker written, reply (শুকরিয়া/নসিহত) queued.
+  const attResponse = (ATT_ACTION_TO_RESPONSE as Record<string, string>)[action];
+  if (attResponse) {
+    const source = b.src === "email" ? "email" : "push";
+    const { data, error } = await db.rpc("attendance_record", {
+      _user: userId, _date: date, _prayer: prayer, _response: attResponse, _source: source, _schedule: fields.r !== "-" ? fields.r : null,
+    });
+    if (error) return json({ ok: false, error: "হাজিরা সংরক্ষণ করা যায়নি, পরে আবার চেষ্টা করুন।" }, 500);
+    const message = {
+      prayed: "আলহামদুলিল্লাহ! আপনার হাজিরা \"নামাজ পড়েছি\" হিসেবে সংরক্ষিত হয়েছে। আল্লাহ কবুল করুন।",
+      not_prayed: "আপনার হাজিরা \"নামাজ পড়িনি\" হিসেবে সংরক্ষিত হয়েছে। ওয়াক্ত থাকতে আদায় করে নিন; আপনার জিমেইলে একটি নসিহত পাঠানো হচ্ছে।",
+      qada: "আপনার হাজিরা \"কাজা আদায় করেছি\" হিসেবে সংরক্ষিত হয়েছে। আল্লাহ কবুল করুন।",
+    }[attResponse];
+    return json({ ok: true, action, response: attResponse, date, prayer, ...(data || {}), message });
+  }
 
   if (action === "unsubscribe") {
     const { error } = await db.from("notification_preferences").update({ email_enabled: false }).eq("user_id", userId);
