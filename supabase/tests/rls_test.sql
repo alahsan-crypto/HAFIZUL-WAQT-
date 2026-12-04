@@ -312,7 +312,8 @@ end $$;
 -- ---------- notification rules (super admin only) ----------
 reset role;
 do $$ begin
-  assert (select count(*) from public.notification_rules) = 6, 'six example rules seeded';
+  assert (select count(*) from public.notification_rules where sort_order < 90 and split_from is null) = 6, 'six example rules seeded';
+  assert (select count(*) from public.notification_rules) = 14, 'examples + split copy + imported old reminders';
   assert not exists (select 1 from public.notification_rules where is_active), 'example rules start switched off';
   raise notice 'PASS example rules seeded and off';
 end $$;
@@ -421,5 +422,54 @@ do $$ begin
   assert (select count(*) from public.mosques where is_default) = 1, 'exactly one default mosque';
   assert (select is_default from public.mosques where id = '00000000-0000-0000-0000-0000000000a2'), 'new default set';
   raise notice 'PASS default mosque set atomically by the super admin only';
+end $$;
+-- ---------- waqt sections (iftar, one tab per message, follow-ups) ----------
+do $$ begin
+  assert not exists (select 1 from public.notification_rules where cardinality(channels) > 1), 'two-channel rules split into one tab each';
+  assert (select count(*) from public.notification_sections) = 14, '7 sections x 2 tabs';
+  assert exists (select 1 from public.notification_rules where prayer = 'iftar' and not is_active), 'old iftar reminder brought in, switched off';
+  assert not exists (select 1 from public.notification_rules where sort_order = 90 and is_active), 'imported old reminders stay off';
+  assert (select count(*) from public.notification_rules where split_from is not null) >= 1, 'split copy recorded';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.notification_sections) = 0, 'normal user cannot read sections';
+  begin
+    perform * from public.admin_announcement_history(10);
+    raise exception 'FAIL: normal user read announcement history';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform * from public.admin_delivery_report(7);
+    raise exception 'FAIL: normal user read delivery report';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+insert into public.notification_rules (prayer, rule_type, channels, title, body, is_active) values ('iftar', 'waqt', array['push'], 'ইফতার', 'ইফতার {{time}}', true);
+update public.notification_sections set followup_count = 5 where section = 'fajr' and channel = 'push';
+do $$ begin
+  assert (select count(*) from public.notification_sections) = 14, 'super admin reads sections';
+  perform * from public.admin_announcement_history(10);
+  perform * from public.admin_delivery_report(7);
+end $$;
+reset role;
+insert into public.notification_jobs (user_id, channel, kind, template_key, payload, scheduled_at, idempotency_key, max_attempts) values
+  ('00000000-0000-0000-0000-00000000000b', 'push', 'rule_followup', 'rule', jsonb_build_object('date', '2026-12-05', 'prayer', 'asr', 'prayer_key', 'asr'), now() + interval '1 hour', 'fu-stop-1', 3),
+  ('00000000-0000-0000-0000-00000000000b', 'push', 'rule_reminder', 'rule', jsonb_build_object('date', '2026-12-05', 'prayer', 'asr', 'prayer_key', 'asr'), now() + interval '1 hour', 'fu-stop-2', 3),
+  ('00000000-0000-0000-0000-00000000000b', 'email', 'rule_reminder', 'rule', jsonb_build_object('date', '2026-12-05', 'prayer', 'dhuhr', 'prayer_key', 'dhuhr'), now() + interval '1 hour', 'sec-off-1', 3);
+insert into public.prayer_tracking (user_id, prayer_date, prayer, status) values ('00000000-0000-0000-0000-00000000000b', '2026-12-05', 'asr', 'on_time')
+  on conflict (user_id, prayer_date, prayer) do update set status = excluded.status;
+update public.notification_sections set is_enabled = false where section = 'dhuhr' and channel = 'email';
+do $$ begin
+  assert (select status from public.notification_jobs where idempotency_key = 'fu-stop-1') = 'cancelled', 'prayed stops follow-ups';
+  assert (select status from public.notification_jobs where idempotency_key = 'fu-stop-2') = 'cancelled', 'prayed stops reminders';
+  assert (select status from public.notification_jobs where idempotency_key = 'sec-off-1') = 'cancelled', 'tab switched off stops its waiting messages';
+  begin
+    update public.notification_sections set followup_count = 99 where section = 'fajr' and channel = 'push';
+    raise exception 'FAIL: follow-up count out of range accepted';
+  exception when check_violation then null; end;
+  raise notice 'PASS waqt sections: iftar, split tabs, follow-ups, tab switch, admin reports';
 end $$;
 select 'ALL RLS TESTS PASSED' as result;
