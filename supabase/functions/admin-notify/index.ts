@@ -1,5 +1,6 @@
 // Super-admin actions for the "নোটিফিকেশন ও ইমেইল" page:
-//   test_rule {rule}            → sends one message of a (saved or unsaved) rule to the admin only
+//   test_rule {rule, followup?} → sends one message of a (saved or unsaved) rule to the admin only
+//                                 (followup: the section's "পড়ে নিব" follow-up instead)
 //   send_rule_now {rule_id}     → sends that rule's message now to every user who allows it
 //   send_announcement_now {id}  → publishes an announcement and sends it now on its channels
 //   cancel_announcement {id}    → cancels a scheduled announcement and its waiting messages
@@ -41,6 +42,8 @@ Deno.serve(async (req) => {
           rule_id: rule.id, rule_snapshot: rule, version: rule.version, prayer: basePrayer(rule.prayer), prayer_key: rule.prayer,
           rule_type: rule.rule_type, date: today, timezone: BD_TZ, prayer_time: new Date(now.getTime() - rule.offset_minutes * 60000).toISOString(),
           minutes: rule.offset_minutes, step: 1, total: rule.repeat_count, location: "", language: "bn", test: true,
+          // "পড়ে নিব" follow-up test: uses the section's saved follow-up text.
+          ...(b.followup ? { followup: true } : {}),
           ...(rule.adhan_play !== "none" ? { adhan: true, adhan_url: rule.adhan_audio_url || null } : {}),
         };
         await enqueue(db, channels.map((channel) => ({

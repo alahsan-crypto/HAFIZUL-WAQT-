@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../components/ui";
@@ -13,7 +13,13 @@ import { BD_DISTRICTS } from "../data/bangladesh";
 import { locationKey } from "../context/NamazContext";
 import { localNumber } from "../i18n";
 import BulkJamaatCalendar from "./BulkJamaatCalendar";
-import { AnnouncementsAdmin, NotifyRulesAdmin } from "./NotifyAdmin";
+import { DeliveryLog, EmailStats } from "./NotifyAdmin";
+import AnnouncementsAdmin from "./Announcements";
+import WaqtAdmin from "./WaqtAdmin";
+import { OLD_ADMIN_PATHS } from "./adminHelpers";
+import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, SECTION_ICON, STATUS_BN, TEMPLATE_BN } from "./labels";
+import { fromFriendly, toFriendly } from "../lib/placeholders";
+import { SECTIONS } from "../lib/rules";
 
 const useL = () => { const { lang } = useNamaz(); return (bn, en) => (lang === "bn" ? bn : en); };
 const fmt = (d) => (d ? new Date(d).toLocaleString() : "—");
@@ -75,24 +81,24 @@ function Overview() {
         <Stat label={L("৭ দিনে সক্রিয়", "Active (7d)")} value={o?.active_users_7d} />
         <Stat label={L("অ্যাডমিন", "Admins")} value={o?.admins} />
         <Stat label={L("৭ দিনে ট্র্যাক করা নামাজ", "Prayers tracked (7d)")} value={o?.tracked_prayers_7d} />
-        <Stat label={L("ইমেইল সাবস্ক্রাইবার", "Email subscribers")} value={o?.email_subscribers} />
-        <Stat label={L("পুশ সাবস্ক্রাইবার / ডিভাইস", "Push users / devices")} value={o ? `${o.push_subscribers} / ${o.push_devices}` : null} />
+        <Stat label={L("জিমেইল চালু ব্যবহারকারী", "Email subscribers")} value={o?.email_subscribers} />
+        <Stat label={L("নোটিফিকেশন চালু ব্যবহারকারী / ডিভাইস", "Push users / devices")} value={o ? `${o.push_subscribers} / ${o.push_devices}` : null} />
         <Stat label={L("২৪ ঘণ্টায় পাঠানো", "Sent (24h)")} value={o?.sent_24h} tone="text-green-600" />
         <Stat label={L("২৪ ঘণ্টায় ব্যর্থ", "Failed (24h)")} value={o?.failed_24h} tone={o?.failed_24h ? "text-red-600" : ""} />
-        <Stat label={L("অপেক্ষমাণ জব", "Queued jobs")} value={o?.jobs_pending} />
-        <Stat label={L("ব্যর্থ জব", "Failed jobs")} value={o?.jobs_failed} tone={o?.jobs_failed ? "text-red-600" : ""} />
+        <Stat label={L("পাঠানোর অপেক্ষায়", "Queued jobs")} value={o?.jobs_pending} />
+        <Stat label={L("ব্যর্থ মেসেজ", "Failed jobs")} value={o?.jobs_failed} tone={o?.jobs_failed ? "text-red-600" : ""} />
       </div>
       <Card>
         <SectionTitle>{L("সিস্টেম অবস্থা", "System health")}</SectionTitle>
         <div className="mb-3 grid gap-2 text-sm sm:grid-cols-2">
-          <p>Scheduler: <strong className={stale(o?.last_scheduler_run, 25) ? "text-red-600" : "text-green-600"}>{fmt(o?.last_scheduler_run)}</strong></p>
-          <p>Dispatcher: <strong className={stale(o?.last_dispatcher_run, 5) ? "text-amber-600" : "text-green-600"}>{fmt(o?.last_dispatcher_run)}</strong></p>
+          <p>{L("পরিকল্পনাকারী (প্রতি ১০ মিনিটে)", "Scheduler")}: <strong className={stale(o?.last_scheduler_run, 25) ? "text-red-600" : "text-green-600"}>{fmt(o?.last_scheduler_run)}</strong></p>
+          <p>{L("পাঠানোর ইঞ্জিন (প্রতি মিনিটে)", "Dispatcher")}: <strong className={stale(o?.last_dispatcher_run, 5) ? "text-amber-600" : "text-green-600"}>{fmt(o?.last_dispatcher_run)}</strong></p>
         </div>
-        <p className="mb-2 text-xs text-gray-500">{L("Scheduler ২৫ মিনিটের বেশি না চললে Cron/Vault সেটআপ পরীক্ষা করুন। Dispatcher শুধু কাজ থাকলে লগ লেখে।", "If the scheduler has not run for 25+ minutes, check the Cron/Vault setup. The dispatcher only logs when it had work.")}</p>
+        <p className="mb-2 text-xs text-gray-500">{L("পরিকল্পনাকারী ২৫ মিনিটের বেশি না চললে সার্ভারের নির্ধারিত চালু (Cron) সেটআপ পরীক্ষা করুন। পাঠানোর ইঞ্জিন শুধু কাজ থাকলে লগ লেখে।", "If the scheduler has not run for 25+ minutes, check the Cron/Vault setup. The dispatcher only logs when it had work.")}</p>
         <ul className="divide-y divide-gray-100 text-sm dark:divide-slate-700">
           {health.map((h) => (
             <li key={h.id} className="flex flex-wrap gap-2 py-1.5">
-              <span className={`rounded px-1.5 text-xs ${h.status === "ok" ? "bg-green-100 text-green-700" : h.status === "warning" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"}`}>{h.status}</span>
+              <span className={`rounded px-1.5 text-xs ${h.status === "ok" ? "bg-green-100 text-green-700" : h.status === "warning" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"}`}>{L({ ok: "ঠিক আছে", warning: "সতর্কতা", error: "ত্রুটি" }[h.status] || h.status, h.status)}</span>
               <span className="font-medium">{h.component}</span><span className="text-gray-600 dark:text-slate-300">{h.message}</span>
               <span className="ms-auto text-xs text-gray-400">{fmt(h.created_at)}</span>
             </li>
@@ -125,15 +131,15 @@ function Users() {
       <div className="mb-3"><Notice tone="blue">{L("নিরাপত্তার জন্য অ্যাডমিন প্যানেল এখন শুধু সুপার অ্যাডমিনের। সাব-অ্যাডমিন ও মসজিদ ব্যবস্থাপকের ভূমিকা বন্ধ, পুরনো ভূমিকা থাকলেও কোনো অ্যাক্সেস দেয় না।", "For security the admin panel is now super admin only. Sub-admin and mosque-manager roles are disabled; old roles grant no access.")}</Notice></div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[820px] text-sm">
-          <thead><tr className="text-start text-gray-500"><th className="p-2 text-start">User</th><th className="p-2 text-start">Roles</th><th className="p-2 text-start">Channels</th><th className="p-2 text-start">{L("শেষ দেখা", "Last seen")}</th><th className="p-2 text-start">Actions</th></tr></thead>
+          <thead><tr className="text-start text-gray-500"><th className="p-2 text-start">{L("ব্যবহারকারী", "User")}</th><th className="p-2 text-start">{L("ভূমিকা", "Roles")}</th><th className="p-2 text-start">{L("মাধ্যম", "Channels")}</th><th className="p-2 text-start">{L("শেষ দেখা", "Last seen")}</th><th className="p-2 text-start">{L("কাজ", "Actions")}</th></tr></thead>
           <tbody>
             {rows.map((u) => {
               const isSuper = u.roles?.includes("super_admin"); const self = u.id === me.id;
               return (
                 <tr key={u.id} className={`border-t border-gray-100 dark:border-slate-700 ${!u.is_active ? "opacity-60" : ""}`}>
                   <td className="p-2"><p className="font-medium">{u.full_name || "—"}</p><p className="text-xs text-gray-500">{u.email}</p></td>
-                  <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-[#C9A227] text-white" : r === "admin" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{r}</span>)}</td>
-                  <td className="p-2 text-xs">{[u.in_app_enabled && "in-app", u.email_enabled && "email", u.push_enabled && `push(${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-amber-600">⏸</span>}</td>
+                  <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-[#C9A227] text-white" : r === "admin" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{L(ROLE_BN[r] || r, r)}</span>)}</td>
+                  <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-amber-600">⏸</span>}</td>
                   <td className="p-2 text-xs">{fmt(u.last_seen_at)}</td>
                   <td className="p-2">
                     {!isSuper && !self && (
@@ -183,7 +189,7 @@ function Prayer() {
         <SectionTitle>{L("হিসাব পদ্ধতি", "Calculation methods")}</SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-sm">
-            <thead><tr className="text-gray-500"><th className="p-2 text-start">Code</th><th className="p-2 text-start">Name</th><th className="p-2">Fajr°</th><th className="p-2">Isha°</th><th className="p-2">{L("সক্রিয়", "Active")}</th></tr></thead>
+            <thead><tr className="text-gray-500"><th className="p-2 text-start">{L("কোড", "Code")}</th><th className="p-2 text-start">{L("নাম", "Name")}</th><th className="p-2">{L("ফজর", "Fajr")}°</th><th className="p-2">{L("এশা", "Isha")}°</th><th className="p-2">{L("সক্রিয়", "Active")}</th></tr></thead>
             <tbody>{methods.map((m) => (
               <tr key={m.id} className="border-t border-gray-100 dark:border-slate-700">
                 <td className="p-2 font-mono text-xs">{m.code}</td><td className="p-2">{m.name_bn}<br /><span className="text-xs text-gray-500">{m.name_en}</span></td>
@@ -653,56 +659,81 @@ function AdhanAdmin() {
   );
 }
 
-// ---------------------------------------------------------------- Notifications: switches, queue, logs
-function NotificationsAdmin() {
-  const { supabase, isSuperAdmin } = useNamaz();
+// ---------------------------------------------------------------- Settings → notification switches (one place)
+function NotifyControls() {
+  const { supabase } = useNamaz();
   const L = useL();
   const [settings, saveSetting] = usePlatform();
-  const [status, setStatus] = useState("failed");
-  const [jobs, reloadJobs] = useRows("notification_jobs", (q) => (status === "all" ? q : q.eq("status", status)).order("scheduled_at", { ascending: false }).limit(100), [status]);
-  const [logs] = useRows("notification_logs", (q) => q.order("created_at", { ascending: false }).limit(50));
   const g = settings.notifications_global || {};
   const sched = settings.scheduler || {};
   const setG = (patch) => saveSetting("notifications_global", { ...g, ...patch }, true);
+  return (
+    <Card>
+      <SectionTitle>{L("নোটিফিকেশনের মূল সুইচ", "Notification master switches")}</SectionTitle>
+      <p className="mb-2 text-xs text-gray-500">{L("এগুলো পুরো পোর্টালের জন্য। প্রতিটি ওয়াক্তের নিজস্ব চালু/বন্ধ “ওয়াক্ত” মেনুতে।", "Portal-wide. Each waqt has its own switch under Waqt.")}</p>
+      <div className="divide-y divide-gray-100 dark:divide-slate-700">
+        <Toggle label={L("সব নোটিফিকেশন সাময়িক বন্ধ", "Pause ALL notifications")} checked={g.paused} onChange={(v) => setG({ paused: v })} />
+        <Toggle label={L("পোর্টালের ভেতরের নোটিফিকেশন", "In-portal notifications")} checked={g.in_app !== false} onChange={(v) => setG({ in_app: v })} />
+        <Toggle label={L("জিমেইল", "Gmail")} checked={g.email !== false} onChange={(v) => setG({ email: v })} />
+        <Toggle label={L("ফোন/ব্রাউজারের নোটিফিকেশন", "Phone/browser notifications")} checked={g.push !== false} onChange={(v) => setG({ push: v })} />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={async () => {
+          const { data, error } = await supabase.functions.invoke("notification-test", { body: {} });
+          if (error) return toast.error(error.message);
+          toast.success(L("টেস্ট পাঠানো হয়েছে: ", "Test sent: ") + (data?.channels || []).map((c) => CHANNEL_SHORT[c] || c).join(", "));
+        }}>✉️ {L("সব মাধ্যমে আমাকে টেস্ট পাঠাও", "Send myself a test on every channel")}</Button>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <Field label={L("কত ঘণ্টা আগে থেকে মেসেজ সাজানো হবে", "Lookahead (hours)")}><input type="number" min="1" max="24" className={inputCls} defaultValue={sched.lookahead_hours ?? 6} onBlur={(e) => saveSetting("scheduler", { ...sched, lookahead_hours: Number(e.target.value) })} /></Field>
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Reports: per-day delivery, queue, log
+function Reports() {
+  const { supabase } = useNamaz();
+  const L = useL();
+  const [days, setDays] = useState(7);
+  const [report, setReport] = useState([]);
+  const [status, setStatus] = useState("failed");
+  const [jobs, reloadJobs] = useRows("notification_jobs", (q) => (status === "all" ? q : q.eq("status", status)).order("scheduled_at", { ascending: false }).limit(100), [status]);
+  useEffect(() => {
+    supabase.rpc("admin_delivery_report", { _days: days }).then(({ data, error }) => (error ? toast.error(error.message) : setReport(data || [])));
+  }, [supabase, days]);
   const act = async (fn, id) => { const { error } = await supabase.rpc(fn, { _job: id }); if (error) toast.error(error.message); else reloadJobs(); };
+  const byDay = {};
+  for (const r of report) { const d = (byDay[r.day] ||= {}); const c = (d[r.channel] ||= {}); c[r.status] = Number(r.n); }
+  const dayKeys = Object.keys(byDay).sort().reverse();
+  const cell = (c) => (c ? <><span className="text-green-600">{localNumber(c.sent || 0, "bn")}</span>{c.failed ? <span className="text-red-600"> / ✕{localNumber(c.failed, "bn")}</span> : null}{c.skipped ? <span className="text-gray-400"> / বাদ {localNumber(c.skipped, "bn")}</span> : null}</> : "—");
   return (
     <>
       <Card>
-        <SectionTitle>{L("নোটিফিকেশন নিয়ন্ত্রণ", "Notification controls")}</SectionTitle>
-        {!isSuperAdmin && <div className="mb-2"><Notice tone="blue">{L("শুধু সুপার অ্যাডমিন বদলাতে পারেন।", "Super admin only.")}</Notice></div>}
-        <div className="divide-y divide-gray-100 dark:divide-slate-700">
-          <Toggle label={L("সব নোটিফিকেশন সাময়িক বন্ধ", "Pause ALL notifications")} checked={g.paused} disabled={!isSuperAdmin} onChange={(v) => setG({ paused: v })} />
-          <Toggle label="In-app" checked={g.in_app !== false} disabled={!isSuperAdmin} onChange={(v) => setG({ in_app: v })} />
-          <Toggle label="Email (Gmail)" checked={g.email !== false} disabled={!isSuperAdmin} onChange={(v) => setG({ email: v })} />
-          <Toggle label="Web Push" checked={g.push !== false} disabled={!isSuperAdmin} onChange={(v) => setG({ push: v })} />
+        <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 30].map((d) => <option key={d} value={d}>{localNumber(d, "bn")} দিন</option>)}</select>}>📊 {L("প্রতিদিন কত মেসেজ গেছে", "Delivered per day")}</SectionTitle>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm">
+            <thead><tr className="text-gray-500"><th className="p-2 text-start">তারিখ</th>{["push", "email", "in_app"].map((c) => <th key={c} className="p-2 text-start">{CHANNEL_SHORT[c]}</th>)}</tr></thead>
+            <tbody>{dayKeys.map((d) => (
+              <tr key={d} className="border-t border-gray-100 dark:border-slate-700"><td className="p-2">{new Date(`${d}T00:00:00+06:00`).toLocaleDateString("bn-BD", { timeZone: "Asia/Dhaka", day: "numeric", month: "short" })}</td>{["push", "email", "in_app"].map((c) => <td key={c} className="p-2">{cell(byDay[d][c])}</td>)}</tr>
+            ))}</tbody>
+          </table>
+          {!dayKeys.length && <p className="p-2 text-sm text-gray-500">এই সময়ে কোনো মেসেজ যায়নি।</p>}
         </div>
-        {isSuperAdmin && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={async () => {
-              const { data, error } = await supabase.functions.invoke("notification-test", { body: {} });
-              if (error) return toast.error(error.message);
-              toast.success(L("টেস্ট পাঠানো হয়েছে: ", "Test sent: ") + (data?.channels || []).join(", "));
-              reloadJobs();
-            }}>✉️ {L("নিজেকে টেস্ট নোটিফিকেশন পাঠান (Gmail সহ)", "Send myself a test (incl. Gmail)")}</Button>
-            <span className="text-xs text-gray-500">{L("ইমেইল না এলে নিচের কিউতে failed অবস্থা ও ত্রুটি দেখুন।", "If no email arrives, check the failed status and error in the queue below.")}</span>
-          </div>
-        )}
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Field label={L("আগাম পরিকল্পনা (ঘণ্টা)", "Lookahead (hours)")}><input type="number" min="1" max="24" className={inputCls} defaultValue={sched.lookahead_hours ?? 6} disabled={!isSuperAdmin} onBlur={(e) => saveSetting("scheduler", { ...sched, lookahead_hours: Number(e.target.value) })} /></Field>
-        </div>
+        <p className="mt-1 text-xs text-gray-500">সবুজ = পাঠানো, লাল = ব্যর্থ, ধূসর = বাদ (সম্মতি নেই, সময় পেরিয়ে গেছে, বা আগে একবার পাঠানো)।</p>
       </Card>
       <Card>
-        <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={status} onChange={(e) => setStatus(e.target.value)}>{["failed", "pending", "retry", "processing", "sent", "skipped", "cancelled", "all"].map((s) => <option key={s}>{s}</option>)}</select>}>{L("নোটিফিকেশন কিউ", "Notification queue")}</SectionTitle>
+        <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={status} onChange={(e) => setStatus(e.target.value)}>{["failed", "pending", "retry", "processing", "sent", "skipped", "cancelled", "all"].map((s) => <option key={s} value={s}>{s === "all" ? "সব" : STATUS_BN[s]}</option>)}</select>}>📬 {L("পাঠানোর সারি", "Queue")}</SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-xs">
-            <thead><tr className="text-gray-500"><th className="p-2 text-start">Scheduled</th><th className="p-2 text-start">Kind</th><th className="p-2 text-start">Channel</th><th className="p-2 text-start">Status</th><th className="p-2 text-start">Attempts</th><th className="p-2 text-start">Error</th><th className="p-2" /></tr></thead>
+            <thead><tr className="text-gray-500"><th className="p-2 text-start">সময়</th><th className="p-2 text-start">ধরন</th><th className="p-2 text-start">মাধ্যম</th><th className="p-2 text-start">অবস্থা</th><th className="p-2 text-start">চেষ্টা</th><th className="p-2 text-start">ত্রুটি</th><th className="p-2" /></tr></thead>
             <tbody>{jobs.map((j) => (
               <tr key={j.id} className="border-t border-gray-100 dark:border-slate-700">
-                <td className="p-2">{fmt(j.scheduled_at)}</td><td className="p-2">{j.kind}{j.payload?.prayer ? ` · ${j.payload.prayer}` : ""}</td><td className="p-2">{j.channel}</td>
-                <td className="p-2">{j.status}</td><td className="p-2">{j.attempts}/{j.max_attempts}</td><td className="max-w-[220px] truncate p-2 text-red-600" title={j.last_error || ""}>{j.last_error}</td>
+                <td className="p-2">{fmt(j.scheduled_at)}</td><td className="p-2">{KIND_BN[j.kind] || j.kind}{j.payload?.prayer_key || j.payload?.prayer ? ` · ${SECTION_BN[j.payload.prayer_key || j.payload.prayer] || ""}` : ""}</td><td className="p-2">{CHANNEL_SHORT[j.channel] || j.channel}</td>
+                <td className="p-2">{STATUS_BN[j.status] || j.status}</td><td className="p-2">{localNumber(j.attempts, "bn")}/{localNumber(j.max_attempts, "bn")}</td><td className="max-w-[220px] truncate p-2 text-red-600" title={j.last_error || ""}>{j.last_error}</td>
                 <td className="p-2 whitespace-nowrap">
-                  {["failed", "cancelled"].includes(j.status) && <Button variant="ghost" className="!min-h-0 !py-0 text-xs" onClick={() => act("admin_retry_job", j.id)}>Retry</Button>}
-                  {["pending", "retry", "failed"].includes(j.status) && <Button variant="ghost" className="!min-h-0 !py-0 text-xs text-red-600" onClick={() => act("admin_cancel_job", j.id)}>Cancel</Button>}
+                  {["failed", "cancelled"].includes(j.status) && <Button variant="ghost" className="!min-h-0 !py-0 text-xs" onClick={() => act("admin_retry_job", j.id)}>আবার চেষ্টা</Button>}
+                  {["pending", "retry", "failed"].includes(j.status) && <Button variant="ghost" className="!min-h-0 !py-0 text-xs text-red-600" onClick={() => act("admin_cancel_job", j.id)}>বাতিল</Button>}
                 </td>
               </tr>))}
             </tbody>
@@ -710,23 +741,42 @@ function NotificationsAdmin() {
           {!jobs.length && <p className="p-2 text-sm text-gray-500">—</p>}
         </div>
       </Card>
-      <Card>
-        <SectionTitle>{L("ডেলিভারি লগ", "Delivery logs")}</SectionTitle>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-xs">
-            <thead><tr className="text-gray-500"><th className="p-2 text-start">Time</th><th className="p-2 text-start">Channel</th><th className="p-2 text-start">Provider</th><th className="p-2 text-start">Status</th><th className="p-2 text-start">Detail</th></tr></thead>
-            <tbody>{logs.map((l) => (
-              <tr key={l.id} className="border-t border-gray-100 dark:border-slate-700">
-                <td className="p-2">{fmt(l.created_at)}</td><td className="p-2">{l.channel}</td><td className="p-2">{l.provider || "—"}{l.provider_status ? ` (${l.provider_status})` : ""}</td>
-                <td className={`p-2 ${l.status === "sent" ? "text-green-600" : l.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{l.status}</td>
-                <td className="max-w-[260px] truncate p-2" title={l.error || l.provider_message_id || ""}>{l.error || l.provider_message_id || ""}</td>
-              </tr>))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      <DeliveryLog />
     </>
   );
+}
+
+// ---------------------------------------------------------------- Dashboard: sections at a glance + Gmail limit
+function SectionsGlance() {
+  const { supabase } = useNamaz();
+  const [rules, setRules] = useState([]);
+  const [secs, setSecs] = useState([]);
+  useEffect(() => {
+    supabase.from("notification_rules").select("prayer,channels,is_active").then(({ data }) => setRules(data || []));
+    supabase.from("notification_sections").select("section,channel,is_enabled").then(({ data }) => setSecs(data || []));
+  }, [supabase]);
+  return (
+    <Card>
+      <SectionTitle>🕌 ওয়াক্তের মেসেজ</SectionTitle>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        {SECTIONS.map((sec) => (
+          <Link key={sec} to={`/namaz/admin/waqt/${sec}`} className="rounded-xl border border-gray-200 p-2 text-sm hover:border-[#C9A227] dark:border-slate-700">
+            <p className="font-semibold">{SECTION_ICON[sec]} {SECTION_BN[sec]}</p>
+            {["push", "email"].map((ch) => {
+              const on = secs.find((x) => x.section === sec && x.channel === ch)?.is_enabled !== false;
+              const n = rules.filter((r) => r.prayer === sec && r.is_active && (r.channels || []).includes(ch)).length;
+              return <p key={ch} className="text-xs text-gray-500">{CHANNEL_SHORT[ch]}: {on ? (n ? <span className="text-green-600">{localNumber(n, "bn")}টি চালু</span> : "কোনো মেসেজ চালু নেই") : <span className="text-amber-600">বন্ধ</span>}</p>;
+            })}
+          </Link>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-gray-500">কোনো ওয়াক্তে অন্তত একটি মেসেজ চালু থাকলে পুরনো সাধারণ রিমাইন্ডারের বদলে সেটাই যায়।</p>
+    </Card>
+  );
+}
+function Dashboard() {
+  const [settings, saveSetting] = usePlatform();
+  return (<><Overview /><SectionsGlance /><EmailStats settings={settings} saveSetting={saveSetting} reloadKey={0} /></>);
 }
 
 // ---------------------------------------------------------------- Templates
@@ -738,14 +788,15 @@ function Templates() {
   const [edit, setEdit] = useState(null);
   const save = async () => {
     const { id, ...rest } = edit;
-    const patch = kind === "notification_templates" ? { title: rest.title, body: rest.body, is_active: rest.is_active } : { subject: rest.subject, html_body: rest.html_body, text_body: rest.text_body, is_active: rest.is_active };
+    const F = fromFriendly;
+    const patch = kind === "notification_templates" ? { title: F(rest.title), body: F(rest.body), is_active: rest.is_active } : { subject: F(rest.subject), html_body: F(rest.html_body), text_body: F(rest.text_body || ""), is_active: rest.is_active };
     const { error } = await supabase.from(kind).update(patch).eq("id", id);
     if (error) toast.error(error.message); else { toast.success("✓"); setEdit(null); reload(); }
   };
   return (
     <Card>
-      <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={kind} onChange={(e) => { setKind(e.target.value); setEdit(null); }}><option value="notification_templates">Push / in-app</option><option value="email_templates">Email</option></select>}>{L("টেমপ্লেট", "Templates")}</SectionTitle>
-      <p className="mb-3 text-xs text-gray-500">{L("ভেরিয়েবল", "Variables")}: {"{{prayer}} {{time}} {{minutes}} {{location}} {{title}} {{body}} {{manage_url}}"}</p>
+      <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={kind} onChange={(e) => { setKind(e.target.value); setEdit(null); }}><option value="notification_templates">নোটিফিকেশন ও পোর্টাল</option><option value="email_templates">জিমেইল</option></select>}>{L("পুরনো ডিফল্ট লেখা", "Default texts")}</SectionTitle>
+      <p className="mb-3 text-xs text-gray-500">{L("কোনো ওয়াক্তে নিজস্ব মেসেজ চালু না থাকলে, এবং সাহরি/স্বাগত/টেস্টের মতো সাধারণ মেসেজে এই লেখা যায়। লেখায় «ওয়াক্তের নাম», «সময়», «কত মিনিট», «মসজিদ/এলাকা» যেমন আছে রাখুন।", "Used when a waqt has no custom message, and for general messages.")}</p>
       <ul className="divide-y divide-gray-100 dark:divide-slate-700">
         {rows.map((r) => (
           <li key={r.id} className="py-2">
@@ -763,9 +814,9 @@ function Templates() {
               </div>
             ) : (
               <div className="flex items-start justify-between gap-2 text-sm">
-                <div><span className="font-mono text-xs">{r.template_key}</span> <span className="rounded bg-gray-100 px-1 text-xs dark:bg-slate-700">{r.language}</span>
-                  <p className="font-medium">{r.title || r.subject}</p><p className="text-xs text-gray-500">{r.body || r.text_body}</p></div>
-                <Button variant="ghost" onClick={() => setEdit(r)}>{L("সম্পাদনা", "Edit")}</Button>
+                <div><span className="text-xs font-semibold text-primary">{TEMPLATE_BN[r.template_key] || r.template_key}</span> <span className="rounded bg-gray-100 px-1 text-xs dark:bg-slate-700">{LANG_BN[r.language] || r.language}</span>
+                  <p className="font-medium">{toFriendly(r.title || r.subject)}</p><p className="text-xs text-gray-500">{toFriendly(r.body || r.text_body)}</p></div>
+                <Button variant="ghost" onClick={() => setEdit({ ...r, title: toFriendly(r.title), body: toFriendly(r.body), subject: toFriendly(r.subject), html_body: toFriendly(r.html_body), text_body: toFriendly(r.text_body) })}>{L("সম্পাদনা", "Edit")}</Button>
               </div>
             )}
           </li>
@@ -792,6 +843,7 @@ function Ramadan() {
         <Field label={L("শুরু", "Start")}><input type="date" className={inputCls} value={r.start_date || ""} onChange={(e) => setR({ ...r, start_date: e.target.value || null })} disabled={!isSuperAdmin} /></Field>
         <Field label={L("শেষ", "End")}><input type="date" className={inputCls} value={r.end_date || ""} onChange={(e) => setR({ ...r, end_date: e.target.value || null })} disabled={!isSuperAdmin} /></Field>
       </div>
+      <p className="mt-2 text-xs text-gray-500">{L("ইফতারের মেসেজ, সময় ও বাটন ঠিক করুন: ", "Iftar messages: ")}<Link className="text-primary underline" to="/namaz/admin/waqt/iftar">🍽️ {L("ওয়াক্ত → ইফতার", "Waqt → Iftar")}</Link></p>
       <Button className="mt-3" disabled={!isSuperAdmin} onClick={() => { if (r.enabled && (!r.start_date || !r.end_date || r.end_date < r.start_date)) return toast.error(L("সঠিক তারিখ দিন", "Enter a valid date range")); saveSetting("ramadan", r, true); }}>{L("সংরক্ষণ", "Save")}</Button>
     </Card>
   );
@@ -816,7 +868,7 @@ function Platform() {
       <Card>
         <SectionTitle>{L("ব্র্যান্ডিং", "Branding")}</SectionTitle>
         <div className="grid gap-3 sm:grid-cols-3">
-          {["bn", "en", "ar"].map((l) => <Field key={l} label={`Portal name (${l})`}><input className={inputCls} disabled={!isSuperAdmin} value={b[`portal_name_${l}`] || ""} onChange={(e) => setB({ ...b, [`portal_name_${l}`]: e.target.value })} /></Field>)}
+          {["bn", "en", "ar"].map((l) => <Field key={l} label={`${L("পোর্টালের নাম", "Portal name")} (${LANG_BN[l]})`}><input className={inputCls} disabled={!isSuperAdmin} value={b[`portal_name_${l}`] || ""} onChange={(e) => setB({ ...b, [`portal_name_${l}`]: e.target.value })} /></Field>)}
         </div>
         <Button className="mt-3" disabled={!isSuperAdmin} onClick={() => saveSetting("branding", b, true)}>{L("সংরক্ষণ", "Save")}</Button>
         <p className="mt-2 text-xs text-gray-500">{L("সাইটের লোগো ও রঙ পুরনো অ্যাডমিন প্যানেল (/admin) থেকেই নিয়ন্ত্রিত হয়।", "The site logo and colours stay managed in the existing admin panel (/admin).")}</p>
@@ -839,7 +891,7 @@ function Platform() {
           <SectionTitle>{L("অ্যাডমিন অডিট লগ", "Admin audit log")}</SectionTitle>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-xs">
-              <thead><tr className="text-gray-500"><th className="p-2 text-start">Time</th><th className="p-2 text-start">Actor</th><th className="p-2 text-start">Action</th><th className="p-2 text-start">Target</th><th className="p-2 text-start">Details</th></tr></thead>
+              <thead><tr className="text-gray-500"><th className="p-2 text-start">{L("সময়", "Time")}</th><th className="p-2 text-start">{L("কে", "Actor")}</th><th className="p-2 text-start">{L("কী করেছেন", "Action")}</th><th className="p-2 text-start">{L("কোথায়", "Target")}</th><th className="p-2 text-start">{L("বিস্তারিত", "Details")}</th></tr></thead>
               <tbody>{audit.map((a) => (
                 <tr key={a.id} className="border-t border-gray-100 dark:border-slate-700">
                   <td className="p-2">{fmt(a.created_at)}</td><td className="p-2">{a.actor_email}</td><td className="p-2">{a.action}</td><td className="p-2">{a.target_table}{a.target_id ? ` · ${String(a.target_id).slice(0, 8)}` : ""}</td>
@@ -854,49 +906,121 @@ function Platform() {
   );
 }
 
-const AdminDashboard = () => {
-  const { t, isSuperAdmin, isAdmin } = useNamaz();
-  const L = useL();
-  const allTabs = [
-    ["", L("সারসংক্ষেপ", "Overview")], ["users", L("ব্যবহারকারী", "Users")], ["prayer", L("নামাজ ও হিসাব", "Prayer & calculation")], ["waqt-calendar", L("ওয়াক্ত ক্যালেন্ডার", "Waqt calendar")], ["mosques", L("মসজিদ ও জামাত", "Mosques & jamaat")], ["jamaat-calendar", L("জামাত ক্যালেন্ডার", "Jamaat calendar")],
-    ["notify-email", L("নোটিফিকেশন ও ইমেইল", "Notifications & email")], ["notifications", L("নোটিফিকেশন ও শিডিউলার", "Notifications & scheduler")], ["templates", L("টেমপ্লেট", "Templates")],
-    ["announcements", L("ঘোষণা", "Announcements")], ["ramadan", L("রমজান", "Ramadan")], ["platform", L("প্ল্যাটফর্ম ও নিরাপত্তা", "Platform & security")],
-  ];
-  // Mosque managers only see their mosques' times and calendar.
-  const tabs = isAdmin ? allTabs : allTabs.filter(([k]) => k === "mosques" || k === "jamaat-calendar");
+// ---------------------------------------------------------------- Settings (sub-tabs)
+const SETTINGS_TABS = [
+  ["prayer", "নামাজের সময় হিসাব"], ["waqt-calendar", "ওয়াক্ত ক্যালেন্ডার"], ["adhan", "আজান"], ["notify", "নোটিফিকেশন সুইচ"],
+  ["templates", "পুরনো ডিফল্ট লেখা"], ["platform", "প্ল্যাটফর্ম ও নিরাপত্তা"],
+];
+function Settings() {
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">{t("navAdmin")} {isSuperAdmin ? <span className="ms-2 rounded-full bg-[#C9A227] px-2 py-0.5 text-xs text-white">super_admin</span> : isAdmin ? <span className="ms-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">admin</span> : <span className="ms-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span>}</h2>
-      </div>
-      <nav className="flex flex-wrap gap-1 border-b border-gray-200 pb-2 dark:border-slate-700">
-        {tabs.map(([to, label]) => (
-          <NavLink key={to} to={to ? `/namaz/admin/${to}` : "/namaz/admin"} end
-            className={({ isActive }) => `rounded-lg px-3 py-1.5 text-sm ${isActive ? "bg-[#C9A227] text-white" : "hover:bg-gray-100 dark:hover:bg-slate-800"}`}>{label}</NavLink>
+    <>
+      <nav className="flex gap-1 overflow-x-auto pb-1">
+        {SETTINGS_TABS.map(([to, label]) => (
+          <NavLink key={to} to={`/namaz/admin/settings/${to}`} className={({ isActive }) => `whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${isActive ? "bg-[#C9A227] text-white" : "bg-white hover:bg-gray-100 dark:bg-slate-800 dark:hover:bg-slate-700"}`}>{label}</NavLink>
         ))}
       </nav>
+      <Routes>
+        <Route path="prayer" element={<Prayer />} />
+        <Route path="waqt-calendar" element={<WaqtCalendarAdmin />} />
+        <Route path="adhan" element={<AdhanAdmin />} />
+        <Route path="notify" element={<NotifyControls />} />
+        <Route path="templates" element={<Templates />} />
+        <Route path="platform" element={<Platform />} />
+        <Route path="*" element={<Navigate to="/namaz/admin/settings/prayer" replace />} />
+      </Routes>
+    </>
+  );
+}
+
+// Side menu: one entry per job. Old addresses redirect to their new home.
+const MENU = [
+  ["", "📊", "ড্যাশবোর্ড", "Dashboard"], ["waqt", "🕌", "ওয়াক্ত", "Waqt"], ["jamaat-calendar", "📅", "জামাত ক্যালেন্ডার", "Jamaat calendar"],
+  ["announcements", "📢", "ঘোষণা", "Announcements"], ["ramadan", "🌙", "রমজান", "Ramadan"], ["users", "👥", "ব্যবহারকারী", "Users"],
+  ["reports", "📈", "রিপোর্ট", "Reports"], ["settings", "⚙️", "সেটিংস", "Settings"],
+];
+function SideMenu({ onPick }) {
+  const L = useL();
+  const { pathname } = useLocation();
+  const inWaqt = pathname.startsWith("/namaz/admin/waqt");
+  const item = ({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${isActive ? "bg-[#C9A227] text-white" : "text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-700"}`;
+  return (
+    <nav aria-label={L("অ্যাডমিন মেনু", "Admin menu")} className="space-y-0.5">
+      {MENU.map(([to, icon, bnLabel, enLabel]) => (
+        <div key={to}>
+          <NavLink to={to === "waqt" ? "/namaz/admin/waqt/fajr" : to ? `/namaz/admin/${to}` : "/namaz/admin"} end={!to} onClick={onPick}
+            className={(p) => item({ isActive: to === "waqt" ? inWaqt : p.isActive })}>
+            <span aria-hidden>{icon}</span>{L(bnLabel, enLabel)}
+          </NavLink>
+          {to === "waqt" && inWaqt && (
+            <div className="ms-6 mt-0.5 space-y-0.5 border-s border-gray-200 ps-2 dark:border-slate-700">
+              {SECTIONS.map((sec) => (
+                <NavLink key={sec} to={`/namaz/admin/waqt/${sec}`} onClick={onPick}
+                  className={({ isActive }) => `block rounded-md px-2 py-1 text-sm ${isActive ? "font-semibold text-[#C9A227]" : "text-gray-600 hover:text-gray-900 dark:text-slate-300"}`}>
+                  {SECTION_ICON[sec]} {SECTION_BN[sec]}
+                </NavLink>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+const AdminDashboard = () => {
+  const { t, isAdmin } = useNamaz();
+  const L = useL();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  const current = MENU.find(([to]) => to && pathname.startsWith(`/namaz/admin/${to}`)) || MENU[0];
+
+  // Mosque managers (role disabled today) only see their mosques' times and calendar.
+  if (!isAdmin) {
+    return (
       <div className="space-y-4">
-        {!isAdmin ? (
-          <Routes>
-            <Route path="jamaat-calendar" element={<JamaatCalendarAdmin />} />
-            <Route path="*" element={<Mosques />} />
-          </Routes>
-        ) : (
+        <h2 className="text-xl font-bold">{t("navAdmin")} <span className="ms-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span></h2>
         <Routes>
-          <Route index element={<Overview />} />
-          <Route path="users" element={<Users />} />
-          <Route path="prayer" element={<Prayer />} />
-          <Route path="waqt-calendar" element={<WaqtCalendarAdmin />} />
-          <Route path="mosques" element={<><Mosques /><JamaatRuleAdmin /><AdhanAdmin /></>} />
           <Route path="jamaat-calendar" element={<JamaatCalendarAdmin />} />
-          <Route path="notify-email" element={<NotifyRulesAdmin />} />
-          <Route path="notifications" element={<NotificationsAdmin />} />
-          <Route path="templates" element={<Templates />} />
+          <Route path="*" element={<Mosques />} />
+        </Routes>
+      </div>
+    );
+  }
+  return (
+    <div className="lg:grid lg:grid-cols-[220px_1fr] lg:gap-6">
+      <aside className="hidden lg:block">
+        <div className="sticky top-20 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <p className="mb-2 px-3 text-sm font-bold">{t("navAdmin")}</p>
+          <SideMenu />
+        </div>
+      </aside>
+      <div className="min-w-0 space-y-4">
+        <div className="flex items-center gap-2 lg:hidden">
+          <Button variant="outline" aria-expanded={menuOpen} aria-controls="admin-drawer" onClick={() => setMenuOpen(true)}>☰ {L("মেনু", "Menu")}</Button>
+          <span className="font-semibold">{current[1]} {L(current[2], current[3])}</span>
+        </div>
+        {menuOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" id="admin-drawer">
+            <button type="button" aria-label={L("মেনু বন্ধ", "Close menu")} className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
+            <div className="absolute inset-y-0 start-0 w-72 max-w-[85%] overflow-y-auto bg-white p-3 shadow-xl dark:bg-slate-800">
+              <div className="mb-2 flex items-center justify-between px-3"><p className="font-bold">{t("navAdmin")}</p><button type="button" className="text-xl" aria-label={L("বন্ধ", "Close")} onClick={() => setMenuOpen(false)}>✕</button></div>
+              <SideMenu onPick={() => setMenuOpen(false)} />
+            </div>
+          </div>
+        )}
+        <Routes>
+          <Route index element={<Dashboard />} />
+          <Route path="waqt/:section" element={<WaqtAdmin />} />
+          <Route path="waqt" element={<Navigate to="/namaz/admin/waqt/fajr" replace />} />
+          <Route path="jamaat-calendar" element={<><JamaatCalendarAdmin /><Mosques /><JamaatRuleAdmin /></>} />
           <Route path="announcements" element={<AnnouncementsAdmin />} />
           <Route path="ramadan" element={<Ramadan />} />
-          <Route path="platform" element={<Platform />} />
+          <Route path="users" element={<Users />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="settings/*" element={<Settings />} />
+          {Object.entries(OLD_ADMIN_PATHS).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={`/namaz/admin/${to}`} replace />} />)}
+          <Route path="*" element={<Navigate to="/namaz/admin" replace />} />
         </Routes>
-        )}
       </div>
     </div>
   );

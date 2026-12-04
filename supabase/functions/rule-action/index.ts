@@ -1,13 +1,17 @@
 // One-tap answers from admin-rule messages (push action or email button):
 //   prayed      → marks the prayer done in the user's tracker; that prayer's
 //                 remaining reminders stop (also enforced by a DB trigger)
+//   later       → "পড়ে নিব": the remaining reminders of that prayer stop and the
+//                 section's follow-ups are queued (count / interval set by the
+//                 admin), all before the waqt ends
+//   done        → "ইফতার করেছি": the remaining Iftar messages of that day stop
 //   snooze      → one more reminder after N minutes (N from the rule's button)
 //   unsubscribe → turns the user's reminder emails off
 // The link carries a signed token bound to one user (and date/prayer), so no
 // login is needed. Messages are in Bangla.
 import { adminClient, corsHeaders, enqueue, json } from "../_shared/server.ts";
 import { RESPONSE_TRACKER_STATUS } from "../_shared/jamaatCore.js";
-import { BD_TZ, DEFAULT_SNOOZE_MINUTES, verifyRuleToken } from "../_shared/ruleCore.js";
+import { BD_TZ, DEFAULT_SNOOZE_MINUTES, followupTimes, verifyRuleToken } from "../_shared/ruleCore.js";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -34,14 +38,54 @@ Deno.serve(async (req) => {
     if (error) return json({ ok: false, error: "ট্র্যাকারে লেখা যায়নি, পরে আবার চেষ্টা করুন।" }, 500);
     await db.from("jamaat_responses").upsert({ user_id: userId, prayer_date: date, prayer, response: "prayed", responded_at: now.toISOString() }, { onConflict: "user_id,prayer_date,prayer" });
     const { data: stopped } = await db.from("notification_jobs").update({ status: "cancelled", last_error: "নামাজ পড়া হয়েছে বলে চিহ্নিত" })
-      .eq("user_id", userId).in("status", ["pending", "retry"]).in("kind", ["rule_reminder", "rule_snooze", "nasihat"])
-      .eq("payload->>date", date).eq("payload->>prayer", prayer).select("id");
+      .eq("user_id", userId).in("status", ["pending", "retry"]).in("kind", ["rule_reminder", "rule_snooze", "rule_followup", "nasihat"])
+      .eq("payload->>date", date).eq("payload->>prayer", prayer).or("payload->>prayer_key.is.null,payload->>prayer_key.neq.iftar").select("id");
     return json({ ok: true, action, date, prayer, tracked: status, stopped: stopped?.length || 0, message: "আলহামদুলিল্লাহ! আপনার প্রোফাইলের ট্র্যাকারে নামাজটি পড়া হয়েছে বলে লেখা হয়েছে। এই ওয়াক্তের বাকি রিমাইন্ডার আর যাবে না।" });
   }
 
-  // snooze
   const { data: rule } = fields.r !== "-" ? await db.from("notification_rules").select("*").eq("id", fields.r).maybeSingle() : { data: null };
   if (!rule) return json({ ok: false, error: "এই রিমাইন্ডারের নিয়মটি আর নেই।" }, 404);
+  const stopKinds = ["rule_reminder", "rule_snooze", "rule_followup"];
+
+  if (action === "done") {
+    const { data: stopped } = await db.from("notification_jobs").update({ status: "cancelled", last_error: "ইফতার করেছেন বলে চিহ্নিত" })
+      .eq("user_id", userId).in("status", ["pending", "retry"]).in("kind", stopKinds)
+      .eq("payload->>date", date).eq("payload->>prayer_key", rule.prayer).select("id");
+    return json({ ok: true, action, stopped: stopped?.length || 0, message: "আলহামদুলিল্লাহ! আল্লাহ আপনার রোজা ও ইফতার কবুল করুন। আজ ইফতারের বাকি মেসেজ আর যাবে না।" });
+  }
+
+  if (action === "later") {
+    const channel = (rule.channels || [])[0] === "email" ? "email" : "push";
+    const [{ data: section }, { data: last }] = await Promise.all([
+      db.from("notification_sections").select("*").eq("section", rule.prayer).eq("channel", channel).maybeSingle(),
+      db.from("notification_jobs").select("payload").eq("user_id", userId).in("kind", ["rule_reminder", "rule_manual"])
+        .eq("payload->>date", date).eq("payload->>prayer_key", rule.prayer).order("scheduled_at", { ascending: false }).limit(1),
+    ]);
+    // The regular reminders of this prayer stop; the follow-ups take over.
+    await db.from("notification_jobs").update({ status: "cancelled", last_error: "ব্যবহারকারী \"পড়ে নিব\" চেপেছেন" })
+      .eq("user_id", userId).in("status", ["pending", "retry"]).in("kind", ["rule_reminder", "rule_snooze"])
+      .eq("payload->>date", date).eq("payload->>prayer_key", rule.prayer);
+    const base = last?.[0]?.payload || { prayer, prayer_key: rule.prayer, rule_type: rule.rule_type, date, timezone: BD_TZ, language: "bn" };
+    const { adhan: _a, adhan_url: _u, dedupe: _d, ...rest } = base;
+    if (!section?.followup_enabled) {
+      return json({ ok: true, action, queued: 0, message: "ঠিক আছে, ওয়াক্ত থাকতে পড়ে নিতে ভুলবেন না। পড়ার পর ট্র্যাকারে চিহ্ন দিন।" });
+    }
+    // Never open-ended: without a known waqt end (old rows), stop within 90 minutes.
+    const waqtEnd = base.waqt_end || new Date(now.getTime() + 90 * 60000).toISOString();
+    const times = followupTimes({ now, waqtEnd, count: section.followup_count, interval: section.followup_interval_minutes });
+    const queued = await enqueue(db, times.map((at, k) => ({
+      user_id: userId, channel, kind: "rule_followup", template_key: "rule", scheduled_at: at.toISOString(), max_attempts: 2,
+      // One follow-up series per user, prayer and day (pressing again does not double it).
+      idempotency_key: `${userId}:${channel}:rule_followup:${rule.prayer}:${date}:${k + 1}`,
+      payload: { ...rest, waqt_end: waqtEnd, rule_id: rule.id, version: rule.version, followup: true, step: k + 1, total: times.length, tag: `rule:${date}:${rule.prayer}` },
+    })));
+    const label = new Intl.NumberFormat("bn-BD").format(times.length);
+    return json({ ok: true, action, queued, message: times.length
+      ? `ঠিক আছে, ওয়াক্ত শেষ হওয়ার আগে আরও ${label} বার মনে করিয়ে দেব ইনশাআল্লাহ। পড়ে নিলে “পড়েছি” চাপুন।`
+      : "ঠিক আছে, ওয়াক্ত প্রায় শেষ; এখনই পড়ে নিন।" });
+  }
+
+  // snooze
   const btn = (rule.buttons || []).find((x: any) => x?.action === "snooze");
   const minutes = Math.min(120, Math.max(1, Number(btn?.snooze_minutes) || DEFAULT_SNOOZE_MINUTES));
   const [{ data: last }, { data: subs }, { data: prefs }] = await Promise.all([
@@ -52,7 +96,7 @@ Deno.serve(async (req) => {
   ]);
   const channel = subs?.length && prefs?.push_enabled !== false ? "push" : "email";
   const base = last?.[0]?.payload || { prayer, prayer_key: rule.prayer, rule_type: rule.rule_type, date, timezone: BD_TZ, language: "bn" };
-  const { adhan: _a, adhan_url: _u, ...rest } = base;
+  const { adhan: _a, adhan_url: _u, dedupe: _d, ...rest } = base;
   const at = new Date(now.getTime() + minutes * 60000);
   await enqueue(db, [{
     user_id: userId, channel, kind: "rule_snooze", template_key: "rule", scheduled_at: at.toISOString(), max_attempts: 3,

@@ -48,7 +48,8 @@ self.addEventListener("notificationclick", (event) => {
     event.waitUntil(openUrl(data.links[event.action]));
     return;
   }
-  // Admin-rule one-tap answers: "পড়েছি" marks the prayer in the tracker, "পরে মনে করান" snoozes.
+  // Admin-rule one-tap answers: "পড়েছি" marks the prayer in the tracker, "পড়ে নিব" starts the
+  // follow-ups, "পরে মনে করান" snoozes, "ইফতার করেছি" stops the day's Iftar messages.
   if (event.action && data.respond_url && data.respond_map && data.respond_map[event.action]) {
     event.waitUntil((async () => {
       try {
@@ -58,7 +59,7 @@ self.addEventListener("notificationclick", (event) => {
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) throw new Error(String(res.status));
-        const head = event.action === "prayed" ? "আলহামদুলিল্লাহ 🤲" : "ঠিক আছে ⏰";
+        const head = { prayed: "আলহামদুলিল্লাহ 🤲", done: "আলহামদুলিল্লাহ 🌙" }[event.action] || "ঠিক আছে ⏰";
         await self.registration.showNotification(head, {
           body: out.message || "", icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png", tag: n.tag || undefined,
         });

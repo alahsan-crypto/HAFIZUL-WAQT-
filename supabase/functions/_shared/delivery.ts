@@ -3,7 +3,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import webpush from "npm:web-push@3.6.7";
 import { PRAYED_STOPS_KINDS, processJob } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
-import { dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions } from "./ruleCore.js";
+import { RULE_KINDS, dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions, sectionEnabled } from "./ruleCore.js";
 import { gmailConfigured, sendGmail } from "./gmail.ts";
 import { healthLog, platformSettings } from "./server.ts";
 
@@ -45,6 +45,18 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
   const ruleIds = [...new Set(jobs.map((j) => j.payload?.rule_id).filter(Boolean))];
   const { data: ruleRows } = ruleIds.length ? await db.from("notification_rules").select("*").in("id", ruleIds) : { data: [] };
   const rulesById = new Map((ruleRows || []).map((r: any) => [r.id, r]));
+  // Section tabs (on/off, "পড়ে নিব" follow-up text).
+  const { data: sections } = await db.from("notification_sections").select("*");
+  const sectionFor = (job: Job) => (sections || []).find((x: any) => x.section === job.payload?.prayer_key && x.channel === job.channel) || null;
+  // Duplicate guard: the same rule message (rule, day, minute) already sent to this user on this channel.
+  const dedupes = [...new Set(jobs.filter((j) => RULE_KINDS.includes(j.kind) && j.payload?.dedupe).map((j) => j.payload.dedupe))];
+  const sentKeys = new Set<string>();
+  if (dedupes.length) {
+    const { data: done } = await db.from("notification_jobs").select("user_id,channel,payload->>dedupe")
+      .eq("status", "sent").in("user_id", userIds).in("payload->>dedupe", dedupes);
+    for (const d of (done || []) as any[]) sentKeys.add(`${d.user_id}|${d.channel}|${d.dedupe}`);
+  }
+  const dedupeKey = (job: Job) => (job.payload?.dedupe ? `${job.user_id}|${job.channel}|${job.payload.dedupe}` : "");
   const ruleFor = (job: Job) => job.kind === "rule_test" ? (job.payload?.rule_snapshot || null) : (rulesById.get(job.payload?.rule_id) || null);
   // Gmail daily limit (Bangladesh day): emails already sent today.
   const limit = emailLimit(settings);
@@ -96,7 +108,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     const exp = new Date(Math.max(Date.now(), new Date(p.prayer_time || Date.now()).getTime()) + 12 * 3600000);
     const out: Record<string, any> = {};
     for (const b of (rule?.buttons || [])) {
-      if (b?.action !== "prayed" && b?.action !== "snooze") continue;
+      if (!["prayed", "snooze", "later", "done"].includes(b?.action)) continue;
       out[b.action] = await makeRuleToken({ userId: job.user_id, date: p.date, prayer: p.prayer, action: b.action, ruleId: rule?.id || "-", expiresAt: exp }, actionSecret);
     }
     return out;
@@ -109,7 +121,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     const tokens = await ruleTokens(job, rule);
     const actionUrls = Object.fromEntries(Object.entries(tokens).map(([a, t]) => [a, `${siteUrl}/namaz/action?${new URLSearchParams(t as any).toString()}`]));
     const unsub = job.channel === "email" ? await unsubscribeUrl(job.user_id) : "";
-    const msg: any = renderRuleMessage(rule, job.payload || {}, { siteUrl, actionUrls, unsubscribeUrl: unsub, manageUrl });
+    const msg: any = renderRuleMessage(rule, job.payload || {}, { siteUrl, actionUrls, unsubscribeUrl: unsub, manageUrl, section: sectionFor(job) });
     msg.link = ruleOpenUrl(job.payload || {}, adhanDefault);
     msg.push = rulePushActions(rule, job.payload || {}, { adhanUrl: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault), respondTokens: tokens });
     msg.unsubscribe = unsub;
@@ -212,9 +224,12 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
         pushSubs: (subs || []).filter((s: any) => s.user_id === job.user_id),
         jamaat: (jamaatPrefs || []).find((j: any) => j.user_id === job.user_id),
         rule: ruleFor(job),
+        sectionOn: job.payload?.prayer_key ? sectionEnabled(sections || [], job.payload.prayer_key, job.channel) : true,
+        duplicate: Boolean(dedupeKey(job) && sentKeys.has(dedupeKey(job))),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);
+    if (outcome.update.status === "sent" && dedupeKey(job)) sentKeys.add(dedupeKey(job));
     if (outcome.logs.length) {
       await db.from("notification_logs").insert(outcome.logs.map((l: any) => ({
         job_id: job.id, user_id: job.user_id, channel: job.channel, attempt: job.attempts, ...l,
