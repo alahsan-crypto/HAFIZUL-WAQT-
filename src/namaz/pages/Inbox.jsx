@@ -1,23 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { FaArrowLeft, FaBell, FaCheckDouble } from "react-icons/fa";
+import { FaArrowLeft, FaBell, FaCheckDouble, FaEnvelope, FaRegStar, FaStar, FaTrash, FaUndo } from "react-icons/fa";
+import { useBranding } from "../../context/BrandingContext";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Spinner } from "../components/ui";
 import { currentSubscription, pushSupported, subscribePush } from "../lib/push";
-import { KIND_LABELS, VIA_LABELS, actionTarget, hasPrayedAction, trackerPrayer, upsertItem } from "../lib/inbox";
+import { INBOX_FOLDERS, KIND_LABELS, VIA_LABELS, actionTarget, folderItems, hasPrayedAction, trackerPrayer, upsertItem } from "../lib/inbox";
 
 const DONE = ["on_time", "late", "qada", "jamaat"];
 const newestFirst = (list) => [...list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
 /**
- * Message inbox behind the bell, like Gmail: a list of messages (newest on top,
- * unread in bold with a blue dot); tapping one opens the full message. Every reminder,
- * Gmail message, nasihat, হাজিরা request and admin message is saved here and appears
- * instantly. Users only read messages and give their prayer attendance; nothing is sent.
+ * Message inbox behind the bell, like Gmail: every message the engine sends to this
+ * user's own ID (reminders, Gmail, nasihat, হাজিরা, admin messages) is kept here, even
+ * when the phone was off. Folders: সব / অপঠিত / তারকা / ট্র্যাশ. Users read, star,
+ * mark unread, delete and restore messages; tick several to act on them together.
  */
 const Inbox = () => {
-  const { user, supabase, refreshUnread, lang, timeZone } = useNamaz();
+  const { user, profile, supabase, refreshUnread, lang, timeZone } = useNamaz();
+  const { settings: site } = useBranding();
+  const [folder, setFolder] = useState("all");
+  const [picked, setPicked] = useState([]);
   const { id: openId } = useParams();
   const navigate = useNavigate();
   const L = (bn, en) => (lang === "en" ? en : bn);
@@ -47,7 +51,21 @@ const Inbox = () => {
     return () => { supabase.removeChannel(ch); };
   }, [supabase, user]);
 
-  const list = useMemo(() => newestFirst(items), [items]);
+  const list = useMemo(() => folderItems(newestFirst(items), folder), [items, folder]);
+  useEffect(() => { setPicked([]); }, [folder]);
+
+  // Star / unstar, delete / restore, read / unread (one or many).
+  const act = async (ids, action) => {
+    if (!ids.length) return;
+    const now = new Date().toISOString();
+    const patch = { star: { starred_at: now }, unstar: { starred_at: null }, delete: { deleted_at: now }, restore: { deleted_at: null }, read: { read_at: now }, unread: { read_at: null } }[action];
+    setItems((prev) => prev.map((i) => (ids.includes(i.id) ? { ...i, ...patch, ...(action === "delete" && !i.read_at ? { read_at: now } : {}) } : i)));
+    setPicked([]);
+    const { error } = await supabase.rpc("inbox_update", { _ids: ids, _action: action });
+    if (error) { toast.error(L("করা যায়নি, আবার চেষ্টা করুন", "Could not update, try again")); load(); }
+    else if (action === "delete") toast.success(ids.length > 1 ? L(`${ids.length.toLocaleString("bn-BD")}টি বার্তা ট্র্যাশে`, `${ids.length} moved to trash`) : L("বার্তা ট্র্যাশে সরানো হয়েছে", "Moved to trash"));
+    refreshUnread();
+  };
   const open = openId ? items.find((i) => i.id === openId) : null;
 
   // Opening a message marks only that message read (like email).
@@ -132,7 +150,25 @@ const Inbox = () => {
   const fullWhen = (iso) => new Date(iso).toLocaleString(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone });
   const vias = VIA_LABELS[lang === "en" ? "en" : "bn"];
   const kinds = KIND_LABELS[lang === "en" ? "en" : "bn"];
-  const unreadCount = items.filter((i) => !i.read_at).length;
+  const unreadCount = items.filter((i) => !i.read_at && !i.deleted_at).length;
+  const siteName = site?.siteName || L("আল আহসান নামাজ পোর্টাল", "Al Ahsan Namaz Portal");
+  const logo = site?.logo || "/namaz-icon-192.png";
+  const memberId = profile?.member_id;
+  const brandBar = (
+    <div className="flex items-center gap-3 rounded-2xl bg-primary px-4 py-3 text-white shadow-sm">
+      <img src={logo} alt="" className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-1" onError={(e) => { e.currentTarget.src = "/namaz-icon-192.png"; }} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-bold leading-tight">{siteName}</p>
+        <p className="truncate text-xs opacity-90">{L("নামাজের বার্তা · ইনবক্স", "Prayer messages · Inbox")}</p>
+      </div>
+      {memberId && (
+        <div className="shrink-0 rounded-lg bg-white/15 px-2.5 py-1 text-end">
+          <p className="text-[10px] leading-tight opacity-90">{L("আপনার আইডি", "Your ID")}</p>
+          <p className="font-mono text-sm font-bold leading-tight">{memberId}</p>
+        </div>
+      )}
+    </div>
+  );
   const icon = (n) => (n.meta?.adhan ? "🕌" : n.kind === "nasihat" ? "📿" : n.kind === "congrats" ? "🎉" : n.kind === "announcement" || n.kind === "rule_manual" ? "📢" : "🔔");
 
   const pushBanner = push !== "on" && push !== "checking" && (
@@ -146,7 +182,7 @@ const Inbox = () => {
     </div>
   );
 
-  // ---------- One message, opened ----------
+  // ---------- One message, opened (laid out like a branded email) ----------
   if (openId) {
     if (loading) return <div className="py-16 text-center"><Spinner /></div>;
     if (!open) {
@@ -161,44 +197,74 @@ const Inbox = () => {
     const prayer = trackerPrayer(n.meta?.prayer);
     const done = prayer && n.meta?.date ? tracked[`${n.meta.date}|${prayer}`] : null;
     const actions = (Array.isArray(n.actions) ? n.actions : []).map((a) => ({ ...a, t: actionTarget(a.url) })).filter((a) => a.t);
+    const tool = "inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-800";
     return (
-      <article className="space-y-5">
-        <button type="button" onClick={() => navigate("/namaz/inbox")} className="inline-flex items-center gap-2 text-sm font-medium text-primary">
-          <FaArrowLeft aria-hidden /> {L("ইনবক্স", "Inbox")}
-        </button>
-        <header className="space-y-3 border-b border-gray-200 pb-4 dark:border-slate-700">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white sm:text-2xl">{n.title}</h2>
-          <div className="flex items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-2xl">{icon(n)}</span>
-            <div className="min-w-0 flex-1 text-sm">
-              <p className="font-semibold text-gray-900 dark:text-white">{L("আল আহসান নামাজ পোর্টাল", "Al Ahsan Namaz Portal")}</p>
-              <p className="text-gray-500 dark:text-slate-400">{fullWhen(n.created_at)}</p>
-              <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
+      <article className="space-y-4">
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => navigate("/namaz/inbox")} className="me-auto inline-flex items-center gap-2 text-sm font-medium text-primary">
+            <FaArrowLeft aria-hidden /> {L("ইনবক্স", "Inbox")}
+          </button>
+          <button type="button" className={tool} title={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} aria-label={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} onClick={() => act([n.id], n.starred_at ? "unstar" : "star")}>
+            {n.starred_at ? <FaStar className="text-amber-500" /> : <FaRegStar />}
+          </button>
+          <button type="button" className={tool} title={L("অপঠিত করুন", "Mark unread")} aria-label={L("অপঠিত করুন", "Mark unread")} onClick={() => { act([n.id], "unread"); navigate("/namaz/inbox"); }}><FaEnvelope /></button>
+          {n.deleted_at
+            ? <button type="button" className={tool} title={L("ফিরিয়ে আনুন", "Restore")} aria-label={L("ফিরিয়ে আনুন", "Restore")} onClick={() => act([n.id], "restore")}><FaUndo /></button>
+            : <button type="button" className={tool} title={L("মুছে ফেলুন", "Delete")} aria-label={L("মুছে ফেলুন", "Delete")} onClick={() => { act([n.id], "delete"); navigate("/namaz/inbox"); }}><FaTrash /></button>}
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-center gap-3 bg-primary px-4 py-3 text-white">
+            <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1" onError={(e) => { e.currentTarget.src = "/namaz-icon-192.png"; }} />
+            <p className="min-w-0 flex-1 truncate font-semibold">{siteName}</p>
+            <span className="text-2xl" aria-hidden>{icon(n)}</span>
+          </div>
+          <div className="space-y-4 p-4 sm:p-6">
+            <header className="space-y-2 border-b border-gray-100 pb-3 dark:border-slate-700">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white sm:text-2xl">{n.title}</h2>
+              <p className="text-sm text-gray-500 dark:text-slate-400">{fullWhen(n.created_at)}{memberId ? ` · ${L("প্রাপক", "To")}: ${memberId}` : ""}</p>
+              <div className="flex flex-wrap gap-1.5 text-xs">
                 {kinds[n.kind] && <span className="rounded bg-primary/10 px-2 py-0.5 font-medium text-primary">{kinds[n.kind]}</span>}
                 {(n.via || []).map((v) => vias[v] && <span key={v} className="rounded bg-gray-100 px-2 py-0.5 text-gray-600 dark:bg-slate-700 dark:text-slate-300">{vias[v]}</span>)}
               </div>
-            </div>
+            </header>
+            {n.body && <div className="whitespace-pre-line text-base leading-relaxed text-gray-800 dark:text-slate-100">{n.body}</div>}
+            {(actions.length > 0 || (prayer && n.meta?.date && !hasPrayedAction(n))) && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {actions.map((a, i) => a.t.internal
+                  ? <Link key={i} to={a.t.href} className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</Link>
+                  : <a key={i} href={a.t.href} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</a>)}
+                {prayer && n.meta?.date && !hasPrayedAction(n) && (done
+                  ? <span className="rounded-lg bg-green-100 px-4 py-2 text-sm font-medium text-green-800 dark:bg-green-900 dark:text-green-100">✓ {L("হাজিরা দেওয়া হয়েছে", "Attendance given")}</span>
+                  : <button type="button" disabled={busy === n.id} onClick={() => markPrayed(n)}
+                    className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60">✅ {L("নামাজ পড়েছি (হাজিরা)", "I prayed (attendance)")}</button>)}
+              </div>
+            )}
           </div>
-        </header>
-        {n.body && <div className="whitespace-pre-line text-base leading-relaxed text-gray-800 dark:text-slate-100">{n.body}</div>}
-        {(actions.length > 0 || (prayer && n.meta?.date && !hasPrayedAction(n))) && (
-          <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-4 dark:border-slate-700">
-            {actions.map((a, i) => a.t.internal
-              ? <Link key={i} to={a.t.href} className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</Link>
-              : <a key={i} href={a.t.href} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</a>)}
-            {prayer && n.meta?.date && !hasPrayedAction(n) && (done
-              ? <span className="rounded-lg bg-green-100 px-4 py-2 text-sm font-medium text-green-800 dark:bg-green-900 dark:text-green-100">✓ {L("হাজিরা দেওয়া হয়েছে", "Attendance given")}</span>
-              : <button type="button" disabled={busy === n.id} onClick={() => markPrayed(n)}
-                className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60">✅ {L("নামাজ পড়েছি (হাজিরা)", "I prayed (attendance)")}</button>)}
-          </div>
-        )}
+          <footer className="border-t border-gray-100 bg-gray-50 px-4 py-3 text-xs text-gray-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+            {siteName} · {L("এই বার্তাটি আপনার আইডির ইনবক্সে সংরক্ষিত।", "This message is kept in your ID's inbox.")}{" "}
+            <Link to="/namaz/notifications" className="text-primary underline">{L("রিমাইন্ডার সেটিংস", "Reminder settings")}</Link>
+          </footer>
+        </div>
       </article>
     );
   }
 
   // ---------- Message list ----------
+  const counts = {
+    all: items.filter((i) => !i.deleted_at).length, unread: unreadCount,
+    starred: items.filter((i) => i.starred_at && !i.deleted_at).length, trash: items.filter((i) => i.deleted_at).length,
+  };
+  const allPicked = list.length > 0 && picked.length === list.length;
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const emptyText = {
+    all: L("এখনো কোনো বার্তা নেই। নামাজের সময় হলে বার্তা এখানে সঙ্গে সঙ্গে চলে আসবে।", "No messages yet. They arrive here instantly at prayer time."),
+    unread: L("সব বার্তা পড়া হয়েছে।", "You're all caught up."),
+    starred: L("তারকা দেওয়া বার্তা নেই। গুরুত্বপূর্ণ বার্তায় ☆ চাপুন।", "No starred messages. Tap ☆ on important ones."),
+    trash: L("ট্র্যাশ খালি।", "Trash is empty."),
+  }[folder];
   return (
     <div className="space-y-4">
+      {brandBar}
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="flex flex-1 items-center gap-2 text-xl font-bold text-gray-900 dark:text-white">
           <FaBell className="text-primary" aria-hidden /> {L("ইনবক্স", "Inbox")}
@@ -208,19 +274,50 @@ const Inbox = () => {
         <Button variant="outline" onClick={sendTest} disabled={busy === "test"}>{busy === "test" ? <Spinner /> : L("টেস্ট বার্তা", "Test message")}</Button>
       </div>
       {pushBanner}
+      <nav className="flex gap-1 overflow-x-auto" aria-label={L("ফোল্ডার", "Folders")}>
+        {INBOX_FOLDERS.map((f) => (
+          <button key={f} type="button" onClick={() => setFolder(f)} aria-pressed={folder === f}
+            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm ${folder === f ? "bg-primary text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-200"}`}>
+            {{ all: L("সব", "All"), unread: L("অপঠিত", "Unread"), starred: L("তারকা", "Starred"), trash: L("ট্র্যাশ", "Trash") }[f]}
+            {counts[f] > 0 && <span className="ms-1 opacity-80">{lang === "en" ? counts[f] : counts[f].toLocaleString("bn-BD")}</span>}
+          </button>
+        ))}
+      </nav>
       <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-slate-700" aria-live="polite">
+        {list.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 sm:px-4">
+            <label className="inline-flex items-center gap-2">
+              <input type="checkbox" className="checkbox checkbox-sm" checked={allPicked} onChange={() => setPicked(allPicked ? [] : list.map((i) => i.id))} aria-label={L("সব বাছাই", "Select all")} />
+              {picked.length > 0 ? L(`${picked.length.toLocaleString("bn-BD")}টি বাছাই`, `${picked.length} selected`) : L("সব বাছাই", "Select all")}
+            </label>
+            {picked.length > 0 && (
+              <span className="ms-auto flex flex-wrap gap-1">
+                {folder === "trash"
+                  ? <Button variant="outline" onClick={() => act(picked, "restore")}><FaUndo aria-hidden /> {L("ফিরিয়ে আনুন", "Restore")}</Button>
+                  : <>
+                    <Button variant="outline" onClick={() => act(picked, "read")}><FaCheckDouble aria-hidden /> {L("পড়া", "Read")}</Button>
+                    <Button variant="outline" onClick={() => act(picked, "star")}><FaStar aria-hidden /> {L("তারকা", "Star")}</Button>
+                    <Button variant="outline" onClick={() => act(picked, "delete")}><FaTrash aria-hidden /> {L("মুছুন", "Delete")}</Button>
+                  </>}
+              </span>
+            )}
+          </div>
+        )}
         {loading ? <div className="py-10 text-center"><Spinner /></div> : list.length === 0 ? (
-          <p className="p-8 text-center text-sm text-gray-600 dark:text-slate-300">
-            {L("এখনো কোনো বার্তা নেই। নামাজের সময় হলে বার্তা এখানে সঙ্গে সঙ্গে চলে আসবে।", "No messages yet. They arrive here instantly at prayer time.")}
-          </p>
+          <p className="p-8 text-center text-sm text-gray-600 dark:text-slate-300">{emptyText}</p>
         ) : (
           <ul className="divide-y divide-gray-200 dark:divide-slate-700">
             {list.map((n) => {
               const unread = !n.read_at;
               return (
-                <li key={n.id}>
-                  <Link to={`/namaz/inbox/${n.id}`}
-                    className={`flex items-start gap-3 px-3 py-3 transition hover:bg-gray-50 dark:hover:bg-slate-800 sm:px-4 ${unread ? "bg-primary/5" : "bg-white dark:bg-slate-900"}`}>
+                <li key={n.id} className={`flex items-start gap-2 px-2 py-3 sm:px-3 ${unread ? "bg-primary/5" : "bg-white dark:bg-slate-900"}`}>
+                  <span className="flex flex-col items-center gap-2 pt-1">
+                    <input type="checkbox" className="checkbox checkbox-sm" checked={picked.includes(n.id)} onChange={() => toggle(n.id)} aria-label={L("বাছাই", "Select")} />
+                    <button type="button" onClick={() => act([n.id], n.starred_at ? "unstar" : "star")} aria-label={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")}>
+                      {n.starred_at ? <FaStar className="text-amber-500" /> : <FaRegStar className="text-gray-400" />}
+                    </button>
+                  </span>
+                  <Link to={`/namaz/inbox/${n.id}`} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-1 transition hover:bg-gray-50 dark:hover:bg-slate-800">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl">{icon(n)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
@@ -241,6 +338,7 @@ const Inbox = () => {
           </ul>
         )}
       </div>
+      {folder === "trash" && counts.trash > 0 && <p className="text-xs text-gray-500">{L("ট্র্যাশের বার্তা আর কোনো তালিকায় দেখাবে না; চাইলে ফিরিয়ে আনতে পারবেন।", "Messages in trash stay hidden everywhere else; you can restore them.")}</p>}
     </div>
   );
 };

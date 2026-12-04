@@ -100,7 +100,7 @@ export function NamazProvider({ children }) {
   const refreshUnread = useCallback(async () => {
     if (!supabase || !user) { setUnread(0); return; }
     const { count } = await supabase.from("in_app_notifications").select("id", { count: "exact", head: true })
-      .eq("user_id", user.id).is("read_at", null);
+      .eq("user_id", user.id).is("read_at", null).is("deleted_at", null);
     setUnread(count || 0);
   }, [supabase, user]);
 
