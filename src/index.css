@@ -51,3 +51,13 @@
 /* Slider dots: white on photos, the active one in the brand blue. */
 .swiper-pagination-bullet { background: #fff; opacity: 0.6; }
 .swiper-pagination-bullet-active { background: var(--site-primary); opacity: 1; }
+
+/* Bell inbox: the bell rings briefly when new messages are waiting. */
+@keyframes namaz-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}

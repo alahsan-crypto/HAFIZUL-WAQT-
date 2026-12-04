@@ -638,4 +638,45 @@ do $$ begin
   raise notice 'PASS legacy tables: public read, admin-only write, donations closed';
 end $$;
 reset role;
+
+-- ---------- Bell inbox: server writes once per reminder, users only read ----------
+reset role;
+do $$
+declare id1 uuid; id2 uuid;
+begin
+  id1 := public.inbox_record('00000000-0000-0000-0000-00000000000a', 'k:jamaat:1', 'jamaat_reminder', 'যোহর', 'জামাত ১৫ মিনিট পর', '/namaz', 'push', null, '{"prayer":"dhuhr","date":"2026-12-04"}', '[{"label":"পড়েছি","url":"/namaz/action?t=1","kind":"prayed"}]');
+  id2 := public.inbox_record('00000000-0000-0000-0000-00000000000a', 'k:jamaat:1', 'jamaat_reminder', 'যোহর', 'জামাত ১৫ মিনিট পর', '/namaz', 'gmail', null, '{}', '[]');
+  perform public.inbox_record('00000000-0000-0000-0000-00000000000a', 'k:jamaat:1', 'jamaat_reminder', 'যোহর', 'x', '/namaz', null, null, '{}', '[]');
+  assert id1 = id2, 'same reminder on two channels is one inbox message';
+  assert (select via from public.in_app_notifications where id = id1) = array['gmail','push'], 'via lists both channels';
+  assert (select jsonb_array_length(actions) from public.in_app_notifications where id = id1) = 1, 'buttons kept';
+  begin
+    perform public.inbox_record('00000000-0000-0000-0000-00000000000a', 'k:bad', 'x', 't', 'b', null, 'sms', null, '{}', '[]');
+    raise exception 'FAIL: unknown channel accepted';
+  exception when raise_exception then
+    if sqlerrm like 'FAIL%' then raise; end if;
+  end;
+  raise notice 'PASS bell inbox dedupe';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ begin
+  begin
+    perform public.inbox_record('00000000-0000-0000-0000-00000000000a', 'k:evil', 'x', 't', 'b', null, 'push', null, '{}', '[]');
+    raise exception 'FAIL: user wrote to inbox';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.in_app_notifications (user_id, kind, title, body) values (auth.uid(), 'x', 'self', 'x');
+    raise exception 'FAIL: user inserted inbox row';
+  exception when insufficient_privilege then null; end;
+  assert exists (select 1 from public.in_app_notifications where mirror_key = 'k:jamaat:1'), 'user reads own inbox message';
+  raise notice 'PASS bell inbox read-only for users';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert not exists (select 1 from public.in_app_notifications where mirror_key = 'k:jamaat:1'), 'B cannot read A inbox';
+end $$;
+reset role;
 select 'ALL RLS TESTS PASSED' as result;

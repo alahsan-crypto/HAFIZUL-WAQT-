@@ -6,6 +6,8 @@ import { useNamaz } from "../context/NamazContext";
 import { LANGS } from "../i18n";
 import PrayerAlert from "./PrayerAlert";
 import AttendancePopup from "./AttendancePopup";
+import InboxBell from "./InboxBell";
+import InboxLiveAlert from "./InboxLiveAlert";
 import { currentSubscription, pushSupported, registerServiceWorker, subscribePush } from "../lib/push";
 
 const PortalLayout = () => {
@@ -35,7 +37,7 @@ const PortalLayout = () => {
             <h1 className="text-2xl font-bold text-primary sm:text-3xl">{portalName}</h1>
             <p className="text-sm text-gray-600 dark:text-slate-300">{t("tagline")}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ms-auto flex flex-wrap items-center gap-2">
             <label className="sr-only" htmlFor="namaz-lang">{t("language")}</label>
             <select id="namaz-lang" value={lang} onChange={(e) => setLang(e.target.value)}
               className="select select-bordered select-sm bg-white dark:border-slate-600 dark:bg-slate-800">
@@ -45,6 +47,8 @@ const PortalLayout = () => {
               aria-label={isDark ? t("lightMode") : t("darkMode")} title={isDark ? t("lightMode") : t("darkMode")}>
               {isDark ? <FaSun className="text-primary" /> : <FaMoon />}
             </button>
+            {/* Top-right bell: messages arrive here instantly; tap opens the inbox. */}
+            <InboxBell />
           </div>
         </header>
         <main className="mt-4 space-y-6 border-t border-gray-200 p-4 dark:border-slate-700 sm:p-6">
@@ -53,6 +57,7 @@ const PortalLayout = () => {
       </div>
       <PrayerAlert />
       <AttendancePopup />
+      <InboxLiveAlert />
     </div>
   );
 };
