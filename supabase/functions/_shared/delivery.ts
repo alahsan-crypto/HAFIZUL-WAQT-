@@ -1,8 +1,9 @@
 // Delivery: claims due jobs and sends them through in-app / email (Gmail) / Web Push.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import webpush from "npm:web-push@3.6.7";
-import { processJob } from "./notifyCore.js";
+import { PRAYED_STOPS_KINDS, processJob } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
+import { dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions } from "./ruleCore.js";
 import { gmailConfigured, sendGmail } from "./gmail.ts";
 import { healthLog, platformSettings } from "./server.ts";
 
@@ -36,15 +37,32 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     db.from("profiles").select("id,email,is_active").in("id", userIds),
     db.from("push_subscriptions").select("*").in("user_id", userIds).eq("is_active", true),
   ]);
-  // Jamaat reminders and nasihat: the user's switch, and which prayers are already marked done.
-  const jamaatJobs = jobs.filter((j) => j.kind === "jamaat_reminder" || j.kind === "nasihat");
+  // Jamaat reminders, nasihat and rule reminders: the user's switch, and which prayers are already marked done.
+  const jamaatJobs = jobs.filter((j) => j.kind === "jamaat_reminder" || PRAYED_STOPS_KINDS.includes(j.kind));
   const jamaatUsers = [...new Set(jamaatJobs.map((j) => j.user_id))];
   const jamaatDates = [...new Set(jamaatJobs.map((j) => j.payload?.date).filter(Boolean))];
+  // Admin rules referenced by these jobs (current version decides whether a waiting message still goes).
+  const ruleIds = [...new Set(jobs.map((j) => j.payload?.rule_id).filter(Boolean))];
+  const { data: ruleRows } = ruleIds.length ? await db.from("notification_rules").select("*").in("id", ruleIds) : { data: [] };
+  const rulesById = new Map((ruleRows || []).map((r: any) => [r.id, r]));
+  const ruleFor = (job: Job) => job.kind === "rule_test" ? (job.payload?.rule_snapshot || null) : (rulesById.get(job.payload?.rule_id) || null);
+  // Gmail daily limit (Bangladesh day): emails already sent today.
+  const limit = emailLimit(settings);
+  const { start: dayStart, next: nextDay } = dhakaDayBounds();
+  const hasEmail = jobs.some((j) => j.channel === "email");
+  let sentToday = 0;
+  if (hasEmail) {
+    const { count } = await db.from("notification_logs").select("id", { count: "exact", head: true })
+      .eq("channel", "email").eq("status", "sent").gte("created_at", dayStart.toISOString());
+    sentToday = count || 0;
+  }
+  const ruleActionFn = `${(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "")}/functions/v1/rule-action`;
+  const adhanDefault = settings.adhan?.audio_url || "/namaz-adhan.mp3";
   const [{ data: jamaatPrefs }, { data: answers }, { data: tracked }] = jamaatUsers.length
     ? await Promise.all([
       db.from("jamaat_preferences").select("user_id,enabled").in("user_id", jamaatUsers),
       db.from("jamaat_responses").select("user_id,prayer_date,prayer,response").in("user_id", jamaatUsers).in("prayer_date", jamaatDates),
-      db.from("prayer_tracking").select("user_id,prayer_date,prayer,status").in("user_id", jamaatUsers).in("prayer_date", jamaatDates).in("status", ["on_time", "late", "qada"]),
+      db.from("prayer_tracking").select("user_id,prayer_date,prayer,status").in("user_id", jamaatUsers).in("prayer_date", jamaatDates).in("status", ["on_time", "late", "qada", "jamaat"]),
     ])
     : [{ data: [] }, { data: [] }, { data: [] }];
   const prayed = new Set<string>([
@@ -65,6 +83,39 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     return { respond_url: base, going_url: `${base}&r=going`, later_url: `${base}&r=later`, prayed_url: `${base}&r=prayed`, preparing_url: `${base}&r=preparing`, _token: { ...fields, s: sig } };
   };
 
+  /** Signed one-click "stop emails" link for a user (valid 90 days). */
+  const unsubscribeUrl = async (userId: string) => {
+    if (!actionSecret || !userId) return "";
+    const t = await makeRuleToken({ userId, action: "unsubscribe", expiresAt: new Date(Date.now() + 90 * 86400000) }, actionSecret);
+    return `${siteUrl}/namaz/action?${new URLSearchParams(t as any).toString()}`;
+  };
+  /** Signed tokens for the rule buttons ("prayed" / "snooze"), valid until 12h after the prayer time. */
+  const ruleTokens = async (job: Job, rule: any) => {
+    const p = job.payload || {};
+    if (!actionSecret || !job.user_id || !p.date || !p.prayer) return {};
+    const exp = new Date(Math.max(Date.now(), new Date(p.prayer_time || Date.now()).getTime()) + 12 * 3600000);
+    const out: Record<string, any> = {};
+    for (const b of (rule?.buttons || [])) {
+      if (b?.action !== "prayed" && b?.action !== "snooze") continue;
+      out[b.action] = await makeRuleToken({ userId: job.user_id, date: p.date, prayer: p.prayer, action: b.action, ruleId: rule?.id || "-", expiresAt: exp }, actionSecret);
+    }
+    return out;
+  };
+  /** Rule messages: content from the admin's rule, buttons as signed links. */
+  const render = async (job: Job) => {
+    if (!job.kind?.startsWith("rule_")) return null;
+    const rule = ruleFor(job);
+    if (!rule) return null;
+    const tokens = await ruleTokens(job, rule);
+    const actionUrls = Object.fromEntries(Object.entries(tokens).map(([a, t]) => [a, `${siteUrl}/namaz/action?${new URLSearchParams(t as any).toString()}`]));
+    const unsub = job.channel === "email" ? await unsubscribeUrl(job.user_id) : "";
+    const msg: any = renderRuleMessage(rule, job.payload || {}, { siteUrl, actionUrls, unsubscribeUrl: unsub, manageUrl });
+    msg.link = ruleOpenUrl(job.payload || {}, adhanDefault);
+    msg.push = rulePushActions(rule, job.payload || {}, { adhanUrl: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault), respondTokens: tokens });
+    msg.unsubscribe = unsub;
+    return msg;
+  };
+
   const verified = new Map<string, boolean>();
   for (const id of userIds) {
     const { data } = await db.auth.admin.getUserById(id);
@@ -79,7 +130,19 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     email: async (job: Job, msg: any, ctx: any) => {
       if (!gmailConfigured()) return { ok: false, permanent: true, provider: "gmail", error: "Gmail is not connected (GMAIL_* secrets missing)" };
       if (!ctx.email) return { ok: false, permanent: true, provider: "gmail", error: "user has no email" };
-      const result = await sendGmail({ to: ctx.email, subject: msg.subject, html: msg.html, text: msg.text, headers: { "List-Unsubscribe": `<${manageUrl}>` } });
+      if (sentToday >= limit) {
+        const error = `Gmail দৈনিক সীমা (${limit}) পূর্ণ`;
+        // Announcements wait for tomorrow; time-bound reminders are skipped (they would arrive too late).
+        return job.kind === "announcement"
+          ? { ok: false, provider: "gmail", error: `${error}: আগামীকাল যাবে`, defer_until: new Date(nextDay.getTime() + 60000).toISOString() }
+          : { ok: false, skipped: true, provider: "gmail", error };
+      }
+      const unsub = msg.unsubscribe || await unsubscribeUrl(job.user_id);
+      const headers: Record<string, string> = unsub
+        ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+        : { "List-Unsubscribe": `<${manageUrl}>` };
+      const result = await sendGmail({ to: ctx.email, subject: msg.subject, html: msg.html, text: msg.text, headers });
+      if (result.ok) sentToday++;
       return { ...result, provider: "gmail" };
     },
     push: async (job: Job, msg: any, ctx: any) => {
@@ -98,7 +161,15 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       // reminders before it and the ones after it open the pop-up without the sound.
       const isAdhan = Boolean(job.payload?.adhan);
       const openUrl = job.payload?.prayer ? `/namaz?${isAdhan ? "adhan" : "prayer"}=${job.payload.prayer}` : msg.link;
-      const payload = JSON.stringify(job.kind === "jamaat_reminder" && msg.token
+      const isAdhanRule = Boolean(job.payload?.adhan);
+      const payload = JSON.stringify(job.kind?.startsWith("rule_") && msg.push
+        ? {
+          title: msg.title, body: msg.body, url: msg.link, tag: job.kind === "rule_test" ? `test:${job.id}` : (job.payload?.tag || job.idempotency_key),
+          requireInteraction: true, adhan: isAdhanRule, audio: isAdhanRule ? (job.payload?.adhan_url || adhanDefault) : null,
+          vibrate: isAdhanRule ? [800, 300, 800, 300, 800, 300, 1200] : [300, 150, 300, 150, 600],
+          actions: msg.push.actions, links: msg.push.links, respond_url: ruleActionFn, respond_map: msg.push.respond,
+        }
+        : job.kind === "jamaat_reminder" && msg.token
         ? {
           title: msg.title, body: msg.body, url: openUrl, tag: job.payload?.tag || job.idempotency_key, requireInteraction: true,
           adhan: isAdhan, step: job.payload?.step || null,
@@ -136,10 +207,11 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     const profile = (profiles || []).find((p: any) => p.id === job.user_id);
     const outcome = await processJob(job, {
       templates: templates || [], emailTemplates: emailTemplates || [], manageUrl, send,
-      extraVars: jamaatVars,
+      extraVars: jamaatVars, render,
       getContext: async () => ({ prefs, profile, global, email: profile?.email, emailVerified: verified.get(job.user_id),
         pushSubs: (subs || []).filter((s: any) => s.user_id === job.user_id),
         jamaat: (jamaatPrefs || []).find((j: any) => j.user_id === job.user_id),
+        rule: ruleFor(job),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);

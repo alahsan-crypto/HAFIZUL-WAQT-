@@ -33,6 +33,9 @@ const PrayerAlert = () => {
   const [params, setParams] = useSearchParams();
   const forcedAdhan = params.get("adhan");
   const forcedPrayer = params.get("prayer");
+  // A rule's own adhan recording (from the notification link); only site files or https links.
+  const forcedAudio = (() => { const a = params.get("audio") || ""; return /^\/(?!\/)/.test(a) || /^https:\/\//.test(a) ? a : ""; })();
+  const audioUrl = () => forcedAudio || adhanUrl(platform);
   const [, force] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,9 +45,23 @@ const PrayerAlert = () => {
   useEffect(() => {
     const sw = navigator.serviceWorker;
     if (!sw) return undefined;
-    const onMsg = (e) => { if (e.data?.type === "namaz-push") force((n) => n + 1); };
+    const onMsg = (e) => {
+      if (e.data?.type !== "namaz-push") return;
+      // An admin-rule push with the adhan: open the adhan pop-up here and play it (the app is open).
+      if (e.data.adhan && e.data.url) {
+        try {
+          const u = new URL(e.data.url, window.location.origin);
+          const a = u.searchParams.get("adhan");
+          if (a) {
+            setParams((p) => { const n = new URLSearchParams(p); n.set("adhan", a); const au = u.searchParams.get("audio"); if (au) n.set("audio", au); else n.delete("audio"); return n; }, { replace: true });
+          }
+        } catch { /* ignore */ }
+      }
+      force((n) => n + 1);
+    };
     sw.addEventListener("message", onMsg);
     return () => sw.removeEventListener("message", onMsg);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const day = useMemo(() => {
@@ -101,7 +118,7 @@ const PrayerAlert = () => {
     if (!alert || autoPlayed.current[alert.key]) return;
     autoPlayed.current[alert.key] = true;
     if (alert.step === "adhan" && adhanEnabled(platform) && adhanSoundOn()) {
-      playAdhan(adhanUrl(platform)).then(setPlaying);
+      playAdhan(audioUrl()).then(setPlaying);
     }
     if (!alert.forced && "Notification" in window && Notification.permission === "granted") {
       currentSubscription().then(async (sub) => {
@@ -123,7 +140,7 @@ const PrayerAlert = () => {
   const minutesLeft = alert.jamaatAt ? Math.max(0, Math.ceil((alert.jamaatAt - now) / 60000)) : null;
   const close = () => {
     stopAdhan(); setPlaying(false); markSeen(alert.key);
-    if (alert.forced) { params.delete("adhan"); params.delete("prayer"); setParams(params, { replace: true }); }
+    if (alert.forced) { params.delete("adhan"); params.delete("prayer"); params.delete("audio"); setParams(params, { replace: true }); }
     force((n) => n + 1);
   };
   const answer = async (response) => {
@@ -142,7 +159,7 @@ const PrayerAlert = () => {
     setBusy(false);
   };
   const toggleAdhan = async () => {
-    if (adhanPlaying()) { stopAdhan(); setPlaying(false); } else setPlaying(await playAdhan(adhanUrl(platform)));
+    if (adhanPlaying()) { stopAdhan(); setPlaying(false); } else setPlaying(await playAdhan(audioUrl()));
   };
   const isAdhan = alert.step === "adhan";
 

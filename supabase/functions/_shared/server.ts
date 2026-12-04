@@ -1,5 +1,6 @@
 // Shared Deno helpers for the Namaz Portal Edge Functions.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
+import { normalizeJobRows } from "./notifyCore.js";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,8 +50,11 @@ export async function healthLog(db: SupabaseClient, component: string, status: "
 /** Insert jobs; duplicates (same idempotency_key) are silently ignored. */
 export async function enqueue(db: SupabaseClient, rows: any[]) {
   let inserted = 0;
-  for (let i = 0; i < rows.length; i += 500) {
-    const chunk = rows.slice(i, i + 500);
+  // Same columns on every row (see normalizeJobRows): one row without
+  // max_attempts must not turn the column NULL for the whole batch.
+  const all = normalizeJobRows(rows);
+  for (let i = 0; i < all.length; i += 500) {
+    const chunk = all.slice(i, i + 500);
     const { data, error } = await db.from("notification_jobs")
       .upsert(chunk, { onConflict: "idempotency_key", ignoreDuplicates: true }).select("id");
     if (error) throw error;

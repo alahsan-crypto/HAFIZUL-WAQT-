@@ -22,7 +22,11 @@ self.addEventListener("push", (event) => {
     vibrate: Array.isArray(data.vibrate) ? data.vibrate : undefined,
     silent: false,
     actions: Array.isArray(data.actions) ? data.actions.slice(0, 2) : undefined,
-    data: { url: data.url || "/namaz", respond: data.respond || null },
+    data: {
+      url: data.url || "/namaz", respond: data.respond || null,
+      // Admin-rule messages: button links ("আজান শুনুন", custom links) and one-tap answers ("পড়েছি", "পরে মনে করান").
+      links: data.links || null, respond_url: data.respond_url || null, respond_map: data.respond_map || null,
+    },
   })]));
 });
 
@@ -39,6 +43,31 @@ self.addEventListener("notificationclick", (event) => {
   const n = event.notification;
   const data = n.data || {};
   n.close();
+  // Admin-rule buttons that open a page ("আজান শুনুন" opens the portal and plays the adhan).
+  if (event.action && data.links && data.links[event.action]) {
+    event.waitUntil(openUrl(data.links[event.action]));
+    return;
+  }
+  // Admin-rule one-tap answers: "পড়েছি" marks the prayer in the tracker, "পরে মনে করান" snoozes.
+  if (event.action && data.respond_url && data.respond_map && data.respond_map[event.action]) {
+    event.waitUntil((async () => {
+      try {
+        const res = await fetch(data.respond_url, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data.respond_map[event.action]),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.ok) throw new Error(String(res.status));
+        const head = event.action === "prayed" ? "আলহামদুলিল্লাহ 🤲" : "ঠিক আছে ⏰";
+        await self.registration.showNotification(head, {
+          body: out.message || "", icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png", tag: n.tag || undefined,
+        });
+      } catch {
+        await openUrl(data.url);
+      }
+    })());
+    return;
+  }
   // Jamaat reminder action buttons ("preparing" / "going" / "later"): answer without opening the app.
   if (event.action && data.respond && data.respond.url) {
     event.waitUntil((async () => {

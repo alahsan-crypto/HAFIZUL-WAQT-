@@ -14,3 +14,11 @@ verify_jwt = true
 # One-tap answers from push actions / email buttons carry a signed token instead of a JWT.
 [functions.jamaat-respond]
 verify_jwt = false
+
+# Admin-rule one-tap links ("পড়েছি", "পরে মনে করান", "ইমেইল বন্ধ") carry a signed token.
+[functions.rule-action]
+verify_jwt = false
+
+# Super-admin actions for the notification rules page (checks super admin itself).
+[functions.admin-notify]
+verify_jwt = true
