@@ -7,6 +7,7 @@ import Home from "../Pages/Home";
 import NotFound from "../Pages/NotFound";
 import AdminRoute from "./AdminRoute";
 import { namazRoute } from "../namaz/routes";
+import { NamazProvider } from "../namaz/context/NamazContext";
 
 // The site content editor is only for the admin; load it on demand.
 const AdminSettings = lazy(() => import("../Pages/AdminSettings"));
@@ -24,7 +25,7 @@ const router = createBrowserRouter(
   [
     {
       path: "/",
-      element: <MainLayout />,
+      element: <NamazProvider><MainLayout /></NamazProvider>,
       errorElement: <NotFound />,
       children: [
         { path: "/", element: <Home /> },

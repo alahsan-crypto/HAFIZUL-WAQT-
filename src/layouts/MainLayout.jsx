@@ -4,9 +4,23 @@ import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
+import InboxLiveAlert from "../namaz/components/InboxLiveAlert";
+import { useNamaz } from "../namaz/context/NamazContext";
+import { currentSubscription, pushSupported, registerServiceWorker, subscribePush } from "../namaz/lib/push";
 
 const MainLayout = () => {
   const { pathname } = useLocation();
+  const { user, supabase } = useNamaz();
+
+  // Installable PWA + keep this device's push subscription fresh on every page, so
+  // messages ring and pop up even when the site is closed (browsers rotate subscriptions).
+  useEffect(() => {
+    if (!pushSupported()) return;
+    registerServiceWorker().then(async () => {
+      if (!user || !supabase || Notification.permission !== "granted") return;
+      if (await currentSubscription()) await subscribePush(supabase, user.id);
+    }).catch(() => {});
+  }, [user, supabase]);
 
   useEffect(() => {
     AOS.init({
@@ -35,6 +49,8 @@ const MainLayout = () => {
         </div>
       </main>
       <Footer />
+      {/* New message on any page: pops up at the top with a sound (adhan for adhan time). */}
+      <InboxLiveAlert />
     </div>
   );
 };

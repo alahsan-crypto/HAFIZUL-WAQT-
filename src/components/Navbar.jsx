@@ -4,6 +4,7 @@ import { AuthContext, isAdminUser } from "../context/AuthProvider";
 import { useBranding } from "../context/BrandingContext";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { FOUNDATION_URL } from "../../shared/siteContent.js";
+import InboxBell from "../namaz/components/InboxBell";
 
 const Navbar = () => {
   const { settings } = useBranding();
@@ -153,6 +154,8 @@ const Navbar = () => {
         <p className="normal-case text-sm font-semibold mr-3 hidden md:block text-gray-700">
           {firstName}
         </p>
+        {/* Message bell: right next to the profile photo, on every page. */}
+        {user && user?.email && <InboxBell />}
         {user && user?.email ? (
           <div className="dropdown dropdown-end">
             <div

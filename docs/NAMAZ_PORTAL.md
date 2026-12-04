@@ -152,7 +152,7 @@ These are implemented but **could not be tested end to end** because no producti
 * Prayer times should be compared with the Islamic Foundation Bangladesh schedule for the coming month before launch; use admin overrides for any local adjustment.
 * Scheduler scale: it pages through users (500 per page) and looks up email verification per user; fine for thousands of users, revisit beyond that.
 
-## Bell inbox (চ্যাট-স্টাইল ইনবক্স)
+## Bell inbox (ইমেইলের মতো মেসেজ ইনবক্স)
 
 - উপরে ডান কোণে 🔔 bell: না-পড়া বার্তার সংখ্যা দেখায়; tap করলে `/namaz/inbox` খোলে।
 - প্রতিটি বার্তা (রিমাইন্ডার, জামাত, ১৫ মিনিটের alert, নসিহত, হাজিরা, অভিনন্দন, অ্যাডমিনের ঘোষণা) push, Gmail বা in-app যেভাবেই যাক, ইনবক্সে **একবার** জমা হয় (`inbox_record`, key = reminder)। কোন মাধ্যমে পৌঁছেছে তা বার্তার নিচে দেখায় (📱 ফোনে / ✉️ Gmail / 🔔 অ্যাপে)। push বা Gmail ব্যর্থ হলেও বার্তা ইনবক্সে থাকে।
