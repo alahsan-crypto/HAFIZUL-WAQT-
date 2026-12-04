@@ -70,12 +70,14 @@ Deno.serve(async (req) => {
     if (!section?.followup_enabled) {
       return json({ ok: true, action, queued: 0, message: "ঠিক আছে, ওয়াক্ত থাকতে পড়ে নিতে ভুলবেন না। পড়ার পর ট্র্যাকারে চিহ্ন দিন।" });
     }
-    const times = followupTimes({ now, waqtEnd: base.waqt_end || null, count: section.followup_count, interval: section.followup_interval_minutes });
+    // Never open-ended: without a known waqt end (old rows), stop within 90 minutes.
+    const waqtEnd = base.waqt_end || new Date(now.getTime() + 90 * 60000).toISOString();
+    const times = followupTimes({ now, waqtEnd, count: section.followup_count, interval: section.followup_interval_minutes });
     const queued = await enqueue(db, times.map((at, k) => ({
       user_id: userId, channel, kind: "rule_followup", template_key: "rule", scheduled_at: at.toISOString(), max_attempts: 2,
       // One follow-up series per user, prayer and day (pressing again does not double it).
       idempotency_key: `${userId}:${channel}:rule_followup:${rule.prayer}:${date}:${k + 1}`,
-      payload: { ...rest, rule_id: rule.id, version: rule.version, followup: true, step: k + 1, total: times.length, tag: `rule:${date}:${rule.prayer}` },
+      payload: { ...rest, waqt_end: waqtEnd, rule_id: rule.id, version: rule.version, followup: true, step: k + 1, total: times.length, tag: `rule:${date}:${rule.prayer}` },
     })));
     const label = new Intl.NumberFormat("bn-BD").format(times.length);
     return json({ ok: true, action, queued, message: times.length

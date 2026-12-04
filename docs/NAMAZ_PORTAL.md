@@ -16,7 +16,7 @@ and keeps the current theme (blue primary, gold accent, light/dark).
 | `/namaz/notifications` | Channels (in-app / email / push), consent, per-prayer timings (60/30/15/5/at time), Jumu'ah, Sehri/Iftar, announcements, devices, test button |
 | `/namaz/inbox` | In-app notifications |
 | `/namaz/auth` | Google sign-in, email sign-up with verification, password reset |
-| `/namaz/admin/*` | Super Admin / admin control panel |
+| `/namaz/admin/*` | Super Admin panel: side menu, one page per waqt with নোটিফিকেশন/জিমেইল tabs (see `docs/namaz-admin-waqt-bn.md`) |
 
 Languages: Bengali (default), English, Arabic (RTL).
 
