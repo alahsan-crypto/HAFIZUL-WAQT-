@@ -1,0 +1,65 @@
+# Private diagnostics for the Namaz backend, runnable from a phone or by the
+# maintainer. The result is encrypted with the caller's public key before it
+# touches the log, so user data never appears in public Action logs.
+# Needs repository secrets SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF.
+name: Namaz ops (encrypted)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "sql | secrets | invoke"
+        default: "sql"
+        required: true
+      sql:
+        description: "SQL to run (mode=sql) or function name (mode=invoke)"
+        default: "select now()"
+        required: true
+      pubkey:
+        description: "Base64 PEM public key for encrypting the result"
+        required: true
+      tag:
+        description: "Free label to find this run"
+        default: "ops"
+        required: false
+
+run-name: "ops ${{ inputs.mode }} ${{ inputs.tag }}"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      API: https://api.supabase.com/v1/projects/${{ secrets.SUPABASE_PROJECT_REF }}
+      MODE: ${{ inputs.mode }}
+      SQL_IN: ${{ inputs.sql }}
+      PUB_IN: ${{ inputs.pubkey }}
+    steps:
+      - name: Run and encrypt
+        run: |
+          set -uo pipefail
+          echo "$PUB_IN" | base64 -d > /tmp/pub.pem
+          case "$MODE" in
+            sql)
+              jq -n --arg q "$SQL_IN" '{query: $q}' > /tmp/q.json
+              curl -sS -w '\nHTTP %{http_code}\n' -X POST "$API/database/query" \
+                -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json > /tmp/out.txt ;;
+            secrets)
+              curl -sS "$API/secrets" -H "Authorization: Bearer $TOKEN" | jq -r '.[].name' > /tmp/out.txt ;;
+            invoke)
+              # Calls a function with the cron secret read from Vault (never printed).
+              jq -n --arg q "select decrypted_secret as s from vault.decrypted_secrets where name='namaz_cron_secret'" '{query:$q}' > /tmp/q.json
+              CS=$(curl -sS -X POST "$API/database/query" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json | jq -r '.[0].s')
+              echo "::add-mask::$CS"
+              curl -sS -w '\nHTTP %{http_code}\n' -X POST "https://${REF}.supabase.co/functions/v1/${SQL_IN}" \
+                -H "x-cron-secret: $CS" -H "Content-Type: application/json" -d '{}' > /tmp/out.txt ;;
+            *) echo "unknown mode" > /tmp/out.txt ;;
+          esac
+          openssl rand -hex 32 > /tmp/k
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/out.txt -out /tmp/out.enc -pass file:/tmp/k
+          openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -in /tmp/k -out /tmp/k.enc
+          echo "=====KEY=====";  base64 -w0 /tmp/k.enc; echo
+          echo "=====DATA====="; base64 -w0 /tmp/out.enc; echo
+          echo "=====END====="
+          rm -f /tmp/k /tmp/out.txt
