@@ -9,12 +9,18 @@
 import { PRAYER_LABELS, addDays, computeDay, formatClock, renderTemplate, zonedDateString, zonedTimeToInstant } from "./prayerCore.js";
 import { jamaatTimesForDay, mosqueForDate } from "./jamaatCore.js";
 
-export const RULE_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
+export const RULE_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah", "iftar"];
+/** Admin sections (ওয়াক্ত pages), in menu order. */
+export const SECTIONS = RULE_PRAYERS;
+/** Sections that are prayers (Iftar is not: it has its own buttons and does not touch the tracker). */
+export const PRAYER_SECTIONS = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah"];
 export const RULE_TYPES = ["waqt", "jamaat"];
 export const RULE_CHANNELS = ["push", "email"];
-export const RULE_BUTTON_ACTIONS = ["prayed", "snooze", "link"];
+export const RULE_BUTTON_ACTIONS = ["prayed", "later", "snooze", "done", "link"];
+/** Button actions offered per section: prayers use পড়েছি/পড়ে নিব, Iftar uses ইফতার করেছি. */
+export const sectionButtonActions = (section) => (section === "iftar" ? ["done", "link"] : ["prayed", "later", "snooze", "link"]);
 export const ADHAN_PLAY = ["none", "first", "at_time", "all"];
-export const RULE_KINDS = ["rule_reminder", "rule_manual", "rule_test", "rule_snooze"];
+export const RULE_KINDS = ["rule_reminder", "rule_manual", "rule_test", "rule_snooze", "rule_followup"];
 /** Kinds the old per-user planner produces that admin rules replace. */
 export const LEGACY_REMINDER_KINDS = ["prayer_reminder", "jamaat_reminder", "nasihat", "jumuah"];
 export const DEFAULT_EMAIL_DAILY_LIMIT = 500;
@@ -44,10 +50,12 @@ export function normalizeRule(r = {}) {
     url: b?.action === "link" ? safeUrl(b?.url) : "",
     snooze_minutes: b?.action === "snooze" ? int(b?.snooze_minutes, 1, 120, DEFAULT_SNOOZE_MINUTES) : null,
   })).filter((b) => b.label && (b.action !== "link" || b.url));
+  const prayer = RULE_PRAYERS.includes(r.prayer) ? r.prayer : "fajr";
   return {
     id: r.id || null,
-    prayer: RULE_PRAYERS.includes(r.prayer) ? r.prayer : "fajr",
-    rule_type: RULE_TYPES.includes(r.rule_type) ? r.rule_type : "waqt",
+    prayer,
+    // Iftar follows the Maghrib waqt (sunset); it has no jamaat.
+    rule_type: prayer === "iftar" ? "waqt" : RULE_TYPES.includes(r.rule_type) ? r.rule_type : "waqt",
     channels: channels.length ? [...new Set(channels)] : ["push"],
     offset_minutes: int(r.offset_minutes, -240, 240, 0),
     repeat_count: int(r.repeat_count, 1, 30, 1),
@@ -81,6 +89,11 @@ export function validateRule(raw = {}) {
     if (b?.action === "link" && !safeUrl(b?.url)) errs.push(`"${b?.label || "বাটন"}"-এর লিংক সঠিক নয় (/namaz/… বা https://…)`);
   }
   if ((raw.buttons || []).length > 2) errs.push("সর্বোচ্চ ২টি বাটন");
+  if (raw.prayer === "iftar" && raw.rule_type === "jamaat") errs.push("ইফতারের মেসেজ শুধু ইফতারের (মাগরিবের) সময় থেকে হিসাব হয়");
+  const allowed = sectionButtonActions(raw.prayer);
+  for (const b of Array.isArray(raw.buttons) ? raw.buttons : []) {
+    if (b?.action && !allowed.includes(b.action)) errs.push(raw.prayer === "iftar" ? "ইফতারে \"পড়েছি/পড়ে নিব\" বাটন হয় না; \"ইফতার করেছি\" বা লিংক দিন" : "\"ইফতার করেছি\" বাটন শুধু ইফতারের জন্য");
+  }
   return errs;
 }
 
@@ -116,7 +129,40 @@ export function rulesForDay(rules = [], weekday) {
 }
 
 /** The waqt a rule follows ("jumuah" follows Dhuhr). */
-export const basePrayer = (prayer) => (prayer === "jumuah" ? "dhuhr" : prayer);
+export const basePrayer = (prayer) => (prayer === "jumuah" ? "dhuhr" : prayer === "iftar" ? "maghrib" : prayer);
+
+/** When a waqt ends (follow-ups stop then). Isha ends at the next day's Fajr; Iftar at Isha. */
+export function waqtEnd(prayerKey, times = {}, nextTimes = {}) {
+  const k = prayerKey === "jumuah" ? "dhuhr" : prayerKey;
+  const end = { fajr: times.sunrise, dhuhr: times.asr, asr: times.maghrib, maghrib: times.isha, isha: nextTimes.fajr, iftar: times.isha }[k];
+  return end instanceof Date && !Number.isNaN(end.getTime()) ? end : null;
+}
+
+/** Is a section's tab switched on? A missing row counts as on. */
+export function sectionEnabled(sections = [], section, channel) {
+  const row = (sections || []).find((x) => x.section === section && x.channel === channel);
+  return row ? row.is_enabled !== false : true;
+}
+
+/** Active rules whose section tab is on. */
+export function activeRulesFor(rules = [], sections = []) {
+  return (rules || []).filter((r) => r && r.is_active !== false
+    && (Array.isArray(r.channels) ? r.channels : []).some((c) => sectionEnabled(sections, r.prayer, c)));
+}
+
+/** "পড়ে নিব" follow-up times: every `interval` minutes, at most `count`, all before the waqt ends. */
+export function followupTimes({ now = new Date(), waqtEnd: end = null, count = 3, interval = 20 } = {}) {
+  const n = int(count, 1, 12, 3), gap = int(interval, 5, 180, 20);
+  const out = [];
+  for (let k = 1; k <= n; k++) {
+    const at = new Date(now.getTime() + k * gap * 60000);
+    if (end && at.getTime() >= new Date(end).getTime()) break;
+    out.push(at);
+  }
+  return out;
+}
+
+const isRamadanDate = (ramadan, date) => Boolean(ramadan?.enabled && ramadan.start_date && ramadan.end_date && date >= ramadan.start_date && date <= ramadan.end_date);
 
 /**
  * Queue rows for one user from the admin's rules, inside
@@ -127,7 +173,7 @@ export const basePrayer = (prayer) => (prayer === "jumuah" ? "dhuhr" : prayer);
  * @param {any} opts
  * @returns {any[]}
  */
-export function planRuleJobsForUser(adhan, { user, prefs, rules = [], channels = [], location, settings = {}, overrides = [], mosque = null, calendar = [], jamaatOptOut = false, now = new Date(), lookaheadHours = 6, graceMinutes = 2 }) {
+export function planRuleJobsForUser(adhan, { user, prefs, rules = [], channels = [], location, settings = {}, overrides = [], mosque = null, calendar = [], jamaatOptOut = false, sections = [], ramadan = {}, now = new Date(), lookaheadHours = 6, graceMinutes = 2 }) {
   if (!location || !channels.length) return [];
   const tz = settings?.timezone_override || location.timezone || BD_TZ;
   const from = now.getTime() - graceMinutes * 60000;
@@ -138,12 +184,20 @@ export function planRuleJobsForUser(adhan, { user, prefs, rules = [], channels =
   for (const date of [addDays(today, -1), today, addDays(today, 1)]) {
     const [y, m, d] = date.split("-").map(Number);
     const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-    const dayRules = rulesForDay(rules, weekday);
+    // Iftar: only in Ramadan, and only for users who allowed Iftar reminders.
+    const dayRules = rulesForDay(activeRulesFor(rules, sections), weekday)
+      .filter((r) => r.prayer !== "iftar" || (isRamadanDate(ramadan, date) && prefs?.iftar_enabled));
     if (!dayRules.length) continue;
-    const times = computeDay(adhan, {
-      latitude: location.latitude, longitude: location.longitude, date, settings, overrides, timeZone: tz,
+    const dayOpts = (dt) => ({
+      latitude: location.latitude, longitude: location.longitude, date: dt, settings, overrides, timeZone: tz,
       locationKey: location.location_key || null,
     });
+    const times = computeDay(adhan, dayOpts(date));
+    let nextTimes = null;
+    const endOf = (key) => {
+      if (key === "isha" && !nextTimes) nextTimes = computeDay(adhan, dayOpts(addDays(date, 1)));
+      return waqtEnd(key, times, nextTimes || {});
+    };
     const dayMosque = mosqueForDate(mosque, calendar, date);
     const jt = dayMosque ? jamaatTimesForDay({ times, date, timeZone: tz, weekday, custom: {}, mosque: dayMosque }) : {};
     for (const raw of dayRules) {
@@ -153,9 +207,10 @@ export function planRuleJobsForUser(adhan, { user, prefs, rules = [], channels =
       if (rule.rule_type === "waqt") base = times[prayer] || null;
       else if (!jamaatOptOut) base = jt[prayer] || null;
       if (!base) continue;
-      const chans = rule.channels.filter((c) => channels.includes(c));
+      const chans = rule.channels.filter((c) => channels.includes(c) && sectionEnabled(sections, rule.prayer, c));
       if (!chans.length) continue;
       const place = (rule.rule_type === "jamaat" && dayMosque?.name) || location.label || location.city || "";
+      const end = endOf(rule.prayer);
       ruleOffsets(rule).forEach((minutes, i) => {
         const at = new Date(base.getTime() + minutes * 60000);
         const t = at.getTime();
@@ -169,7 +224,10 @@ export function planRuleJobsForUser(adhan, { user, prefs, rules = [], channels =
             payload: {
               rule_id: rule.id, version: rule.version, prayer, prayer_key: rule.prayer, rule_type: rule.rule_type,
               date, timezone: tz, prayer_time: base.toISOString(), minutes, step: i + 1, total: rule.repeat_count,
-              location: place, language: lang, tag: `rule:${date}:${prayer}`,
+              location: place, language: lang, tag: `rule:${date}:${rule.prayer}`,
+              ...(end ? { waqt_end: end.toISOString() } : {}),
+              // Same rule, day and minute = the same message, whatever the version: never sent twice.
+              dedupe: `${rule.id}:${date}:${minutes}`,
               ...(adhanOn ? { adhan: true, adhan_url: rule.adhan_audio_url || null } : {}),
             },
           });
@@ -187,7 +245,7 @@ export function ruleVars(payload = {}, lang = "bn") {
   const minutes = Math.abs(Number(p.minutes) || 0);
   const labelKey = p.prayer_key === "jumuah" ? "jumuah" : p.prayer;
   return {
-    prayer: PRAYER_LABELS[lang]?.[labelKey] || PRAYER_LABELS.bn[labelKey] || "",
+    prayer: p.prayer_key === "iftar" ? (lang === "en" ? "Iftar" : "ইফতার") : (PRAYER_LABELS[lang]?.[labelKey] || PRAYER_LABELS.bn[labelKey] || ""),
     time: p.prayer_time ? formatClock(new Date(p.prayer_time), p.timezone || BD_TZ, locale) : "",
     minutes: new Intl.NumberFormat(locale).format(minutes),
     location: p.location || "",
@@ -205,19 +263,27 @@ const absUrl = (siteUrl, u) => (u && u.startsWith("/") ? `${siteUrl}${u}` : u);
  * unsubscribeUrl: one-click "stop emails" link.
  * Returns { title, body, subject, html, text, buttons:[{label, action, href}] }.
  */
-export function renderRuleMessage(rawRule, payload = {}, { siteUrl = "", actionUrls = {}, unsubscribeUrl = "", manageUrl = "" } = {}) {
-  const rule = normalizeRule(rawRule);
+export function renderRuleMessage(rawRule, payload = {}, { siteUrl = "", actionUrls = {}, unsubscribeUrl = "", manageUrl = "", section = null } = {}) {
+  const base = normalizeRule(rawRule);
+  // "পড়ে নিব" follow-ups use the section's own follow-up text (the rule's text when empty).
+  const rule = payload?.followup && section ? {
+    ...base,
+    title: str(section.followup_title, 120) || base.title,
+    body: str(section.followup_body, 1000) || base.body,
+    nasihat: str(section.followup_nasihat, 2000) || base.nasihat,
+    email_subject: str(section.followup_email_subject, 160) || base.email_subject,
+  } : base;
   const lang = payload?.language === "en" ? "en" : "bn";
   const vars = ruleVars(payload, lang);
   const title = renderTemplate(rule.title, vars) || "আল আহসান নামাজ পোর্টাল";
   const body = renderTemplate(rule.body, vars);
   const nasihat = renderTemplate(rule.nasihat, vars);
   const subject = renderTemplate(rule.email_subject, vars) || title;
-  const buttons = rule.buttons.map((b) => ({
+  const buttons = rule.buttons.filter((b) => !(payload?.followup && b.action === "later")).map((b) => ({
     label: b.label, action: b.action, snooze_minutes: b.snooze_minutes,
     href: b.action === "link" ? absUrl(siteUrl, b.url) : (actionUrls[b.action] || ""),
   })).filter((b) => b.href);
-  const btnHtml = buttons.map((b) => `<a href="${esc(b.href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 18px;border-radius:8px;background:${b.action === "prayed" ? "#15803d" : "#C9A227"};color:#fff;text-decoration:none;font-weight:600">${esc(b.label)}</a>`).join("");
+  const btnHtml = buttons.map((b) => `<a href="${esc(b.href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 18px;border-radius:8px;background:${b.action === "prayed" || b.action === "done" ? "#15803d" : "#C9A227"};color:#fff;text-decoration:none;font-weight:600">${esc(b.label)}</a>`).join("");
   const para = (s) => esc(s).replace(/\n/g, "<br>");
   const html = `<!doctype html><html lang="bn"><body style="margin:0;background:#f6f7f9;font-family:'Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#1f2937">
 <div style="max-width:560px;margin:0 auto;padding:20px">
@@ -249,6 +315,8 @@ export function rulePushActions(rule, payload = {}, { adhanUrl = "", respondToke
   r.buttons.forEach((b, i) => {
     if (actions.length >= 2) return;
     if (b.action === "link") { const id = `link${i}`; actions.push({ action: id, title: b.label }); links[id] = b.url; }
+    // "পড়ে নিব" on a follow-up would only restart the follow-ups: drop it there.
+    else if (b.action === "later" && payload?.followup) return;
     else if (respondTokens[b.action]) { actions.push({ action: b.action, title: b.label }); respond[b.action] = respondTokens[b.action]; }
   });
   return { actions, links, respond };
@@ -274,7 +342,7 @@ export function emailLimit(settings = {}) {
 }
 
 // ---------- signed one-tap links (prayed / snooze / unsubscribe) ----------
-export const RULE_TOKEN_ACTIONS = ["prayed", "snooze", "unsubscribe"];
+export const RULE_TOKEN_ACTIONS = ["prayed", "snooze", "later", "done", "unsubscribe"];
 export const ruleTokenMessage = ({ u, d, p, a, r, e }) => `rule.v1.${u}.${d}.${p}.${a}.${r}.${e}`;
 const b64url = (buf) => {
   let s = "";

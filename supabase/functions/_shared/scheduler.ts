@@ -6,7 +6,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import { enqueue, healthLog, platformSettings } from "./server.ts";
 import { enabledChannels, planAnnouncementJobs, planUserJobs } from "./notifyCore.js";
 import { jamaatPolicy, pickMosque } from "./jamaatCore.js";
-import { LEGACY_REMINDER_KINDS, planRuleJobsForUser } from "./ruleCore.js";
+import { LEGACY_REMINDER_KINDS, activeRulesFor, planRuleJobsForUser } from "./ruleCore.js";
 
 const PAGE = 500;
 
@@ -67,20 +67,28 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
   const defaultLoc = settings.default_location || null;
   const defaultCalc = settings.default_calculation || {};
   const policy = jamaatPolicy(settings.jamaat_reminders);
-  const [{ data: overrides }, { data: mosques }, { data: rules }] = await Promise.all([
+  const [{ data: overrides }, { data: mosques }, { data: ruleRows }, { data: sections }] = await Promise.all([
     db.from("prayer_time_overrides").select("*").eq("is_active", true),
     db.from("mosques").select("id,name,jamaat_times,adhan_times,is_default").eq("is_active", true),
     db.from("notification_rules").select("*").eq("is_active", true),
+    db.from("notification_sections").select("*"),
   ]);
+  // Only messages whose section tab is on count.
+  const rules = activeRulesFor(ruleRows || [], sections || []);
+  const prayerRules = rules.filter((r: any) => r.prayer !== "iftar");
+  const iftarRules = rules.filter((r: any) => r.prayer === "iftar");
   const day = (n: number) => new Date(now.getTime() + n * 86400000).toISOString().slice(0, 10);
   const { data: calendar } = await db.from("mosque_jamaat_calendar").select("mosque_id,jamaat_date,jamaat_times,adhan_times,note")
     .gte("jamaat_date", day(-2)).lte("jamaat_date", day(2));
 
   // Admin rules replace the older per-user reminders as soon as one rule is on.
-  const rulesMode = (rules || []).length > 0;
-  if (rulesMode) {
+  // Iftar messages alone do not switch the prayer reminders over; they only replace the old Iftar reminder.
+  const rulesMode = prayerRules.length > 0;
+  const iftarMode = iftarRules.length > 0;
+  const replaced = [...(rulesMode ? LEGACY_REMINDER_KINDS : []), ...(iftarMode ? ["iftar"] : [])];
+  if (replaced.length) {
     await db.from("notification_jobs").update({ status: "cancelled", last_error: "অ্যাডমিনের নিয়ম চালু হওয়ায় পুরনো রিমাইন্ডার বাতিল" })
-      .in("status", ["pending", "retry"]).in("kind", LEGACY_REMINDER_KINDS);
+      .in("status", ["pending", "retry"]).in("kind", replaced);
   }
 
   let planned = 0, inserted = 0, users = 0;
@@ -113,21 +121,27 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
         // their mosque, or the admin's default mosque.
         const mosque = pickMosque(jpRow, mosques || []);
         rows.push(...planRuleJobsForUser(adhan, {
-          user, prefs: p, rules: rules || [], channels, location: loc, settings: cs, overrides: overrides || [],
+          user, prefs: p, rules, sections: sections || [], ramadan, channels, location: loc, settings: cs, overrides: overrides || [],
           mosque, calendar: calendar || [], jamaatOptOut: jpRow ? jpRow.enabled === false : false, now, lookaheadHours: lookahead,
         }));
-        // Sehri / Iftar (Ramadan) stay with the user's own switches.
+        // Sehri (and Iftar while no Iftar message is on) stay with the user's own switches.
         rows.push(...planUserJobs(adhan, {
           user, prefs: p, jamaat: null, policy, mosque: null, calendar: [], location: loc, settings: cs, overrides: overrides || [],
           global, ramadan, now, lookaheadHours: lookahead, channels,
-        }).filter((r: any) => r.kind === "sehri" || r.kind === "iftar"));
+        }).filter((r: any) => r.kind === "sehri" || (r.kind === "iftar" && !iftarMode)));
       } else {
         const jamaat = jpRow?.enabled ? jpRow : null;
         const mosque = jamaat ? pickMosque(jamaat, mosques || []) : null;
         rows.push(...planUserJobs(adhan, {
           user, prefs: p, jamaat, policy, mosque, calendar: calendar || [], location: loc, settings: cs, overrides: overrides || [],
           global, ramadan, now, lookaheadHours: lookahead, channels,
-        }));
+        }).filter((r: any) => !(iftarMode && r.kind === "iftar")));
+        if (iftarMode) {
+          rows.push(...planRuleJobsForUser(adhan, {
+            user, prefs: p, rules: iftarRules, sections: sections || [], ramadan, channels, location: loc, settings: cs,
+            overrides: overrides || [], now, lookaheadHours: lookahead,
+          }));
+        }
       }
       users++;
     }
@@ -137,6 +151,6 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
   }
 
   inserted += await planDueAnnouncements(db, now);
-  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${rulesMode ? `, rules ${(rules || []).length}` : ""}`, { users, planned, inserted, lookahead, rules: (rules || []).length });
-  return { ok: true, users, planned, inserted, rulesMode };
+  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${rules.length ? `, rules ${rules.length}` : ""}`, { users, planned, inserted, lookahead, rules: rules.length });
+  return { ok: true, users, planned, inserted, rulesMode, iftarMode };
 }

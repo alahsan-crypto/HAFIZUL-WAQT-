@@ -6,7 +6,8 @@ import { prayerLabel } from "../lib/format";
 
 /**
  * Landing page for admin-rule email buttons: "পড়েছি" (marks the prayer in the
- * tracker), "পরে মনে করান" (snooze) and "ইমেইল বন্ধ করুন" (unsubscribe).
+ * tracker), "পড়ে নিব" (follow-ups until the waqt ends), "পরে মনে করান"
+ * (snooze), "ইফতার করেছি" and "ইমেইল বন্ধ করুন" (unsubscribe).
  * The link carries a signed token, so no login is needed.
  */
 const RuleAction = () => {
@@ -27,11 +28,11 @@ const RuleAction = () => {
   }, [supabase]);
 
   if (!fields.s || !fields.a) return <Notice tone="red">লিংকটি সঠিক নয়।</Notice>;
-  const heading = fields.a === "unsubscribe" ? "📭 ইমেইল বন্ধ" : fields.a === "snooze" ? "⏰ পরে মনে করানো" : "🤲 নামাজ পড়া হয়েছে";
+  const heading = { unsubscribe: "📭 ইমেইল বন্ধ", snooze: "⏰ পরে মনে করানো", later: "⏰ পড়ে নিব", done: "🌙 ইফতার করেছি" }[fields.a] || "🤲 নামাজ পড়া হয়েছে";
   return (
     <Card className="mx-auto max-w-lg text-center">
       <h2 className="text-xl font-bold">{heading}</h2>
-      {fields.p && fields.p !== "-" && <p className="mt-1 text-sm text-gray-500">{prayerLabel(fields.p, "bn")} · {fields.d}</p>}
+      {fields.p && fields.p !== "-" && fields.a !== "done" && <p className="mt-1 text-sm text-gray-500">{prayerLabel(fields.p, "bn")} · {fields.d}</p>}
       {state.status === "busy" && <div className="py-6"><Spinner /></div>}
       {state.status === "error" && <div className="mt-4"><Notice tone="red">{state.message || "লিংকের মেয়াদ শেষ বা সমস্যা হয়েছে। ট্র্যাকার থেকে নিজে চিহ্ন দিন।"}</Notice></div>}
       {state.status === "done" && <div className="mt-4"><Notice tone="green">{state.message}</Notice></div>}
