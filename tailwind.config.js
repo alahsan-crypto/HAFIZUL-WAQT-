@@ -6,8 +6,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: "#4A90E2",
-        secondary: "#FF7E47",
+        // The whole site uses two colours: this brand blue (editable in Admin) and white.
+        primary: "rgb(var(--site-primary-rgb, 74 144 226) / <alpha-value>)",
+        secondary: "#1E5FAF",
         DarkGray: "#333333",
         BgColor: "#F7FAFC",
         BtnHover: "#3A76C1",

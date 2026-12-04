@@ -115,7 +115,7 @@ export default function AnnouncementsAdmin() {
                   </div>
                   {waiting && <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => edit(a)}>এডিট</Button>}
                   {waiting && <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => sendNow(a)}><FiSend aria-hidden /> এখনই পাঠান</Button>}
-                  {waiting && <Button variant="ghost" className="!min-h-0 !py-1 text-xs text-amber-700" onClick={() => cancel(a)}>বাতিল</Button>}
+                  {waiting && <Button variant="ghost" className="!min-h-0 !py-1 text-xs text-blue-700" onClick={() => cancel(a)}>বাতিল</Button>}
                   {Object.keys(h).length > 0 && <Button variant="ghost" className="!min-h-0 !py-1 text-xs" onClick={() => setOpen(open === a.id ? null : a.id)}>ইতিহাস</Button>}
                   <Button variant="ghost" className="!min-h-0 !py-1 text-xs text-red-600" aria-label="মুছুন" onClick={() => remove(a)}><FiX aria-hidden /></Button>
                 </div>

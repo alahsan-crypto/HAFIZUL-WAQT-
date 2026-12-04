@@ -10,10 +10,10 @@ export const OLD_ADMIN_PATHS = {
  *  খসড়া = not published; ইঞ্জিন পাঠাবে = published + notify_users; হাতে পাঠাব = published, no auto-notify. */
 export function annState(a, now = new Date()) {
   if (a.cancelled_at) return ["বাতিল", "text-gray-500"];
-  if (a.notified_at) return ["পাঠানো হয়েছে", "text-green-600"];
+  if (a.notified_at) return ["পাঠানো হয়েছে", "text-blue-600"];
   if (!a.is_published) return ["খসড়া", "text-gray-500"];
   if (!a.notify_users) return ["হাতে পাঠানোর অপেক্ষায়", "text-blue-600"];
-  return new Date(a.starts_at) > now ? ["নির্ধারিত (ইঞ্জিন পাঠাবে)", "text-[#C9A227]"] : ["এক মিনিটের মধ্যে যাবে", "text-blue-600"];
+  return new Date(a.starts_at) > now ? ["নির্ধারিত (ইঞ্জিন পাঠাবে)", "text-primary"] : ["এক মিনিটের মধ্যে যাবে", "text-blue-600"];
 }
 export const modeOf = (a) => (!a.is_published ? "draft" : a.notify_users ? "auto" : "manual");
 export const modeColumns = (mode) => ({ is_published: mode !== "draft", notify_users: mode === "auto" });

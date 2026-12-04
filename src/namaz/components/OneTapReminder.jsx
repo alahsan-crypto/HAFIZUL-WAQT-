@@ -30,7 +30,7 @@ const OneTapReminder = ({ jamaat }) => {
 
   const shell = (children, tone = "blue") => (
     <Card className={tone === "green"
-      ? "border-green-300 bg-green-50/60 dark:border-green-700 dark:bg-green-900/20"
+      ? "border-blue-300 bg-blue-50/60 dark:border-blue-700 dark:bg-blue-900/20"
       : "border-primary/40 bg-gradient-to-br from-blue-50 to-white dark:from-slate-800 dark:to-slate-900"}>
       <div className="flex flex-wrap items-center justify-between gap-3">{children}</div>
     </Card>
@@ -99,7 +99,7 @@ const OneTapReminder = ({ jamaat }) => {
 
   return shell(<>
     <div className="min-w-0 flex-1">
-      <p className="font-semibold text-green-800 dark:text-green-200">{L("রিমাইন্ডার চালু আছে", "Reminders are on")}</p>
+      <p className="font-semibold text-blue-800 dark:text-blue-200">{L("রিমাইন্ডার চালু আছে", "Reminders are on")}</p>
       <p className="text-sm text-gray-600 dark:text-slate-300">
         {mosque ? `${mosque.name} · ` : ""}{promise}
         {!mosque && <> {L("রিমাইন্ডার পেজ থেকে আপনার মসজিদ বেছে নিন।", "Pick your mosque on the Reminders page.")}</>}

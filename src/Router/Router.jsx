@@ -1,100 +1,60 @@
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
 import AboutUs from "../Pages/AboutUs";
 import Contact from "../Pages/Contact";
-import Dashboard from "../Pages/Dashboard";
-import ForgotPassword from "../Pages/ForgotPassword";
 import Home from "../Pages/Home";
-import Login from "../Pages/Login";
 import NotFound from "../Pages/NotFound";
-import Profile from "../Pages/Profile";
-import Register from "../Pages/Register";
-import UpdateProfile from "../Pages/UpdateProfile";
-import PrivateRoute from "./PrivateRoute";
 import AdminRoute from "./AdminRoute";
-import AdminSettings from "../Pages/AdminSettings";
 import { namazRoute } from "../namaz/routes";
+
+// The site content editor is only for the admin; load it on demand.
+const AdminSettings = lazy(() => import("../Pages/AdminSettings"));
+
+const Loading = () => (
+  <div className="flex min-h-[40vh] items-center justify-center">
+    <span className="loading loading-dots loading-lg text-primary"></span>
+  </div>
+);
+
+// Old addresses from the donation website and the removed password login keep working.
+const redirect = (path, to) => ({ path, element: <Navigate to={to} replace /> });
 
 const router = createBrowserRouter(
   [
     {
       path: "/",
-      element: <MainLayout></MainLayout>,
+      element: <MainLayout />,
       errorElement: <NotFound />,
       children: [
+        { path: "/", element: <Home /> },
+        { path: "about", element: <AboutUs /> },
+        { path: "contact", element: <Contact /> },
         {
-          path: "/",
-          element: <Home></Home>,
-        },
-        {
-          path: "campaigns",
-          element: <Navigate to="/namaz/calendar" replace />,
-        },
-        {
-          path: "donate",
-          element: <Navigate to="/namaz" replace />,
-        },
-        {
-          path: "how-to-help",
-          element: <Navigate to="/namaz" replace />,
-        },
-        {
-          path: "details/:id",
-          element: <Navigate to="/namaz" replace />,
-        },
-        {
-          path: "about",
-          element: <AboutUs />,
-        },
-        {
-          path: "contact",
-          element: <Contact />,
-        },
-        {
-          path: "profile",
-          element: (
-            <PrivateRoute>
-              <Profile />
-            </PrivateRoute>
-          ),
-        },
-        {
-          path: "/admin",
+          path: "admin",
           element: (
             <AdminRoute>
-              <AdminSettings />
+              <Suspense fallback={<Loading />}>
+                <AdminSettings />
+              </Suspense>
             </AdminRoute>
           ),
         },
-        {
-          path: "/dashboard",
-          element: (
-            <PrivateRoute>
-              <Dashboard></Dashboard>
-            </PrivateRoute>
-          ),
-        },
-        {
-          path: "/update-profile",
-          element: (
-            <PrivateRoute>
-              <UpdateProfile></UpdateProfile>
-            </PrivateRoute>
-          ),
-        },
-        {
-          path: "/login",
-          element: <Login></Login>,
-        },
-        {
-          path: "/forgot-password",
-          element: <ForgotPassword></ForgotPassword>,
-        },
-        {
-          path: "/register",
-          element: <Register></Register>,
-        },
+        redirect("login", "/namaz/login"),
+        redirect("register", "/namaz/register"),
+        redirect("forgot-password", "/namaz/forgot-password"),
+        redirect("profile", "/namaz/profile"),
+        redirect("update-profile", "/namaz/profile"),
+        redirect("dashboard", "/namaz/profile"),
+        redirect("campaigns", "/namaz/calendar"),
+        redirect("donate", "/namaz"),
+        redirect("how-to-help", "/namaz"),
+        redirect("details/:id", "/namaz"),
+        redirect("how-it-works", "/"),
+        redirect("namaz/jamaat-calendar", "/namaz/jamaat"),
+        redirect("qibla", "/namaz/jamaat"),
         namazRoute,
+        { path: "*", element: <NotFound embedded /> },
       ],
     },
   ],

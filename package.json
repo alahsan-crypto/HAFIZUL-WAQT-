@@ -1,7 +1,7 @@
 {
-  "name": "ab-clothing-donation",
+  "name": "alahsan-namaz-portal",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,21 +12,16 @@
     "test:db": "bash supabase/tests/run_db_tests.sh"
   },
   "dependencies": {
-    "@netlify/blobs": "^11.1.11",
-    "@netlify/identity": "^2.0.1",
     "@supabase/supabase-js": "^2.119.2",
     "adhan": "^4.4.3",
     "aos": "^2.3.4",
     "localforage": "^1.10.0",
-    "match-sorter": "^8.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-helmet": "^6.1.0",
     "react-hot-toast": "^2.4.1",
     "react-icons": "^5.3.0",
     "react-router-dom": "^6.28.0",
-    "react-snowfall": "^2.1.1",
-    "sort-by": "^1.2.0",
     "swiper": "^11.1.15"
   },
   "devDependencies": {
@@ -48,5 +43,6 @@
     "tailwindcss": "^3.4.15",
     "vite": "^5.4.10",
     "vitest": "^2.1.9"
-  }
+  },
+  "description": "আল-আহসান নামাজ পোর্টাল: নামাজের সময়, জামাত, ট্র্যাকার ও রিমাইন্ডার"
 }

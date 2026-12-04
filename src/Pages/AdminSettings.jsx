@@ -1,11 +1,11 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { AuthContext } from "../context/AuthProvider";
-import { DEFAULT_BRANDING, useBranding } from "../context/BrandingContext";
-import { API_BASE as API } from "../utils/apiConfig";
+import { useBranding } from "../context/BrandingContext";
 import { FaClock, FaMosque, FaBell, FaUserShield, FaExternalLinkAlt } from "react-icons/fa";
+import ContactMessages from "../components/admin/ContactMessages";
+import { compressImage } from "../utils/compressImage";
 
 const tabs = [
   ["overview", "১. সাইট পরিচিতি ও থিম"],
@@ -17,83 +17,79 @@ const tabs = [
   ["testimonials", "৭. মানুষের অভিজ্ঞতা ও রিভিউ"],
   ["faqs", "৮. সাধারণ জিজ্ঞাসা (FAQ)"],
   ["contact", "৯. যোগাযোগ ও সোশ্যাল লিংক"],
-  ["namazAdmin", "১০. নামাজ পোর্টাল কনসোল"],
+  ["messages", "১০. যোগাযোগের বার্তা"],
+  ["namazAdmin", "১১. নামাজ পোর্টাল কনসোল"],
 ];
 
+const nextId = (list) => (list.length ? Math.max(...list.map((x) => Number(x.id) || 0)) : 0) + 1;
+
 const AdminSettings = () => {
-  const { user } = useContext(AuthContext);
-  const { settings, saveSettings } = useBranding();
+  const { settings, saveSettings, reloadSettings } = useBranding();
   const [section, setSection] = useState("overview");
-  const [form, setForm] = useState({ ...DEFAULT_BRANDING, ...settings });
+  const [form, setFormState] = useState(settings);
   const [busy, setBusy] = useState(false);
+  const dirty = useRef(false);
   const inputClass = "mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 outline-primary";
 
-  const refresh = useCallback(async () => {
-    try {
-      const authHeaders = {};
-      if (user?.token) {
-        authHeaders["Authorization"] = `Bearer ${user.token}`;
-      }
+  // Every edit marks the form as changed, so a background refresh never overwrites it.
+  const setForm = (next) => {
+    dirty.current = true;
+    setFormState(next);
+  };
 
-      const response = await fetch(`${API}?action=admin-data`, {
-        headers: authHeaders,
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.settings && typeof data.settings === "object") {
-          setForm((current) => ({ ...current, ...DEFAULT_BRANDING, ...data.settings }));
-        }
-      }
-    } catch (e) {
-      console.warn("Could not fetch remote admin data:", e);
-    }
-  }, [user]);
+  // Load the latest saved content from the server when the page opens.
+  useEffect(() => {
+    reloadSettings().catch(() => toast.error("সার্ভার থেকে সর্বশেষ তথ্য আনা যায়নি; ক্যাশ থেকে দেখানো হচ্ছে।"));
+  }, [reloadSettings]);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    setForm((current) => ({ ...DEFAULT_BRANDING, ...settings, ...current }));
+    if (!dirty.current) setFormState(settings);
   }, [settings]);
 
-  const handleImageUpload = (file, callback) => {
+  // Warn before leaving with unsaved changes.
+  useEffect(() => {
+    const warn = (e) => {
+      if (dirty.current) { e.preventDefault(); e.returnValue = ""; }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  // Uploaded pictures are resized and compressed in the browser before saving.
+  const handleImageUpload = async (file, callback) => {
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      toast.error("ছবির আকার ৩ মেগাবাইটের নিচে হতে হবে।");
+    if (!file.type.startsWith("image/")) {
+      toast.error("শুধু ছবি (JPG, PNG, WebP) আপলোড করা যাবে।");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        callback(reader.result);
-        toast.success("ছবি লোড হয়েছে। পরিবর্তন স্থায়ী করতে সংরক্ষণ করুন।");
-      }
-    };
-    reader.onerror = () => toast.error("ছবি রিড করা যায়নি।");
-    reader.readAsDataURL(file);
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("ছবির আকার ১০ মেগাবাইটের নিচে হতে হবে।");
+      return;
+    }
+    try {
+      const dataUrl = await compressImage(file);
+      callback(dataUrl);
+      toast.success("ছবি যুক্ত হয়েছে। পরিবর্তন স্থায়ী করতে সংরক্ষণ করুন।");
+    } catch {
+      toast.error("ছবিটি পড়া যায়নি। অন্য ছবি চেষ্টা করুন।");
+    }
   };
 
   const updateNested = (parent, field, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [parent]: {
-        ...(prev[parent] || {}),
-        [field]: value,
-      },
-    }));
+    setForm({ ...form, [parent]: { ...(form[parent] || {}), [field]: value } });
   };
 
   const handleSaveSettings = async (e) => {
     e?.preventDefault();
     try {
       setBusy(true);
-      await saveSettings(form);
-      toast.success("সেটিংস সফলভাবে সংরক্ষিত হয়েছে!");
+      const saved = await saveSettings(form);
+      dirty.current = false;
+      setFormState(saved);
+      toast.success("সংরক্ষিত হয়েছে। সাইটে এখনই দেখা যাবে।");
     } catch (err) {
       console.error(err);
-      toast.error("সেটিংস সংরক্ষণ ব্যর্থ হয়েছে: " + (err.message || "অজ্ঞাত সমস্যা"));
+      toast.error("সংরক্ষণ ব্যর্থ হয়েছে: " + (err.message || "অজ্ঞাত সমস্যা"));
     } finally {
       setBusy(false);
     }
@@ -135,6 +131,7 @@ const AdminSettings = () => {
         <div className="flex gap-2 overflow-x-auto pb-2 border-b border-gray-200">
           {tabs.map(([id, label]) => (
             <button
+              type="button"
               key={id}
               onClick={() => setSection(id)}
               className={`px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition ${
@@ -339,11 +336,11 @@ const AdminSettings = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600">লোকেশন ও সেটিংস মেনু</label>
+                <label className="block text-xs font-semibold text-gray-600">রিপোর্ট মেনু</label>
                 <input
                   type="text"
-                  value={form.navSettingsText || ""}
-                  onChange={(e) => setForm({ ...form, navSettingsText: e.target.value })}
+                  value={form.navReportText || ""}
+                  onChange={(e) => setForm({ ...form, navReportText: e.target.value })}
                   className={inputClass}
                 />
               </div>
@@ -402,7 +399,7 @@ const AdminSettings = () => {
                       ...slides,
                       {
                         id: newId,
-                        image: "/slide-1.webp",
+                        image: "",
                         heading: "নতুন স্লাইড",
                         description: "স্লাইডের বিবরণ লিখুন।",
                         buttonLabel: "আজকের সময়",
@@ -428,7 +425,7 @@ const AdminSettings = () => {
                         const updated = form.heroSlides.filter((_, i) => i !== idx);
                         setForm({ ...form, heroSlides: updated });
                       }}
-                      className="text-red-500 text-xs hover:underline"
+                      className="text-primary text-xs hover:underline"
                     >
                       মুছে ফেলুন
                     </button>
@@ -568,7 +565,7 @@ const AdminSettings = () => {
             <h2 className="text-xl font-bold text-gray-900">৪. উদ্যোক্তা ও নির্বাহী টিম</h2>
 
             <div className="space-y-4">
-              {((form.about?.teamMembers || form.teamMembers) || []).map((m, idx) => (
+              {(form.about?.teamMembers || []).map((m, idx) => (
                 <div key={m.id || idx} className="p-4 border border-gray-200 rounded-xl grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
                     <label className="text-xs font-semibold text-gray-600">নাম</label>
@@ -576,7 +573,7 @@ const AdminSettings = () => {
                       type="text"
                       value={m.name || ""}
                       onChange={(e) => {
-                        const members = [...((form.about?.teamMembers || form.teamMembers) || [])];
+                        const members = [...(form.about?.teamMembers || [])];
                         members[idx] = { ...m, name: e.target.value };
                         updateNested("about", "teamMembers", members);
                       }}
@@ -589,7 +586,7 @@ const AdminSettings = () => {
                       type="text"
                       value={m.role || ""}
                       onChange={(e) => {
-                        const members = [...((form.about?.teamMembers || form.teamMembers) || [])];
+                        const members = [...(form.about?.teamMembers || [])];
                         members[idx] = { ...m, role: e.target.value };
                         updateNested("about", "teamMembers", members);
                       }}
@@ -602,16 +599,64 @@ const AdminSettings = () => {
                       type="text"
                       value={m.bio || ""}
                       onChange={(e) => {
-                        const members = [...((form.about?.teamMembers || form.teamMembers) || [])];
+                        const members = [...(form.about?.teamMembers || [])];
                         members[idx] = { ...m, bio: e.target.value };
                         updateNested("about", "teamMembers", members);
                       }}
                       className={inputClass}
                     />
                   </div>
+                  <div className="md:col-span-3 flex flex-wrap items-end gap-3">
+                    {m.image && <img src={m.image} alt={m.name || "সদস্য"} className="h-14 w-14 rounded-full object-cover border border-gray-200" />}
+                    <div className="flex-1 min-w-[220px]">
+                      <label className="text-xs font-semibold text-gray-600">ছবির লিংক (https://…) অথবা আপলোড</label>
+                      <input
+                        type="url"
+                        value={m.image && !m.image.startsWith("data:") ? m.image : ""}
+                        placeholder={m.image?.startsWith("data:") ? "আপলোড করা ছবি" : "https://"}
+                        onChange={(e) => {
+                          const members = [...(form.about?.teamMembers || [])];
+                          members[idx] = { ...m, image: e.target.value };
+                          updateNested("about", "teamMembers", members);
+                        }}
+                        className={inputClass}
+                      />
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      aria-label="সদস্যের ছবি আপলোড"
+                      className="file-input file-input-bordered file-input-sm"
+                      onChange={(e) => handleImageUpload(e.target.files[0], (data) => {
+                        const members = [...(form.about?.teamMembers || [])];
+                        members[idx] = { ...m, image: data };
+                        updateNested("about", "teamMembers", members);
+                      })}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost text-primary"
+                      onClick={() => updateNested("about", "teamMembers", (form.about?.teamMembers || []).filter((_, i) => i !== idx))}
+                    >
+                      মুছুন
+                    </button>
+                  </div>
                 </div>
               ))}
+              {(form.about?.teamMembers || []).length === 0 && (
+                <p className="text-sm text-gray-500">এখনো কোনো সদস্য নেই। নিচের বোতাম দিয়ে যোগ করুন; সদস্য না থাকলে ‘আমাদের সম্পর্কে’ পাতায় টিম অংশটি দেখানো হয় না।</p>
+              )}
             </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline border-primary text-primary"
+              onClick={() => {
+                const members = form.about?.teamMembers || [];
+                updateNested("about", "teamMembers", [...members, { id: nextId(members), name: "", role: "", bio: "", image: "" }]);
+              }}
+            >
+              + নতুন সদস্য যোগ করুন
+            </button>
 
             <button
               type="submit"
@@ -797,6 +842,19 @@ const AdminSettings = () => {
                     </div>
                   </div>
                   <div>
+                    <label className="text-xs font-semibold text-gray-600">শিরোনাম</label>
+                    <input
+                      type="text"
+                      value={item.title || ""}
+                      onChange={(e) => {
+                        const items = [...(form.testimonials?.items || [])];
+                        items[idx] = { ...item, title: e.target.value };
+                        updateNested("testimonials", "items", items);
+                      }}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
                     <label className="text-xs font-semibold text-gray-600">মতামত</label>
                     <textarea
                       rows={2}
@@ -809,9 +867,28 @@ const AdminSettings = () => {
                       className={inputClass}
                     />
                   </div>
+                  <div className="text-end">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost text-primary"
+                      onClick={() => updateNested("testimonials", "items", (form.testimonials?.items || []).filter((_, i) => i !== idx))}
+                    >
+                      এই রিভিউ মুছুন
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline border-primary text-primary"
+              onClick={() => {
+                const items = form.testimonials?.items || [];
+                updateNested("testimonials", "items", [...items, { id: nextId(items), name: "", role: "ব্যবহারকারী", location: "", title: "", message: "", image: "" }]);
+              }}
+            >
+              + নতুন রিভিউ যোগ করুন
+            </button>
 
             <button
               type="submit"
@@ -857,9 +934,28 @@ const AdminSettings = () => {
                       className={inputClass}
                     />
                   </div>
+                  <div className="text-end">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost text-primary"
+                      onClick={() => updateNested("faqs", "items", (form.faqs?.items || []).filter((_, i) => i !== idx))}
+                    >
+                      এই প্রশ্ন মুছুন
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline border-primary text-primary"
+              onClick={() => {
+                const items = form.faqs?.items || [];
+                updateNested("faqs", "items", [...items, { id: nextId(items), question: "", answer: "" }]);
+              }}
+            >
+              + নতুন প্রশ্ন যোগ করুন
+            </button>
 
             <button
               type="submit"
@@ -955,10 +1051,12 @@ const AdminSettings = () => {
           </form>
         )}
 
-        {/* Tab 10: Namaz Admin Quick Console */}
+        {section === "messages" && <ContactMessages />}
+
+        {/* Tab 11: Namaz Admin Quick Console */}
         {section === "namazAdmin" && (
           <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6">
-            <h2 className="text-xl font-bold text-gray-900">১০. নামাজ পোর্টাল নিয়ন্ত্রণ ও টুলস</h2>
+            <h2 className="text-xl font-bold text-gray-900">১১. নামাজ পোর্টাল নিয়ন্ত্রণ ও টুলস</h2>
             <p className="text-gray-600 text-sm">
               নামাজ পোর্টালের সম্পূর্ণ ডেডিকেটেড অ্যাডমিন কনসোল থেকে ঘোষণা, পুশ নোটিফিকেশন, সিস্টেম অডিট ও সময়সূচির সেটিংস পরিচালনা করুন।
             </p>
@@ -966,7 +1064,7 @@ const AdminSettings = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
               <Link
                 to="/namaz/admin"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-sky-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaUserShield className="text-2xl text-primary mb-2" />
@@ -980,7 +1078,7 @@ const AdminSettings = () => {
 
               <Link
                 to="/namaz"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-sky-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaClock className="text-2xl text-primary mb-2" />
@@ -994,7 +1092,7 @@ const AdminSettings = () => {
 
               <Link
                 to="/namaz/admin/jamaat-calendar"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-sky-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaMosque className="text-2xl text-primary mb-2" />
@@ -1008,7 +1106,7 @@ const AdminSettings = () => {
 
               <Link
                 to="/namaz/notifications"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-sky-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaBell className="text-2xl text-primary mb-2" />

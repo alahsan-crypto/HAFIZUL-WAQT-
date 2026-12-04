@@ -26,10 +26,10 @@ export const SectionTitle = ({ children, right }) => (
 
 export const Notice = ({ tone = "gold", children, action }) => {
   const tones = {
-    gold: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200",
+    gold: "border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-200",
     blue: "border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-200",
     red: "border-red-200 bg-red-50 text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200",
-    green: "border-green-200 bg-green-50 text-green-800 dark:border-green-500/40 dark:bg-green-500/10 dark:text-green-200",
+    green: "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-200",
   };
   return (
     <div role="status" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${tones[tone]}`}>
@@ -42,7 +42,7 @@ export const Notice = ({ tone = "gold", children, action }) => {
 export const Button = ({ variant = "primary", className = "", ...rest }) => {
   const v = {
     primary: "bg-primary text-white hover:opacity-90",
-    gold: "bg-[#C9A227] text-white hover:opacity-90",
+    gold: "bg-primary text-white hover:opacity-90",
     outline: "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700",
     danger: "bg-red-600 text-white hover:bg-red-700",
     ghost: "text-primary hover:bg-blue-50 dark:hover:bg-slate-700",

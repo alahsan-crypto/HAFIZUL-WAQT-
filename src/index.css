@@ -25,7 +25,7 @@
     animation: gradient-animation 3s ease infinite;
   }
 
-:root { --site-primary: #4A90E2; }
+:root { --site-primary: #4A90E2; --site-primary-rgb: 74 144 226; }
 .bg-primary { background-color: var(--site-primary) !important; }
 .text-primary { color: var(--site-primary) !important; }
 .border-primary { border-color: var(--site-primary) !important; }
@@ -47,3 +47,7 @@
 #report-print h1 { font-size: 20px; font-weight: 700; margin: 0 0 2px; }
 #report-print h2 { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
 #report-print .avoid-break { break-inside: avoid; }
+
+/* Slider dots: white on photos, the active one in the brand blue. */
+.swiper-pagination-bullet { background: #fff; opacity: 0.6; }
+.swiper-pagination-bullet-active { background: var(--site-primary); opacity: 1; }

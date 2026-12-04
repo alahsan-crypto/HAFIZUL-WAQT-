@@ -1,13 +1,13 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { AuthContext, isAdminUser } from "../context/AuthProvider";
 import { useBranding } from "../context/BrandingContext";
 import { FaExternalLinkAlt } from "react-icons/fa";
+import { FOUNDATION_URL } from "../../shared/siteContent.js";
 
 const Navbar = () => {
   const { settings } = useBranding();
   const { user, signOutUser } = useContext(AuthContext);
-  const [activeTab, setActiveTab] = useState("register");
   const activeStyle = "font-bold text-primary border-b-2 border-primary rounded-none ";
 
   const links = (
@@ -72,7 +72,7 @@ const Navbar = () => {
       </li>
       <li>
         <a
-          href="https://alahsanfoundation.site"
+          href={FOUNDATION_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="text-primary hover:text-blue-700 bg-blue-50/70 hover:bg-blue-100 font-medium rounded-lg inline-flex items-center gap-1 transition"
@@ -105,7 +105,7 @@ const Navbar = () => {
   const firstName = nameParts[0];
 
   return (
-    <div className="navbar bg-base-100 z-50 rounded-2xl shadow-sm px-2 sm:px-4">
+    <div className="navbar flex-wrap bg-base-100 z-50 rounded-2xl shadow-sm px-2 sm:px-4">
       <div className="navbar-start">
         <div className="dropdown">
           <div tabIndex="0" role="button" className="btn btn-ghost lg:hidden" aria-label="মেনু খুলুন">
@@ -143,8 +143,8 @@ const Navbar = () => {
         </Link>
       </div>
 
-      <div className="navbar-center hidden lg:flex">
-        <ul className="menu menu-horizontal gap-1 text-sm font-medium px-1">
+      <div className="navbar-center hidden lg:flex lg:order-last lg:w-full lg:justify-center lg:border-t lg:border-gray-100 lg:mt-1 lg:pt-1">
+        <ul className="menu menu-horizontal gap-0 text-sm font-medium px-1 whitespace-nowrap justify-center">
           {links}
         </ul>
       </div>
@@ -161,7 +161,13 @@ const Navbar = () => {
               className="btn btn-ghost btn-circle avatar"
             >
               <div className="w-9 h-9 rounded-full ring ring-primary ring-offset-base-100 ring-offset-2">
-                <img alt="ব্যবহারকারীর ছবি" src={user?.photoURL || "/namaz-icon-192.png"} />
+                {user?.photoURL ? (
+                  <img alt="ব্যবহারকারীর ছবি" src={user.photoURL} referrerPolicy="no-referrer" />
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center bg-primary text-white font-bold">
+                    {(user.displayName || user.email || "?").charAt(0).toUpperCase()}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -170,7 +176,7 @@ const Navbar = () => {
               className="menu menu-sm dropdown-content bg-base-100 rounded-box z-50 mt-3 w-60 p-2 shadow-lg border border-gray-100"
             >
               <li>
-                <Link to="/profile" className="justify-between">
+                <Link to="/namaz/profile" className="justify-between">
                   প্রোফাইল
                 </Link>
               </li>
@@ -184,7 +190,7 @@ const Navbar = () => {
                 </>
               )}
               <li className="border-t border-gray-100 mt-1 pt-1">
-                <button onClick={signOutUser} className="text-red-600">
+                <button type="button" onClick={signOutUser} className="text-primary">
                   লগআউট
                 </button>
               </li>
@@ -193,24 +199,14 @@ const Navbar = () => {
         ) : (
           <div className="flex items-center gap-2">
             <Link
-              to="/login"
-              className={`${
-                activeTab === "login"
-                  ? "bg-primary text-white font-semibold"
-                  : "text-gray-700 hover:text-primary"
-              } px-4 py-2 rounded-lg text-sm font-medium transition`}
-              onClick={() => setActiveTab("login")}
+              to="/namaz/login"
+              className="text-gray-700 hover:text-primary px-3 py-2 rounded-lg text-sm font-medium transition"
             >
               লগইন
             </Link>
             <Link
-              to="/register"
-              className={`${
-                activeTab === "register"
-                  ? "bg-primary text-white font-semibold"
-                  : "text-gray-700 hover:text-primary"
-              } px-4 py-2 rounded-lg text-sm font-medium transition hidden sm:inline-block`}
-              onClick={() => setActiveTab("register")}
+              to="/namaz/register"
+              className="bg-primary hover:bg-blue-600 text-white font-semibold px-4 py-2 rounded-lg text-sm transition hidden sm:inline-block"
             >
               নিবন্ধন
             </Link>

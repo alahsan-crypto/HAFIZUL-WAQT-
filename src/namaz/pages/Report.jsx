@@ -7,7 +7,7 @@ import { longDate, prayerLabel, todayIn } from "../lib/format";
 import { localNumber, langMeta } from "../i18n";
 
 const PRAYED = ["on_time", "jamaat", "late"];
-const COLORS = { on_time: "bg-green-500", jamaat: "bg-emerald-700", late: "bg-amber-500", qada: "bg-blue-500", missed: "bg-red-500" };
+const COLORS = { on_time: "bg-blue-600", jamaat: "bg-blue-900", late: "bg-blue-400", qada: "bg-slate-500", missed: "bg-red-500" };
 
 const weekday = (d) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)).getUTCDay(); };
 /** Weeks run Saturday to Friday, as in Bangladesh. */
@@ -183,9 +183,9 @@ const Report = () => {
             <div className="grid gap-3 sm:grid-cols-4">
               <div className="rounded-2xl bg-blue-50 p-4 dark:bg-blue-950/40"><p className="text-sm text-gray-600 dark:text-slate-300">{L("নামাজ পড়েছেন", "Prayers prayed")}</p><p className="text-3xl font-bold text-primary">{n(cur.prayed)}<span className="text-base font-normal text-gray-500">/{n(cur.c.total)}</span></p></div>
               <div className="rounded-2xl bg-red-50 p-4 dark:bg-red-950/30"><p className="text-sm text-gray-600 dark:text-slate-300">{L("পড়েননি / চিহ্ন নেই", "Missed / not marked")}</p><p className="text-3xl font-bold text-red-600">{n(notPrayed)}</p></div>
-              <div className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950/30"><p className="text-sm text-gray-600 dark:text-slate-300">{L("জামাতে", "In jamaat")}</p><p className="text-3xl font-bold text-emerald-700">{n(cur.c.jamaat)}</p></div>
-              <div className="rounded-2xl bg-amber-50 p-4 dark:bg-amber-950/30"><p className="text-sm text-gray-600 dark:text-slate-300">{L("নিয়মিততা", "Consistency")}</p><p className="text-3xl font-bold text-[#C9A227]">{n(cur.pct)}%</p>
-                {prev.c.total > 0 && <p className={`text-xs ${diff >= 0 ? "text-green-700" : "text-red-600"}`}>{diff >= 0 ? "+" : "-"}{n(Math.abs(diff))}% {L("আগের তুলনায়", "vs previous")}</p>}</div>
+              <div className="rounded-2xl bg-blue-50/60 p-4 dark:bg-blue-950/40"><p className="text-sm text-gray-600 dark:text-slate-300">{L("জামাতে", "In jamaat")}</p><p className="text-3xl font-bold text-blue-900">{n(cur.c.jamaat)}</p></div>
+              <div className="rounded-2xl bg-blue-50 p-4 dark:bg-blue-950/30"><p className="text-sm text-gray-600 dark:text-slate-300">{L("নিয়মিততা", "Consistency")}</p><p className="text-3xl font-bold text-primary">{n(cur.pct)}%</p>
+                {prev.c.total > 0 && <p className={`text-xs ${diff >= 0 ? "text-blue-700" : "text-red-600"}`}>{diff >= 0 ? "+" : "-"}{n(Math.abs(diff))}% {L("আগের তুলনায়", "vs previous")}</p>}</div>
             </div>
             <div className="mt-4"><Notice tone={lv.tone}>{lv.text}{cur.per[worst].missed > 0 && <> {L(`সবচেয়ে বেশি ছুটেছে ${prayerLabel(worst, lang)}।`, `Most missed: ${prayerLabel(worst, lang)}.`)}</>}</Notice></div>
           </>
@@ -203,7 +203,7 @@ const Report = () => {
                 return (
                   <li key={p}>
                     <div className="flex justify-between text-sm"><span className="font-medium">{prayerLabel(p, lang)}</span><span className="text-gray-600 dark:text-slate-300">{n(cur.per[p].prayed)}/{n(total)} · {L("ছুটেছে", "missed")} {n(cur.per[p].missed)}</span></div>
-                    <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-700"><div className={`h-full rounded-full ${pct >= 70 ? "bg-green-500" : pct >= 40 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${pct}%` }} /></div>
+                    <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-700"><div className={`h-full rounded-full ${pct >= 70 ? "bg-blue-600" : pct >= 40 ? "bg-blue-400" : "bg-red-500"}`} style={{ width: `${pct}%` }} /></div>
                   </li>
                 );
               })}
@@ -218,7 +218,7 @@ const Report = () => {
                   <li key={m}>
                     <button type="button" className="w-full text-start" onClick={() => { setMode("month"); setAnchor(a); }}>
                       <div className="flex justify-between text-sm"><span className="font-medium">{monthName(m)}</span><span className="text-gray-600 dark:text-slate-300">{n(st.prayed)}/{n(st.c.total)} · {L("জামাতে", "jamaat")} {n(st.c.jamaat)} · {L("পড়েননি", "missed")} {n(st.c.missed + st.c.unmarked)} · <strong>{n(st.pct)}%</strong></span></div>
-                      <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-700"><div className={`h-full rounded-full ${st.pct >= 70 ? "bg-green-500" : st.pct >= 40 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${st.pct}%` }} /></div>
+                      <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-700"><div className={`h-full rounded-full ${st.pct >= 70 ? "bg-blue-600" : st.pct >= 40 ? "bg-blue-400" : "bg-red-500"}`} style={{ width: `${st.pct}%` }} /></div>
                     </button>
                   </li>
                 ))}

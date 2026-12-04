@@ -63,7 +63,7 @@ const HowItWorks = () => {
           {divisionsList.map((div, i) => (
             <div
               key={i}
-              className="py-3 px-2 bg-white rounded-xl border border-gray-200/80 shadow-xs hover:border-primary/60 hover:bg-sky-50/20 transition font-medium text-gray-800 text-sm flex items-center justify-center gap-1.5"
+              className="py-3 px-2 bg-white rounded-xl border border-gray-200/80 shadow-xs hover:border-primary/60 hover:bg-blue-50/20 transition font-medium text-gray-800 text-sm flex items-center justify-center gap-1.5"
             >
               <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
               <span>{div}</span>

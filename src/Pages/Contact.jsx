@@ -4,16 +4,57 @@ import { Link } from "react-router-dom";
 import { Helmet } from "react-helmet";
 import { useBranding } from "../context/BrandingContext";
 import toast from "react-hot-toast";
+import { useContext, useState } from "react";
+import { getSupabaseClient } from "../supabaseClient";
+import { AuthContext } from "../context/AuthProvider";
+
+const EMPTY = { name: "", email: "", phone: "", message: "", website: "" };
 
 const Contact = () => {
   const { settings } = useBranding();
+  const { user } = useContext(AuthContext);
   const contact = settings.contact || {};
+  const [form, setForm] = useState(EMPTY);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  const handleSubmit = (e) => {
+  // Messages are stored in Supabase (contact_messages) and read in /admin.
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    toast.success(contact.successMessage || "আপনার বার্তা সফলভাবে গ্রহণ করা হয়েছে! ধন্যবাদ।");
-    e.target.reset();
+    if (form.website) return; // hidden field: only bots fill it
+    if (form.message.trim().length < 5) {
+      toast.error("বার্তাটি একটু বিস্তারিত লিখুন।");
+      return;
+    }
+    setSending(true);
+    try {
+      const supabase = await getSupabaseClient();
+      if (!supabase) throw new Error("not-configured");
+      const { error } = await supabase.from("contact_messages").insert({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim() || null,
+        message: form.message.trim(),
+        user_id: user?.id || null,
+      });
+      if (error) throw error;
+      setSent(true);
+      setForm(EMPTY);
+      toast.success(contact.successMessage || "আপনার বার্তা পাঠানো হয়েছে। ধন্যবাদ!");
+    } catch (err) {
+      const msg = String(err?.message || "");
+      toast.error(
+        /too many/i.test(msg)
+          ? "অল্প সময়ে অনেক বার্তা পাঠানো হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+          : `বার্তা পাঠানো যায়নি। সরাসরি ${contact.email || "ইমেইল"} ঠিকানায় লিখুন।`
+      );
+    } finally {
+      setSending(false);
+    }
   };
+
+  const phoneHref = `tel:${String(contact.phone || "").replace(/[০-৯]/g, (d) => "০১২৩৪৫৬৭৮৯".indexOf(d)).replace(/[^+\d]/g, "")}`;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -40,7 +81,13 @@ const Contact = () => {
             <p className="text-gray-600 mb-6 text-sm md:text-base">
               {contact.formSubtitle || "নিচের ফর্মে আপনার বার্তা লিখুন, আমরা যোগাযোগ করার চেষ্টা করব।"}
             </p>
+            {sent && (
+              <div role="status" className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-primary">
+                {contact.successMessage || "আপনার বার্তা পাঠানো হয়েছে। ধন্যবাদ!"}
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="space-y-4">
+              <input type="text" name="website" value={form.website} onChange={set("website")} tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
               <div>
                 <label htmlFor="name" className="block text-gray-700 font-medium mb-1 text-sm">
                   {contact.nameLabel || "পূর্ণ নাম"}
@@ -48,6 +95,11 @@ const Contact = () => {
                 <input
                   type="text"
                   id="name"
+                  value={form.name}
+                  onChange={set("name")}
+                  minLength={2}
+                  maxLength={100}
+                  autoComplete="name"
                   placeholder={contact.namePlaceholder || "আপনার নাম"}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-primary"
                   required
@@ -60,9 +112,28 @@ const Contact = () => {
                 <input
                   type="email"
                   id="email"
+                  value={form.email}
+                  onChange={set("email")}
+                  maxLength={200}
+                  autoComplete="email"
                   placeholder={contact.emailPlaceholder || "আপনার ইমেইল"}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-primary"
                   required
+                />
+              </div>
+              <div>
+                <label htmlFor="phone" className="block text-gray-700 font-medium mb-1 text-sm">
+                  মোবাইল নম্বর <span className="text-gray-400 font-normal">(ঐচ্ছিক)</span>
+                </label>
+                <input
+                  type="tel"
+                  id="phone"
+                  value={form.phone}
+                  onChange={set("phone")}
+                  maxLength={40}
+                  autoComplete="tel"
+                  placeholder="০১XXXXXXXXX"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-primary"
                 />
               </div>
               <div>
@@ -72,6 +143,9 @@ const Contact = () => {
                 <textarea
                   id="message"
                   rows="4"
+                  value={form.message}
+                  onChange={set("message")}
+                  maxLength={3000}
                   placeholder={contact.messagePlaceholder || "আপনার বার্তা"}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-primary"
                   required
@@ -79,9 +153,10 @@ const Contact = () => {
               </div>
               <button
                 type="submit"
-                className="w-full bg-primary text-white px-4 py-3 rounded-lg hover:opacity-90 font-semibold shadow transition"
+                disabled={sending}
+                className="w-full bg-primary text-white px-4 py-3 rounded-lg hover:bg-blue-600 disabled:opacity-60 font-semibold shadow transition"
               >
-                {contact.submitButtonText || "বার্তা পাঠান"}
+                {sending ? "পাঠানো হচ্ছে..." : contact.submitButtonText || "বার্তা পাঠান"}
               </button>
             </form>
           </div>
@@ -104,7 +179,7 @@ const Contact = () => {
                 </div>
                 <div>
                   <p className="text-xs text-gray-500 font-medium">{contact.helplineLabel || "হেল্পলাইন"}</p>
-                  <p className="text-gray-800 font-semibold text-base">{contact.phone || "+৮৮০ ১৩১২৫১৫৬৪৩"}</p>
+                  <a href={phoneHref} className="text-gray-800 font-semibold text-base hover:text-primary">{contact.phone || "+৮৮০ ১৩১২৫১৫৬৪৩"}</a>
                 </div>
               </li>
               <li className="flex items-start gap-4">
@@ -113,7 +188,7 @@ const Contact = () => {
                 </div>
                 <div>
                   <p className="text-xs text-gray-500 font-medium">অফিসিয়াল ইমেইল</p>
-                  <p className="text-gray-800 font-semibold text-base break-all">{contact.email || "alahsanfoundationbangladesh@gmail.com"}</p>
+                  <a href={`mailto:${contact.email || "alahsanfoundationbangladesh@gmail.com"}`} className="text-gray-800 font-semibold text-base break-all hover:text-primary">{contact.email || "alahsanfoundationbangladesh@gmail.com"}</a>
                 </div>
               </li>
               <li className="flex items-start gap-4">
@@ -127,8 +202,8 @@ const Contact = () => {
               </li>
             </ul>
 
-            <div className="p-4 bg-sky-50 rounded-xl border border-sky-100">
-              <p className="text-xs font-semibold text-sky-900 mb-1">আমাদের ফাউন্ডেশনের ওয়েবসাইট</p>
+            <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
+              <p className="text-xs font-semibold text-gray-900 mb-1">আমাদের ফাউন্ডেশনের ওয়েবসাইট</p>
               <a
                 href="https://alahsanfoundation.site"
                 target="_blank"

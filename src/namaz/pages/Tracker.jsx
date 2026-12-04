@@ -8,8 +8,8 @@ import { longDate, prayerLabel, todayIn } from "../lib/format";
 import { localNumber } from "../i18n";
 
 const STATUSES = [
-  { key: "on_time", cls: "bg-green-500" }, { key: "jamaat", cls: "bg-emerald-700" }, { key: "late", cls: "bg-amber-500" },
-  { key: "qada", cls: "bg-blue-500" }, { key: "missed", cls: "bg-red-500" },
+  { key: "on_time", cls: "bg-blue-600" }, { key: "jamaat", cls: "bg-blue-900" }, { key: "late", cls: "bg-blue-400" },
+  { key: "qada", cls: "bg-slate-500" }, { key: "missed", cls: "bg-red-500" },
 ];
 const LABEL = { on_time: "onTime", jamaat: "jamaat", late: "late", qada: "qada", missed: "missed" };
 
@@ -57,7 +57,7 @@ const Tracker = () => {
     <>
       <div className="grid gap-4 sm:grid-cols-3">
         <Card><p className="text-sm text-gray-500 dark:text-slate-400">{t("last7")}</p><p className="text-3xl font-bold text-primary">{localNumber(Math.round((total7 / 35) * 100), lang)}%</p></Card>
-        <Card><p className="text-sm text-gray-500 dark:text-slate-400">{t("streak")}</p><p className="text-3xl font-bold text-[#C9A227]">{localNumber(streak, lang)}</p></Card>
+        <Card><p className="text-sm text-gray-500 dark:text-slate-400">{t("streak")}</p><p className="text-3xl font-bold text-primary">{localNumber(streak, lang)}</p></Card>
         <Card><p className="text-sm text-gray-500 dark:text-slate-400">{t("completion")} ({t("today")})</p><p className="text-3xl font-bold">{localNumber(prayed(today), lang)}/{localNumber(5, lang)}</p></Card>
       </div>
       <Card>
