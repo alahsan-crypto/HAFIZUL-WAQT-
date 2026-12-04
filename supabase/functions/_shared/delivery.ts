@@ -1,11 +1,11 @@
 // Delivery: claims due jobs and sends them through in-app / email (Gmail) / Web Push.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import webpush from "npm:web-push@3.6.7";
-import { PRAYED_STOPS_KINDS, processJob } from "./notifyCore.js";
+import { INBOX_VIA, PRAYED_STOPS_KINDS, inboxActions, inboxKey, inboxMeta, processJob } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
 import { RULE_KINDS, dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions, sectionEnabled } from "./ruleCore.js";
 import { gmailConfigured, sendGmail } from "./gmail.ts";
-import { ATT_ACTIONS, ATT_RESPONSES, attendanceOpenUrl, attendancePushActions, renderAttendanceMessage, renderAttendanceReply } from "./attendanceCore.js";
+import { ATT_ACTIONS, ATT_LABELS, ATT_RESPONSES, attendanceOpenUrl, attendancePushActions, renderAttendanceMessage, renderAttendanceReply } from "./attendanceCore.js";
 import { brandEmail, emailBrand } from "./emailBrand.js";
 import { healthLog, platformSettings } from "./server.ts";
 
@@ -152,6 +152,9 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       const msg: any = renderAttendanceMessage(schedule, job.payload || {}, { actionUrls, brand, unsubscribeUrl: unsub, manageUrl });
       msg.link = attendanceOpenUrl(job.payload || {});
       msg.att = attendancePushActions(tokens, job.payload?.language === "en" ? "en" : "bn");
+      // Inbox (bell) buttons: the same three signed answers as the email.
+      const attLang = job.payload?.language === "en" ? "en" : "bn";
+      msg.inbox = Object.entries(actionUrls).map(([r, url]) => ({ label: (ATT_LABELS as any)[attLang][r], url, kind: r }));
       msg.unsubscribe = unsub;
       return msg;
     }
@@ -169,6 +172,12 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     const msg: any = renderRuleMessage(rule, job.payload || {}, { siteUrl, actionUrls, unsubscribeUrl: unsub, manageUrl, section: sectionFor(job), brand });
     msg.link = ruleOpenUrl(job.payload || {}, adhanDefault);
     msg.push = rulePushActions(rule, job.payload || {}, { adhanUrl: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault), respondTokens: tokens });
+    // Inbox (bell) buttons: "আজান শুনুন", the rule's links and its one-tap answers.
+    msg.inbox = [
+      ...(job.payload?.adhan ? [{ label: "🔊 আজান শুনুন", url: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault) }] : []),
+      ...((rule.buttons || []) as any[]).map((b: any) => b?.action === "link" ? { label: b.label, url: b.url }
+        : actionUrls[b?.action] ? { label: b.label, url: actionUrls[b.action], kind: b.action } : null).filter(Boolean),
+    ];
     msg.unsubscribe = unsub;
     return msg;
   };
@@ -179,9 +188,35 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     verified.set(id, Boolean(data?.user?.email_confirmed_at));
   }
 
-  const send = {
+  /**
+   * Bell inbox: every message that goes out (push, Gmail or in-app) is also kept in the
+   * user's chat-style inbox, once per reminder. "delivered" adds the channel to the
+   * message's "via" list; a failed push/Gmail still leaves the message in the inbox.
+   */
+  const inboxButtons = (job: Job, msg: any) => {
+    if (Array.isArray(msg.inbox)) return msg.inbox;
+    if (job.kind === "jamaat_reminder" && msg.token && msg.link) {
+      const en = job.payload?.language === "en";
+      return [
+        { label: en ? "✅ I prayed" : "✅ নামাজ পড়েছি", url: `${msg.link}&r=prayed`, kind: "prayed" },
+        { label: en ? "🧎 Getting ready" : "🧎 প্রস্তুত হচ্ছি", url: `${msg.link}&r=preparing`, kind: "preparing" },
+      ];
+    }
+    return [];
+  };
+  const toInbox = async (job: Job, msg: any, channel: string, delivered: boolean) => {
+    const key = inboxKey(job);
+    if (!key || !msg) return { error: null };
+    return await db.rpc("inbox_record", {
+      _user: job.user_id, _key: key, _kind: job.kind, _title: msg.title || msg.subject || "", _body: msg.body || msg.text || "",
+      _link: msg.link || null, _via: delivered ? (INBOX_VIA as any)[channel] || null : null, _job: job.id || null,
+      _meta: inboxMeta(job), _actions: inboxActions(inboxButtons(job, msg), siteUrl),
+    });
+  };
+
+  const send: Record<string, (job: Job, msg: any, ctx?: any) => Promise<any>> = {
     in_app: async (job: Job, msg: any) => {
-      const { error } = await db.from("in_app_notifications").insert({ user_id: job.user_id, job_id: job.id, kind: job.kind, title: msg.title, body: msg.body, link: msg.link });
+      const { error } = await toInbox(job, msg, "in_app", true);
       return error ? { ok: false, error: error.message, provider: "in_app" } : { ok: true, provider: "in_app" };
     },
     email: async (job: Job, msg: any, ctx: any) => {
@@ -271,6 +306,19 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       return anyOk ? { ok: true, provider: "webpush", logs } : { ok: false, provider: "webpush", permanent: allGone, error: allGone ? "all devices unsubscribed" : "push failed", logs };
     },
   };
+
+  // Push and Gmail messages are kept in the bell inbox too (never lost if a phone is offline).
+  for (const ch of ["push", "email"]) {
+    const original = send[ch];
+    send[ch] = async (job: Job, msg: any, ctx: any) => {
+      const result = await original(job, msg, ctx);
+      try {
+        const { error } = await toInbox(job, msg, ch, Boolean(result?.ok));
+        if (error) console.warn("inbox_record failed", error.message);
+      } catch (e) { console.warn("inbox_record failed", String((e as Error)?.message || e)); }
+      return result;
+    };
+  }
 
   const counts: Record<string, number> = { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 };
   for (const job of jobs) {

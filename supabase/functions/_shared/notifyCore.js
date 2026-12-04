@@ -363,3 +363,54 @@ export async function processJob(job, deps) {
 }
 
 export { zonedParts };
+
+// ---------- Bell inbox (chat-style) ----------
+/** Channel name shown in the inbox ("কীভাবে এসেছে"). */
+export const INBOX_VIA = { push: "push", email: "gmail", in_app: "in_app" };
+
+/**
+ * One inbox message per reminder per user: the same reminder going out on push,
+ * Gmail and in-app shares this key, so the inbox shows it once with every channel.
+ */
+export function inboxKey(job) {
+  if (!job?.user_id) return null;
+  const p = job.payload || {};
+  if (p.dedupe) return `${job.user_id}:${p.dedupe}`;
+  const k = String(job.idempotency_key || "");
+  const prefix = `${job.user_id}:${job.channel}:`;
+  if (k.startsWith(prefix)) return `${job.user_id}:${k.slice(prefix.length)}`;
+  if (k) return `${job.user_id}:${k}`;
+  return job.id ? `job:${job.id}` : null;
+}
+
+/** Small, non-secret facts the inbox uses (which prayer, which day, adhan or not). */
+export function inboxMeta(job) {
+  const p = job?.payload || {};
+  const out = { kind: job?.kind || "message" };
+  if (p.prayer) out.prayer = String(p.prayer);
+  if (p.prayer_key) out.prayer_key = String(p.prayer_key);
+  if (p.date) out.date = String(p.date);
+  if (p.adhan) out.adhan = true;
+  if (p.announcement_id) out.announcement_id = String(p.announcement_id);
+  return out;
+}
+
+/**
+ * Inbox buttons: only portal links (relative "/namaz…", or the site's own URL made
+ * relative) and https links; at most three, labels trimmed.
+ */
+export function inboxActions(list = [], siteUrl = "") {
+  const base = String(siteUrl || "").replace(/\/$/, "");
+  const out = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    if (!a || out.length >= 3) continue;
+    const label = String(a.label || "").trim().slice(0, 60);
+    let url = String(a.url || "").trim();
+    if (!label || !url) continue;
+    if (base && url.startsWith(`${base}/`)) url = url.slice(base.length);
+    const portal = /^\/(?!\/)/.test(url);
+    if (!portal && !/^https:\/\//i.test(url)) continue;
+    out.push({ label, url: url.slice(0, 2000), ...(a.kind ? { kind: String(a.kind) } : {}) });
+  }
+  return out;
+}

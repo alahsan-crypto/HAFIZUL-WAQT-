@@ -151,3 +151,12 @@ These are implemented but **could not be tested end to end** because no producti
 * The admin panel against a live Supabase project (RPCs and policies are covered by the DB tests; the screens were built but not exercised with live data).
 * Prayer times should be compared with the Islamic Foundation Bangladesh schedule for the coming month before launch; use admin overrides for any local adjustment.
 * Scheduler scale: it pages through users (500 per page) and looks up email verification per user; fine for thousands of users, revisit beyond that.
+
+## Bell inbox (চ্যাট-স্টাইল ইনবক্স)
+
+- উপরে ডান কোণে 🔔 bell: না-পড়া বার্তার সংখ্যা দেখায়; tap করলে `/namaz/inbox` খোলে।
+- প্রতিটি বার্তা (রিমাইন্ডার, জামাত, ১৫ মিনিটের alert, নসিহত, হাজিরা, অভিনন্দন, অ্যাডমিনের ঘোষণা) push, Gmail বা in-app যেভাবেই যাক, ইনবক্সে **একবার** জমা হয় (`inbox_record`, key = reminder)। কোন মাধ্যমে পৌঁছেছে তা বার্তার নিচে দেখায় (📱 ফোনে / ✉️ Gmail / 🔔 অ্যাপে)। push বা Gmail ব্যর্থ হলেও বার্তা ইনবক্সে থাকে।
+- ইনবক্স read-only: ইউজার বার্তা পাঠাতে পারে না; শুধু পড়া, বাটন (পড়েছি / আজান শুনুন / লিংক) এবং "নামাজ পড়েছি (হাজিরা)"।
+- অ্যাপ খোলা থাকলে নতুন বার্তা Supabase Realtime-এ সঙ্গে সঙ্গে আসে, উপরে ভেসে ওঠে, শব্দ হয় (আজানের বার্তায় সংক্ষিপ্ত আজান, ~২৫ সেকেন্ড) ও ভাইব্রেট করে। অ্যাপ বন্ধ থাকলে Web Push ফোনের নিজস্ব নোটিফিকেশন শব্দে বাজে (ব্রাউজার বন্ধ অবস্থায় mp3 আজান বাজাতে দেয় না)।
+- অ্যাডমিন "ঘোষণা" পাঠালে তা সবার ইনবক্সে যায়।
+- Migration: `20261206000100_namaz_bell_inbox.sql` (`in_app_notifications`-এ `mirror_key`, `via`, `meta`, `actions`; realtime publication)।
