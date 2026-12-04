@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components, react/prop-types */
 import { Suspense, lazy } from "react";
 import { Navigate } from "react-router-dom";
-import { NamazProvider, useNamaz } from "./context/NamazContext";
+import { useNamaz } from "./context/NamazContext";
 import PortalLayout from "./components/PortalLayout";
 import { Spinner } from "./components/ui";
 
@@ -36,7 +36,8 @@ function RequireAdmin({ children }) {
 
 export const namazRoute = {
   path: "namaz",
-  element: <NamazProvider><PortalLayout /></NamazProvider>,
+  // NamazProvider wraps the whole site (MainLayout), so the bell works on every page.
+  element: <PortalLayout />,
   children: [
     { index: true, element: <S><Today /></S> },
     { path: "calendar", element: <S><Calendar /></S> },
@@ -49,6 +50,7 @@ export const namazRoute = {
     { path: "settings", element: <Navigate to="/namaz/notifications" replace /> },
     { path: "notifications", element: <S><Notifications /></S> },
     { path: "inbox", element: <S><Inbox /></S> },
+    { path: "inbox/:id", element: <S><Inbox /></S> },
     { path: "respond", element: <S><JamaatRespond /></S> },
     { path: "action", element: <S><RuleAction /></S> },
     { path: "login", element: <S><Login /></S> },

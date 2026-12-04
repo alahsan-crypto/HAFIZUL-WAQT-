@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Helmet } from "react-helmet";
 import { Outlet } from "react-router-dom";
 import { FaMoon, FaSun } from "react-icons/fa";
@@ -6,22 +5,11 @@ import { useNamaz } from "../context/NamazContext";
 import { LANGS } from "../i18n";
 import PrayerAlert from "./PrayerAlert";
 import AttendancePopup from "./AttendancePopup";
-import InboxBell from "./InboxBell";
-import InboxLiveAlert from "./InboxLiveAlert";
-import { currentSubscription, pushSupported, registerServiceWorker, subscribePush } from "../lib/push";
 
 const PortalLayout = () => {
-  const { t, lang, setLang, dir, isDark, setTheme, user, supabase, platform } = useNamaz();
+  const { t, lang, setLang, dir, isDark, setTheme, platform } = useNamaz();
   const portalName = platform.branding?.[`portal_name_${lang}`] || t("portalName");
 
-  // Installable PWA + keep this device's push subscription fresh (browsers rotate them).
-  useEffect(() => {
-    if (!pushSupported()) return;
-    registerServiceWorker().then(async () => {
-      if (!user || !supabase || Notification.permission !== "granted") return;
-      if (await currentSubscription()) await subscribePush(supabase, user.id);
-    }).catch(() => {});
-  }, [user, supabase]);
 
   return (
     <div className={`namaz-portal ${isDark ? "namaz-dark" : ""}`} dir={dir} lang={lang}>
@@ -47,8 +35,6 @@ const PortalLayout = () => {
               aria-label={isDark ? t("lightMode") : t("darkMode")} title={isDark ? t("lightMode") : t("darkMode")}>
               {isDark ? <FaSun className="text-primary" /> : <FaMoon />}
             </button>
-            {/* Top-right bell: messages arrive here instantly; tap opens the inbox. */}
-            <InboxBell />
           </div>
         </header>
         <main className="mt-4 space-y-6 border-t border-gray-200 p-4 dark:border-slate-700 sm:p-6">
@@ -57,7 +43,6 @@ const PortalLayout = () => {
       </div>
       <PrayerAlert />
       <AttendancePopup />
-      <InboxLiveAlert />
     </div>
   );
 };

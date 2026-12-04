@@ -222,6 +222,9 @@ export function NamazProvider({ children }) {
   return <NamazContext.Provider value={value}>{children}</NamazContext.Provider>;
 }
 
+/** Same as useNamaz, but null outside the provider (e.g. the site error page). */
+export const useNamazOptional = () => useContext(NamazContext);
+
 export const useNamaz = () => {
   const ctx = useContext(NamazContext);
   if (!ctx) throw new Error("useNamaz must be used inside NamazProvider");
