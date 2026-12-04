@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, inputCls } from "../components/ui";
 import { JAMAAT_KEYS, isValidJamaatSpec } from "../lib/jamaat";
+import { FiEye } from "react-icons/fi";
 
 const PRAYER_BN = { fajr: "ফজর", dhuhr: "যোহর", asr: "আসর", maghrib: "মাগরিব", isha: "এশা", jumuah: "জুমা" };
 const WEEKDAYS = ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"];
@@ -97,12 +98,12 @@ export default function BulkJamaatCalendar({ mosques, onSaved }) {
 
   return (
     <Card>
-      <SectionTitle>🗓 একসাথে অনেক দিনের ক্যালেন্ডার</SectionTitle>
+      <SectionTitle>একসাথে অনেক দিনের ক্যালেন্ডার</SectionTitle>
       <p className="mb-3 text-xs text-gray-500">মসজিদ ও তারিখের পরিসর বাছুন, পাঁচ ওয়াক্ত ও জুমার সময় দিন, তারপর প্রিভিউ দেখে সংরক্ষণ করুন। নির্দিষ্ট সময় (24 ঘণ্টা, যেমন 13:30) অথবা “ওয়াক্তের X মিনিট পরে” (যেমন +10) দিতে পারেন, +10 দিলে প্রতিদিনের ওয়াক্ত বদলালে জামাতও নিজে থেকে বদলাবে। খালি রাখা ওয়াক্ত আগের মতোই থাকবে।</p>
       <div className="grid gap-3 sm:grid-cols-4">
         <Field label="মসজিদ">
           <select className={inputCls} value={mosqueId} onChange={(e) => { setMosqueId(e.target.value); setPreview(null); }}>
-            {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}{m.is_default ? " ★ (ডিফল্ট)" : ""}</option>)}
+            {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}{m.is_default ? " (ডিফল্ট)" : ""}</option>)}
           </select>
         </Field>
         <Field label="কোন সময়">
@@ -130,7 +131,7 @@ export default function BulkJamaatCalendar({ mosques, onSaved }) {
         <label className="flex items-center gap-2"><input type="radio" name="bulk-mode" className="radio radio-sm" checked={mode === "empty"} onChange={() => { setMode("empty"); setPreview(null); }} />শুধু খালি ঘরে বসাও</label>
       </div>
       <div className="mt-3 flex gap-2">
-        <Button variant="outline" onClick={buildPreview} disabled={busy}>👁 প্রিভিউ দেখুন</Button>
+        <Button variant="outline" onClick={buildPreview} disabled={busy}><FiEye aria-hidden /> প্রিভিউ দেখুন</Button>
         {preview && <Button onClick={save} disabled={busy || !preview.changed}>{busy ? "…" : `${bn(preview.changed)} দিন সংরক্ষণ`}</Button>}
       </div>
       {preview && (

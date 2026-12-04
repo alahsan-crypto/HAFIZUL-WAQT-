@@ -17,7 +17,9 @@ import { DeliveryLog, EmailStats } from "./NotifyAdmin";
 import AnnouncementsAdmin from "./Announcements";
 import WaqtAdmin from "./WaqtAdmin";
 import { OLD_ADMIN_PATHS } from "./adminHelpers";
-import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, SECTION_ICON, STATUS_BN, TEMPLATE_BN } from "./labels";
+import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, STATUS_BN, TEMPLATE_BN } from "./labels";
+import { FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiMoon, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiVolume2, FiX } from "react-icons/fi";
+import { useBranding } from "../../context/BrandingContext";
 import { fromFriendly, toFriendly } from "../lib/placeholders";
 import { SECTIONS } from "../lib/rules";
 
@@ -41,6 +43,7 @@ function useRows(table, query = (q) => q, deps = []) {
 
 function usePlatform() {
   const { supabase, isSuperAdmin } = useNamaz();
+  const L = useL();
   const [settings, setSettings] = useState({});
   const load = useCallback(async () => {
     const { data } = await supabase.from("platform_settings").select("*");
@@ -53,7 +56,7 @@ function usePlatform() {
     if (isPublic !== undefined) row.is_public = isPublic;
     const { error } = await supabase.from("platform_settings").upsert(row, { onConflict: "key" });
     if (error) { toast.error(error.message); return false; }
-    toast.success("✓"); load(); return true;
+    toast.success(L("সংরক্ষণ হয়েছে", "Saved")); load(); return true;
   };
   return [settings, save, load];
 }
@@ -122,7 +125,7 @@ function Users() {
     if (error) toast.error(error.message); else setRows(data || []);
   }, [supabase, q, page]);
   useEffect(() => { load(); }, [load]);
-  const call = async (fn, args) => { const { error } = await supabase.rpc(fn, args); if (error) toast.error(error.message); else { toast.success("✓"); load(); } };
+  const call = async (fn, args) => { const { error } = await supabase.rpc(fn, args); if (error) toast.error(error.message); else { toast.success(L("সংরক্ষণ হয়েছে", "Saved")); load(); } };
   return (
     <Card>
       <SectionTitle right={<form onSubmit={(e) => { e.preventDefault(); setPage(0); load(); }} className="flex gap-2"><input className={inputCls} placeholder={L("ইমেইল বা নাম", "Email or name")} value={q} onChange={(e) => setQ(e.target.value)} /><Button variant="outline">{L("খুঁজুন", "Search")}</Button></form>}>
@@ -181,7 +184,7 @@ function Prayer() {
     if (!ov.offset_minutes && !ov.fixed_time) return toast.error(L("অফসেট বা নির্দিষ্ট সময় দিন", "Give an offset or a fixed time"));
     const row = { ...ov, location_key: ov.location_key || null, offset_minutes: ov.offset_minutes ? Number(ov.offset_minutes) : null, fixed_time: ov.fixed_time || null };
     const { error } = await supabase.from("prayer_time_overrides").insert(row);
-    if (error) toast.error(error.message); else { toast.success("✓"); reloadOverrides(); }
+    if (error) toast.error(error.message); else { toast.success(L("সংরক্ষণ হয়েছে", "Saved")); reloadOverrides(); }
   };
   return (
     <>
@@ -244,7 +247,7 @@ function Prayer() {
               <span className="text-gray-500">{o.note}</span>
               <span className="ms-auto flex gap-1">
                 <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={o.is_active} onChange={async (e) => { await supabase.from("prayer_time_overrides").update({ is_active: e.target.checked }).eq("id", o.id); reloadOverrides(); }} />
-                <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { await supabase.from("prayer_time_overrides").delete().eq("id", o.id); reloadOverrides(); }}>✕</Button>
+                <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { await supabase.from("prayer_time_overrides").delete().eq("id", o.id); reloadOverrides(); }} aria-label={L("মুছুন", "Delete")}><FiTrash2 aria-hidden /></Button>
               </span>
             </li>
           ))}
@@ -280,7 +283,7 @@ function Mosques() {
       ? await supabase.from("mosques").update(row).eq("id", editing)
       : await supabase.from("mosques").insert(row);
     if (error) return toast.error(error.message);
-    toast.success("✓"); setForm(EMPTY_MOSQUE); setEditing(null); reload();
+    toast.success(L("সংরক্ষণ হয়েছে", "Saved")); setForm(EMPTY_MOSQUE); setEditing(null); reload();
   };
   const FIVE = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
   const guideSteps = [
@@ -296,7 +299,7 @@ function Mosques() {
     },
     {
       title: L("\"যোগ করুন\" চেপে সংরক্ষণ করুন এবং টগল চালু রাখুন", "Press Add and keep the toggle on"),
-      body: L("তালিকায় মসজিদের ডান পাশের টগল চালু থাকলে তবেই ব্যবহারকারীরা মসজিদটি দেখতে পাবেন। সময় বদলালে ✎ চেপে আপডেট করুন, নতুন সময় থেকেই রিমাইন্ডার যাবে।", "Users only see mosques whose toggle is on. When times change, tap ✎ and update; reminders follow the new times."),
+      body: L("তালিকায় মসজিদের ডান পাশের টগল চালু থাকলে তবেই ব্যবহারকারীরা মসজিদটি দেখতে পাবেন। সময় বদলালে এডিট (পেনসিল) বোতাম চেপে আপডেট করুন, নতুন সময় থেকেই রিমাইন্ডার যাবে।", "Users only see mosques whose toggle is on. When times change, tap the edit (pencil) button and update; reminders follow the new times."),
       done: rows.some((m) => m.is_active),
     },
     {
@@ -312,10 +315,10 @@ function Mosques() {
       title={L("মসজিদ ও জামাত সেটআপ গাইড", "Mosque & jamaat setup guide")}
       doneLabel={L("সেটআপ সম্পন্ন", "Setup complete")}
       steps={guideSteps}
-      tip={L("★ চিহ্ন দিয়ে একটি মসজিদকে ডিফল্ট করুন: যাঁরা শুধু \"রিমাইন্ডার সেট করুন\" চেপেছেন, তাঁরা এই মসজিদের জামাত অনুযায়ী রিমাইন্ডার পাবেন। একাধিক মসজিদ যোগ করা যায়। কোনো মসজিদ সাময়িক বন্ধ রাখতে মুছে না ফেলে টগল বন্ধ করুন; যাঁরা সেটি বেছে নিয়েছেন তাঁদের সেটিংস থেকে যাবে।", "Mark one mosque ★ default: users who only tapped \"Set reminders\" get reminders for its jamaat. You can add several mosques. To pause one, switch its toggle off instead of deleting it so users' choices are kept.")}
+      tip={L("\"ডিফল্ট\" বোতাম দিয়ে একটি মসজিদকে ডিফল্ট করুন: যাঁরা শুধু \"রিমাইন্ডার সেট করুন\" চেপেছেন, তাঁরা এই মসজিদের জামাত অনুযায়ী রিমাইন্ডার পাবেন। একাধিক মসজিদ যোগ করা যায়। কোনো মসজিদ সাময়িক বন্ধ রাখতে মুছে না ফেলে টগল বন্ধ করুন; যাঁরা সেটি বেছে নিয়েছেন তাঁদের সেটিংস থেকে যাবে।", "Mark one mosque as default with the \"Default\" button: users who only tapped \"Set reminders\" get reminders for its jamaat. You can add several mosques. To pause one, switch its toggle off instead of deleting it so users' choices are kept.")}
     />}
     <Card>
-      <SectionTitle>🕌 {L("মসজিদ ও জামাতের সময়", "Mosques & jamaat times")}</SectionTitle>
+      <SectionTitle>{L("মসজিদ ও জামাতের সময়", "Mosques & jamaat times")}</SectionTitle>
       <p className="mb-3 text-xs text-gray-500">{L("ব্যবহারকারীরা এখান থেকে নিজের মসজিদ বেছে নেবেন, রিমাইন্ডার এই জামাতের সময় ধরে যাবে। সময় ২৪ ঘণ্টা ধরনে (১৩:৩০) অথবা \"+১০\" (ওয়াক্ত শুরুর ১০ মিনিট পর)।", "Users pick their mosque here and reminders follow these jamaat times. Use 24-hour time (13:30) or \"+10\" (10 minutes after the waqt begins).")}</p>
       <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-3">
@@ -346,7 +349,7 @@ function Mosques() {
       </form>
       <ul className="mt-4 divide-y divide-gray-100 text-sm dark:divide-slate-700">
         {isAdmin && rows.length > 0 && !rows.some((m) => m.is_default) && (
-          <li className="py-2"><Notice tone="gold">{L("কোনো ডিফল্ট মসজিদ নেই। যাঁরা নিজের মসজিদ বাছেননি তাঁদের জামাতের রিমাইন্ডার পেতে একটি মসজিদের পাশে ☆ ডিফল্ট চাপুন।", "No default mosque. Press ☆ Default next to one so users without a mosque get jamaat reminders.")}</Notice></li>
+          <li className="py-2"><Notice tone="gold">{L("কোনো ডিফল্ট মসজিদ নেই। যাঁরা নিজের মসজিদ বাছেননি তাঁদের জামাতের রিমাইন্ডার পেতে একটি মসজিদের পাশে \"ডিফল্ট\" চাপুন।", "No default mosque. Press \"Default\" next to one so users without a mosque get jamaat reminders.")}</Notice></li>
         )}
         {rows.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -359,11 +362,11 @@ function Mosques() {
                   const { error } = await supabase.rpc("admin_set_default_mosque", { _mosque: m.is_default ? null : m.id });
                   if (error) return toast.error(error.message);
                   toast.success(m.is_default ? L("ডিফল্ট মসজিদ সরানো হয়েছে", "Default cleared") : L(`"${m.name}" এখন ডিফল্ট মসজিদ`, `"${m.name}" is now the default`)); reload();
-                }}>{m.is_default ? "★" : "☆"} <span className="text-xs">{L("ডিফল্ট", "Default")}</span></Button>
+                }}><FiStar aria-hidden className={m.is_default ? "fill-current text-[#C9A227]" : ""} /> <span className="text-xs">{L("ডিফল্ট", "Default")}</span></Button>
               <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={m.is_active} aria-label="active" onChange={async (e) => { await supabase.from("mosques").update({ is_active: e.target.checked }).eq("id", m.id); reload(); }} />
               </>}
-              <Button variant="ghost" className="!min-h-0" onClick={() => { setEditing(m.id); setForm({ name: m.name, area: m.area || "", note: m.note || "", jamaat_times: m.jamaat_times || {}, adhan_times: m.adhan_times || {} }); }}>✎</Button>
-              {isAdmin && <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { if (!confirm(L("মসজিদটি মুছে ফেলবেন?", "Delete this mosque?"))) return; await supabase.from("mosques").delete().eq("id", m.id); reload(); }}>✕</Button>}
+              <Button variant="ghost" className="!min-h-0" onClick={() => { setEditing(m.id); setForm({ name: m.name, area: m.area || "", note: m.note || "", jamaat_times: m.jamaat_times || {}, adhan_times: m.adhan_times || {} }); }} aria-label={L("এডিট", "Edit")}><FiEdit2 aria-hidden /></Button>
+              {isAdmin && <Button variant="ghost" className="!min-h-0 text-red-600" onClick={async () => { if (!confirm(L("মসজিদটি মুছে ফেলবেন?", "Delete this mosque?"))) return; await supabase.from("mosques").delete().eq("id", m.id); reload(); }} aria-label={L("মুছুন", "Delete")}><FiTrash2 aria-hidden /></Button>}
             </span>
           </li>
         ))}
@@ -412,7 +415,7 @@ function JamaatCalendarAdmin() {
   const applyBulk = () => {
     if (!bulk.from || !bulk.to || !isValidJamaatSpec(bulk.time)) return toast.error(L("শুরু ও শেষ তারিখ এবং সঠিক সময় (যেমন 05:30 বা +10) দিন", "Give start and end dates and a valid time (e.g. 05:30 or +10)"));
     setDraft((x) => { const n = { ...x }; for (const day of days) if (day >= bulk.from && day <= bulk.to) n[day] = { ...(n[day] || {}), [bulk.prayer]: bulk.time.trim() }; return n; });
-    toast(L("নিচের ঘরগুলো পূরণ হয়েছে, \"সংরক্ষণ\" চাপুন", "Filled below — press Save"), { icon: "✍️" });
+    toast(L("নিচের ঘরগুলো পূরণ হয়েছে, \"সংরক্ষণ\" চাপুন", "Filled below — press Save"), { icon: null });
   };
   const save = async () => {
     setBusy(true);
@@ -440,12 +443,12 @@ function JamaatCalendarAdmin() {
     {isAdmin && <BulkJamaatCalendar key={mosques.map((m) => m.id + m.is_default).join()} mosques={mosques} onSaved={load} />}
     <Card>
       <SectionTitle right={<div className="flex gap-2"><Button variant="outline" onClick={() => shift(-1)}>‹</Button><span className="self-center text-sm font-medium">{ym.year}-{String(ym.month).padStart(2, "0")}</span><Button variant="outline" onClick={() => shift(1)}>›</Button></div>}>
-        📅 {L("তারিখভিত্তিক জামাতের ক্যালেন্ডার", "Date-wise jamaat calendar")}
+        {L("তারিখভিত্তিক জামাতের ক্যালেন্ডার", "Date-wise jamaat calendar")}
       </SectionTitle>
       <p className="mb-3 text-xs text-gray-500">{L("যে দিনে জামাতের সময় মসজিদের স্বাভাবিক সময় থেকে আলাদা, শুধু সেই ঘরে সময় লিখুন (24 ঘণ্টা, যেমন 05:30, অথবা +10)। খালি ঘরে স্বাভাবিক সময় ধরা হবে (ধূসর লেখা)। ব্যবহারকারীদের কিছু করতে হবে না, রিমাইন্ডার নিজে থেকেই নতুন সময় ধরবে।", "Only fill the days whose jamaat differs from the mosque's usual time (24-hour, e.g. 05:30, or +10). Empty cells use the usual time (grey). Users don't need to do anything; reminders follow automatically.")}</p>
       <div className="mb-3 flex flex-wrap gap-2">
         <select className={`${inputCls} max-w-sm`} value={mosqueId} onChange={(e) => setMosqueId(e.target.value)}>
-          {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}{m.is_default ? " ★" : ""}</option>)}
+          {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}{m.is_default ? L(" (ডিফল্ট)", " (default)") : ""}</option>)}
         </select>
         <div className="inline-flex rounded-xl border border-gray-200 p-1 dark:border-slate-700" role="tablist">
           {[["jamaat_times", L("জামাতের সময়", "Jamaat times")], ["adhan_times", L("আজানের সময়", "Adhan times")]].map(([k, label]) => (
@@ -535,7 +538,7 @@ function WaqtCalendarAdmin() {
   const applyBulk = () => {
     if (!bulk.from || !bulk.to || !parseWaqtCell(bulk.value)) return toast.error(L("শুরু ও শেষ তারিখ এবং সময় (যেমন 05:10) বা মিনিট (+2 / -1) দিন", "Give dates and a time (05:10) or minutes (+2 / -1)"));
     setDraft((x) => { const n = { ...x }; for (const day of days) if (day >= bulk.from && day <= bulk.to) n[day] = { ...(n[day] || {}), [bulk.prayer]: bulk.value.trim() }; return n; });
-    toast(L("নিচের ঘরগুলো পূরণ হয়েছে, \"সংরক্ষণ\" চাপুন", "Filled below — press Save"), { icon: "✍️" });
+    toast(L("নিচের ঘরগুলো পূরণ হয়েছে, \"সংরক্ষণ\" চাপুন", "Filled below — press Save"), { icon: null });
   };
   const save = async () => {
     const rows = [];
@@ -561,7 +564,7 @@ function WaqtCalendarAdmin() {
   return (
     <Card>
       <SectionTitle right={<div className="flex gap-2"><Button variant="outline" onClick={() => shift(-1)}>‹</Button><span className="self-center text-sm font-medium">{ym.year}-{String(ym.month).padStart(2, "0")}</span><Button variant="outline" onClick={() => shift(1)}>›</Button></div>}>
-        🕰️ {L("ওয়াক্ত শুরুর ক্যালেন্ডার", "Waqt start calendar")}
+        {L("ওয়াক্ত শুরুর ক্যালেন্ডার", "Waqt start calendar")}
       </SectionTitle>
       <p className="mb-3 text-xs text-gray-500">{L("ধূসর লেখা হলো হিসাব করা সময়। কোনো দিনের ওয়াক্ত শুরুর সময় বদলাতে ঘরে সময় লিখুন (যেমন 05:10), অথবা হিসাবের সাথে মিনিট যোগ/বিয়োগ করুন (+2 / -1)। খালি ঘরে হিসাবের সময়ই থাকবে। সংরক্ষণ করলে অ্যাপ, আজান আর সব রিমাইন্ডার নিজে থেকেই নতুন সময় ধরবে।", "Grey text is the calculated time. To change when a waqt begins on a day, type a time (05:10) or shift it by minutes (+2 / -1). Empty cells keep the calculated time. The app, adhan and reminders follow automatically.")}</p>
       <Field label={L("এলাকা", "Area")}>
@@ -647,12 +650,12 @@ function AdhanAdmin() {
   const f = form || cur;
   return (
     <Card>
-      <SectionTitle>🔊 {L("আজানের শব্দ", "Adhan sound")}</SectionTitle>
+      <SectionTitle>{L("আজানের শব্দ", "Adhan sound")}</SectionTitle>
       <p className="mb-2 text-xs text-gray-500">{L("ওয়াক্ত শুরু হলে অ্যাপ খোলা থাকলে এই আজান বাজবে, আর নোটিফিকেশনে চাপ দিলে আজানের পপআপ খুলবে। নিজের রেকর্ডিং ব্যবহার করতে MP3 ফাইলের লিংক দিন।", "When the waqt begins this adhan plays if the app is open, and tapping a notification opens the adhan pop-up. Paste an MP3 link to use your own recording.")}</p>
       <Toggle label={L("আজান চালু", "Adhan on")} checked={f.enabled !== false} disabled={!isSuperAdmin} onChange={(v) => setForm({ ...f, enabled: v })} />
       <Field label={L("আজানের অডিও লিংক", "Adhan audio link")}><input className={inputCls} disabled={!isSuperAdmin} value={f.audio_url || ""} onChange={(e) => setForm({ ...f, audio_url: e.target.value })} /></Field>
       <div className="mt-3 flex gap-2">
-        <Button variant="outline" onClick={() => new Audio(f.audio_url || "/namaz-adhan.mp3").play().catch(() => toast.error("✕"))}>▶ {L("শুনে দেখুন", "Preview")}</Button>
+        <Button variant="outline" onClick={() => new Audio(f.audio_url || "/namaz-adhan.mp3").play().catch(() => toast.error(L("আজান চালানো যায়নি", "Could not play the adhan")))}><FiPlay aria-hidden /> {L("শুনে দেখুন", "Preview")}</Button>
         {isSuperAdmin && <Button onClick={async () => { if (await save("adhan", { enabled: f.enabled !== false, audio_url: (f.audio_url || "").trim() || "/namaz-adhan.mp3" }, true)) { setForm(null); } }}>{L("সংরক্ষণ", "Save")}</Button>}
       </div>
     </Card>
@@ -682,7 +685,7 @@ function NotifyControls() {
           const { data, error } = await supabase.functions.invoke("notification-test", { body: {} });
           if (error) return toast.error(error.message);
           toast.success(L("টেস্ট পাঠানো হয়েছে: ", "Test sent: ") + (data?.channels || []).map((c) => CHANNEL_SHORT[c] || c).join(", "));
-        }}>✉️ {L("সব মাধ্যমে আমাকে টেস্ট পাঠাও", "Send myself a test on every channel")}</Button>
+        }}><FiSend aria-hidden /> {L("সব মাধ্যমে আমাকে টেস্ট পাঠাও", "Send myself a test on every channel")}</Button>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <Field label={L("কত ঘণ্টা আগে থেকে মেসেজ সাজানো হবে", "Lookahead (hours)")}><input type="number" min="1" max="24" className={inputCls} defaultValue={sched.lookahead_hours ?? 6} onBlur={(e) => saveSetting("scheduler", { ...sched, lookahead_hours: Number(e.target.value) })} /></Field>
@@ -706,11 +709,11 @@ function Reports() {
   const byDay = {};
   for (const r of report) { const d = (byDay[r.day] ||= {}); const c = (d[r.channel] ||= {}); c[r.status] = Number(r.n); }
   const dayKeys = Object.keys(byDay).sort().reverse();
-  const cell = (c) => (c ? <><span className="text-green-600">{localNumber(c.sent || 0, "bn")}</span>{c.failed ? <span className="text-red-600"> / ✕{localNumber(c.failed, "bn")}</span> : null}{c.skipped ? <span className="text-gray-400"> / বাদ {localNumber(c.skipped, "bn")}</span> : null}</> : "—");
+  const cell = (c) => (c ? <><span className="text-green-600">{localNumber(c.sent || 0, "bn")}</span>{c.failed ? <span className="text-red-600"> / ব্যর্থ {localNumber(c.failed, "bn")}</span> : null}{c.skipped ? <span className="text-gray-400"> / বাদ {localNumber(c.skipped, "bn")}</span> : null}</> : "—");
   return (
     <>
       <Card>
-        <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 30].map((d) => <option key={d} value={d}>{localNumber(d, "bn")} দিন</option>)}</select>}>📊 {L("প্রতিদিন কত মেসেজ গেছে", "Delivered per day")}</SectionTitle>
+        <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 30].map((d) => <option key={d} value={d}>{localNumber(d, "bn")} দিন</option>)}</select>}>{L("প্রতিদিন কত মেসেজ গেছে", "Delivered per day")}</SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[480px] text-sm">
             <thead><tr className="text-gray-500"><th className="p-2 text-start">তারিখ</th>{["push", "email", "in_app"].map((c) => <th key={c} className="p-2 text-start">{CHANNEL_SHORT[c]}</th>)}</tr></thead>
@@ -723,7 +726,7 @@ function Reports() {
         <p className="mt-1 text-xs text-gray-500">সবুজ = পাঠানো, লাল = ব্যর্থ, ধূসর = বাদ (সম্মতি নেই, সময় পেরিয়ে গেছে, বা আগে একবার পাঠানো)।</p>
       </Card>
       <Card>
-        <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={status} onChange={(e) => setStatus(e.target.value)}>{["failed", "pending", "retry", "processing", "sent", "skipped", "cancelled", "all"].map((s) => <option key={s} value={s}>{s === "all" ? "সব" : STATUS_BN[s]}</option>)}</select>}>📬 {L("পাঠানোর সারি", "Queue")}</SectionTitle>
+        <SectionTitle right={<select className="select select-bordered select-sm dark:bg-slate-900" value={status} onChange={(e) => setStatus(e.target.value)}>{["failed", "pending", "retry", "processing", "sent", "skipped", "cancelled", "all"].map((s) => <option key={s} value={s}>{s === "all" ? "সব" : STATUS_BN[s]}</option>)}</select>}>{L("পাঠানোর সারি", "Queue")}</SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-xs">
             <thead><tr className="text-gray-500"><th className="p-2 text-start">সময়</th><th className="p-2 text-start">ধরন</th><th className="p-2 text-start">মাধ্যম</th><th className="p-2 text-start">অবস্থা</th><th className="p-2 text-start">চেষ্টা</th><th className="p-2 text-start">ত্রুটি</th><th className="p-2" /></tr></thead>
@@ -757,11 +760,11 @@ function SectionsGlance() {
   }, [supabase]);
   return (
     <Card>
-      <SectionTitle>🕌 ওয়াক্তের মেসেজ</SectionTitle>
+      <SectionTitle>ওয়াক্তের মেসেজ</SectionTitle>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {SECTIONS.map((sec) => (
           <Link key={sec} to={`/namaz/admin/waqt/${sec}`} className="rounded-xl border border-gray-200 p-2 text-sm hover:border-[#C9A227] dark:border-slate-700">
-            <p className="font-semibold">{SECTION_ICON[sec]} {SECTION_BN[sec]}</p>
+            <p className="font-semibold">{SECTION_BN[sec]}</p>
             {["push", "email"].map((ch) => {
               const on = secs.find((x) => x.section === sec && x.channel === ch)?.is_enabled !== false;
               const n = rules.filter((r) => r.prayer === sec && r.is_active && (r.channels || []).includes(ch)).length;
@@ -791,7 +794,7 @@ function Templates() {
     const F = fromFriendly;
     const patch = kind === "notification_templates" ? { title: F(rest.title), body: F(rest.body), is_active: rest.is_active } : { subject: F(rest.subject), html_body: F(rest.html_body), text_body: F(rest.text_body || ""), is_active: rest.is_active };
     const { error } = await supabase.from(kind).update(patch).eq("id", id);
-    if (error) toast.error(error.message); else { toast.success("✓"); setEdit(null); reload(); }
+    if (error) toast.error(error.message); else { toast.success(L("সংরক্ষণ হয়েছে", "Saved")); setEdit(null); reload(); }
   };
   return (
     <Card>
@@ -843,7 +846,7 @@ function Ramadan() {
         <Field label={L("শুরু", "Start")}><input type="date" className={inputCls} value={r.start_date || ""} onChange={(e) => setR({ ...r, start_date: e.target.value || null })} disabled={!isSuperAdmin} /></Field>
         <Field label={L("শেষ", "End")}><input type="date" className={inputCls} value={r.end_date || ""} onChange={(e) => setR({ ...r, end_date: e.target.value || null })} disabled={!isSuperAdmin} /></Field>
       </div>
-      <p className="mt-2 text-xs text-gray-500">{L("ইফতারের মেসেজ, সময় ও বাটন ঠিক করুন: ", "Iftar messages: ")}<Link className="text-primary underline" to="/namaz/admin/waqt/iftar">🍽️ {L("ওয়াক্ত → ইফতার", "Waqt → Iftar")}</Link></p>
+      <p className="mt-2 text-xs text-gray-500">{L("ইফতারের মেসেজ, সময় ও বাটন ঠিক করুন: ", "Iftar messages: ")}<Link className="text-primary underline" to="/namaz/admin/waqt/iftar">{L("ওয়াক্ত → ইফতার", "Waqt → Iftar")}</Link></p>
       <Button className="mt-3" disabled={!isSuperAdmin} onClick={() => { if (r.enabled && (!r.start_date || !r.end_date || r.end_date < r.start_date)) return toast.error(L("সঠিক তারিখ দিন", "Enter a valid date range")); saveSetting("ramadan", r, true); }}>{L("সংরক্ষণ", "Save")}</Button>
     </Card>
   );
@@ -934,29 +937,47 @@ function Settings() {
 
 // Side menu: one entry per job. Old addresses redirect to their new home.
 const MENU = [
-  ["", "📊", "ড্যাশবোর্ড", "Dashboard"], ["waqt", "🕌", "ওয়াক্ত", "Waqt"], ["jamaat-calendar", "📅", "জামাত ক্যালেন্ডার", "Jamaat calendar"],
-  ["announcements", "📢", "ঘোষণা", "Announcements"], ["ramadan", "🌙", "রমজান", "Ramadan"], ["users", "👥", "ব্যবহারকারী", "Users"],
-  ["reports", "📈", "রিপোর্ট", "Reports"], ["settings", "⚙️", "সেটিংস", "Settings"],
+  ["", FiGrid, "ড্যাশবোর্ড", "Dashboard"], ["waqt", FiClock, "ওয়াক্ত", "Waqt"], ["jamaat-calendar", FiCalendar, "জামাত ক্যালেন্ডার", "Jamaat calendar"],
+  ["announcements", FiVolume2, "ঘোষণা", "Announcements"], ["ramadan", FiMoon, "রমজান", "Ramadan"], ["users", FiUsers, "ব্যবহারকারী", "Users"],
+  ["reports", FiBarChart2, "রিপোর্ট", "Reports"], ["settings", FiSettings, "সেটিংস", "Settings"],
 ];
+
+// Brand block on top of the admin menu: the website's own logo, name and
+// foundation (from the Branding settings), so the panel looks like the site.
+function AdminBrand({ right = null }) {
+  const L = useL();
+  const { settings } = useBranding();
+  const logo = settings?.logo || "/namaz-icon-192.png";
+  return (
+    <div className="mb-3 flex items-center gap-3 rounded-xl bg-primary px-3 py-3 text-white">
+      <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain p-1" onError={(e) => { e.currentTarget.src = "/namaz-icon-192.png"; }} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold leading-tight">{settings?.siteName}</p>
+        <p className="truncate text-xs leading-tight opacity-90">{L("অ্যাডমিন প্যানেল", "Admin panel")}</p>
+      </div>
+      {right}
+    </div>
+  );
+}
 function SideMenu({ onPick }) {
   const L = useL();
   const { pathname } = useLocation();
   const inWaqt = pathname.startsWith("/namaz/admin/waqt");
-  const item = ({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${isActive ? "bg-[#C9A227] text-white" : "text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-700"}`;
+  const item = ({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${isActive ? "bg-primary text-white" : "text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-700"}`;
   return (
     <nav aria-label={L("অ্যাডমিন মেনু", "Admin menu")} className="space-y-0.5">
-      {MENU.map(([to, icon, bnLabel, enLabel]) => (
+      {MENU.map(([to, Icon, bnLabel, enLabel]) => (
         <div key={to}>
           <NavLink to={to === "waqt" ? "/namaz/admin/waqt/fajr" : to ? `/namaz/admin/${to}` : "/namaz/admin"} end={!to} onClick={onPick}
             className={(p) => item({ isActive: to === "waqt" ? inWaqt : p.isActive })}>
-            <span aria-hidden>{icon}</span>{L(bnLabel, enLabel)}
+            <Icon aria-hidden className="shrink-0" />{L(bnLabel, enLabel)}
           </NavLink>
           {to === "waqt" && inWaqt && (
             <div className="ms-6 mt-0.5 space-y-0.5 border-s border-gray-200 ps-2 dark:border-slate-700">
               {SECTIONS.map((sec) => (
                 <NavLink key={sec} to={`/namaz/admin/waqt/${sec}`} onClick={onPick}
-                  className={({ isActive }) => `block rounded-md px-2 py-1 text-sm ${isActive ? "font-semibold text-[#C9A227]" : "text-gray-600 hover:text-gray-900 dark:text-slate-300"}`}>
-                  {SECTION_ICON[sec]} {SECTION_BN[sec]}
+                  className={({ isActive }) => `block rounded-md px-2 py-1 text-sm ${isActive ? "font-semibold text-primary" : "text-gray-600 hover:text-gray-900 dark:text-slate-300"}`}>
+                  {SECTION_BN[sec]}
                 </NavLink>
               ))}
             </div>
@@ -990,20 +1011,20 @@ const AdminDashboard = () => {
     <div className="lg:grid lg:grid-cols-[220px_1fr] lg:gap-6">
       <aside className="hidden lg:block">
         <div className="sticky top-20 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <p className="mb-2 px-3 text-sm font-bold">{t("navAdmin")}</p>
+          <AdminBrand />
           <SideMenu />
         </div>
       </aside>
       <div className="min-w-0 space-y-4">
         <div className="flex items-center gap-2 lg:hidden">
-          <Button variant="outline" aria-expanded={menuOpen} aria-controls="admin-drawer" onClick={() => setMenuOpen(true)}>☰ {L("মেনু", "Menu")}</Button>
-          <span className="font-semibold">{current[1]} {L(current[2], current[3])}</span>
+          <Button variant="outline" aria-expanded={menuOpen} aria-controls="admin-drawer" onClick={() => setMenuOpen(true)}><FiMenu aria-hidden /> {L("মেনু", "Menu")}</Button>
+          <span className="inline-flex items-center gap-2 font-semibold">{(() => { const Icon = current[1]; return <Icon aria-hidden className="text-primary" />; })()} {L(current[2], current[3])}</span>
         </div>
         {menuOpen && (
           <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" id="admin-drawer">
             <button type="button" aria-label={L("মেনু বন্ধ", "Close menu")} className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
             <div className="absolute inset-y-0 start-0 w-72 max-w-[85%] overflow-y-auto bg-white p-3 shadow-xl dark:bg-slate-800">
-              <div className="mb-2 flex items-center justify-between px-3"><p className="font-bold">{t("navAdmin")}</p><button type="button" className="text-xl" aria-label={L("বন্ধ", "Close")} onClick={() => setMenuOpen(false)}>✕</button></div>
+              <AdminBrand right={<button type="button" className="rounded-md p-1 text-xl hover:bg-white/20" aria-label={L("বন্ধ", "Close")} onClick={() => setMenuOpen(false)}><FiX aria-hidden /></button>} />
               <SideMenu onPick={() => setMenuOpen(false)} />
             </div>
           </div>

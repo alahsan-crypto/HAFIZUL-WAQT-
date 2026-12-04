@@ -2,7 +2,6 @@
 // "announcement", "iftar", "jamaat_adhan", "bn/en", "push", "in_app" stay in
 // the database; the admin only sees these words.
 export const SECTION_BN = { fajr: "ফজর", dhuhr: "যোহর", asr: "আসর", maghrib: "মাগরিব", isha: "এশা", jumuah: "জুমা", iftar: "ইফতার" };
-export const SECTION_ICON = { fajr: "🌅", dhuhr: "☀️", asr: "🌤️", maghrib: "🌇", isha: "🌙", jumuah: "🕌", iftar: "🍽️" };
 export const TAB_BN = { push: "নোটিফিকেশন", email: "জিমেইল" };
 export const CHANNEL_BN = { push: "ফোন/ব্রাউজারের নোটিফিকেশন", email: "জিমেইল", in_app: "পোর্টালের ভেতরে" };
 export const CHANNEL_SHORT = { push: "নোটিফিকেশন", email: "জিমেইল", in_app: "পোর্টাল" };

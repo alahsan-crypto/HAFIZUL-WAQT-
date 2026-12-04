@@ -5,6 +5,7 @@ import { PRAYED_STOPS_KINDS, processJob } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
 import { RULE_KINDS, dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions, sectionEnabled } from "./ruleCore.js";
 import { gmailConfigured, sendGmail } from "./gmail.ts";
+import { brandEmail, emailBrand } from "./emailBrand.js";
 import { healthLog, platformSettings } from "./server.ts";
 
 type Job = Record<string, any>;
@@ -22,6 +23,9 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
   const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
   const manageUrl = `${siteUrl}/namaz/notifications`;
   const pushReady = configurePush();
+  // Website branding (name, foundation, logo, colour) for every email; defaults when unreadable.
+  const { data: siteRow } = await db.from("site_settings").select("value").eq("key", "settings").maybeSingle();
+  const brand = emailBrand({ site: (siteRow as any)?.value || {}, platform: settings.branding || {}, siteUrl });
 
   const { data: claimed, error } = await db.rpc("claim_notification_jobs", { _batch: batch });
   if (error) throw error;
@@ -121,7 +125,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     const tokens = await ruleTokens(job, rule);
     const actionUrls = Object.fromEntries(Object.entries(tokens).map(([a, t]) => [a, `${siteUrl}/namaz/action?${new URLSearchParams(t as any).toString()}`]));
     const unsub = job.channel === "email" ? await unsubscribeUrl(job.user_id) : "";
-    const msg: any = renderRuleMessage(rule, job.payload || {}, { siteUrl, actionUrls, unsubscribeUrl: unsub, manageUrl, section: sectionFor(job) });
+    const msg: any = renderRuleMessage(rule, job.payload || {}, { siteUrl, actionUrls, unsubscribeUrl: unsub, manageUrl, section: sectionFor(job), brand });
     msg.link = ruleOpenUrl(job.payload || {}, adhanDefault);
     msg.push = rulePushActions(rule, job.payload || {}, { adhanUrl: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault), respondTokens: tokens });
     msg.unsubscribe = unsub;
@@ -153,7 +157,13 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       const headers: Record<string, string> = unsub
         ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
         : { "List-Unsubscribe": `<${manageUrl}>` };
-      const result = await sendGmail({ to: ctx.email, subject: msg.subject, html: msg.html, text: msg.text, headers });
+      // Older stored templates and plain-text messages get the same branded layout as rule messages.
+      const html = brandEmail(brand, {
+        html: msg.html, text: msg.text || msg.body, subject: msg.subject || msg.title, lang: job.payload?.language === "en" ? "en" : "bn",
+        // Older templates already carry the settings link; add it only when missing.
+        links: msg.html && String(msg.html).includes(manageUrl) ? [] : [{ label: job.payload?.language === "en" ? "Notification settings" : "নোটিফিকেশন সেটিংস", href: manageUrl }],
+      });
+      const result = await sendGmail({ to: ctx.email, subject: msg.subject, html, text: msg.text, headers, fromName: brand.siteName });
       if (result.ok) sentToday++;
       return { ...result, provider: "gmail" };
     },

@@ -8,6 +8,7 @@
 // =====================================================================
 import { PRAYER_LABELS, addDays, computeDay, formatClock, renderTemplate, zonedDateString, zonedTimeToInstant } from "./prayerCore.js";
 import { jamaatTimesForDay, mosqueForDate } from "./jamaatCore.js";
+import { DEFAULT_EMAIL_BRAND, brandedEmailHtml, emailBrand } from "./emailBrand.js";
 
 export const RULE_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha", "jumuah", "iftar"];
 /** Admin sections (ওয়াক্ত pages), in menu order. */
@@ -261,9 +262,13 @@ const absUrl = (siteUrl, u) => (u && u.startsWith("/") ? `${siteUrl}${u}` : u);
  * Content for one rule message.
  * actionUrls: { prayed, snooze } — signed one-tap links (email buttons);
  * unsubscribeUrl: one-click "stop emails" link.
+ * brand: emailBrand(...) — site name, logo, colours for the email layout.
  * Returns { title, body, subject, html, text, buttons:[{label, action, href}] }.
+ * @param {any} rawRule
+ * @param {any} [payload]
+ * @param {Record<string, any>} [options]
  */
-export function renderRuleMessage(rawRule, payload = {}, { siteUrl = "", actionUrls = {}, unsubscribeUrl = "", manageUrl = "", section = null } = {}) {
+export function renderRuleMessage(rawRule, payload = {}, { siteUrl = "", actionUrls = {}, unsubscribeUrl = "", manageUrl = "", section = null, brand = null } = {}) {
   const base = normalizeRule(rawRule);
   // "পড়ে নিব" follow-ups use the section's own follow-up text (the rule's text when empty).
   const rule = payload?.followup && section ? {
@@ -283,19 +288,18 @@ export function renderRuleMessage(rawRule, payload = {}, { siteUrl = "", actionU
     label: b.label, action: b.action, snooze_minutes: b.snooze_minutes,
     href: b.action === "link" ? absUrl(siteUrl, b.url) : (actionUrls[b.action] || ""),
   })).filter((b) => b.href);
-  const btnHtml = buttons.map((b) => `<a href="${esc(b.href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 18px;border-radius:8px;background:${b.action === "prayed" || b.action === "done" ? "#15803d" : "#C9A227"};color:#fff;text-decoration:none;font-weight:600">${esc(b.label)}</a>`).join("");
+  const b = { ...DEFAULT_EMAIL_BRAND, ...(brand || emailBrand({ siteUrl })) };
+  const btnHtml = buttons.map((x) => `<a href="${esc(x.href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 18px;border-radius:8px;background:${x.action === "prayed" || x.action === "done" ? "#15803d" : b.accent};color:#fff;text-decoration:none;font-weight:600">${esc(x.label)}</a>`).join("");
   const para = (s) => esc(s).replace(/\n/g, "<br>");
-  const html = `<!doctype html><html lang="bn"><body style="margin:0;background:#f6f7f9;font-family:'Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#1f2937">
-<div style="max-width:560px;margin:0 auto;padding:20px">
-<div style="background:#fff;border-radius:12px;padding:22px;border-top:4px solid #C9A227">
-<h2 style="margin:0 0 10px;font-size:20px">🕌 ${esc(title)}</h2>
+  const content = `<h2 style="margin:0 0 10px;font-size:20px;line-height:1.4;color:#111827">${esc(title)}</h2>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.7">${para(body)}</p>
-${nasihat ? `<div style="margin:12px 0;padding:12px 14px;background:#fffbeb;border-radius:8px;font-size:14px;line-height:1.7">📖 ${para(nasihat)}</div>` : ""}
-${btnHtml ? `<div style="margin-top:14px">${btnHtml}</div>` : ""}
-</div>
-<p style="font-size:12px;color:#6b7280;text-align:center;margin-top:14px;line-height:1.6">আল আহসান ফাউন্ডেশন বাংলাদেশ · আল আহসান নামাজ পোর্টাল<br>
-${unsubscribeUrl ? `<a href="${esc(unsubscribeUrl)}" style="color:#6b7280">এই ইমেইল আর চাই না (ইমেইল বন্ধ করুন)</a>` : ""}${manageUrl ? ` · <a href="${esc(manageUrl)}" style="color:#6b7280">রিমাইন্ডার সেটিংস</a>` : ""}</p>
-</div></body></html>`;
+${nasihat ? `<div style="margin:12px 0;padding:12px 14px;background:#f8fafc;border-left:4px solid ${b.accent};border-radius:6px;font-size:14px;line-height:1.7">${para(nasihat)}</div>` : ""}
+${btnHtml ? `<div style="margin-top:14px">${btnHtml}</div>` : ""}`;
+  const links = [
+    unsubscribeUrl ? { label: lang === "en" ? "Stop these emails" : "এই ইমেইল আর চাই না (ইমেইল বন্ধ করুন)", href: unsubscribeUrl } : null,
+    manageUrl ? { label: lang === "en" ? "Reminder settings" : "রিমাইন্ডার সেটিংস", href: manageUrl } : null,
+  ].filter(Boolean);
+  const html = brandedEmailHtml(b, { contentHtml: content, links, lang });
   const text = [title, "", body, nasihat ? `\n${nasihat}` : "", ...buttons.map((b) => `${b.label}: ${b.href}`), "", unsubscribeUrl ? `ইমেইল বন্ধ করুন: ${unsubscribeUrl}` : ""].filter((x) => x !== undefined).join("\n").trim();
   return { title, body: nasihat && !body ? nasihat : body, nasihat, subject, html, text, buttons };
 }

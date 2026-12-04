@@ -19,6 +19,16 @@ export const encodeHeaderValue = (value) => {
   return /^[\x20-\x7e]*$/.test(clean) ? clean : `=?UTF-8?B?${base64(clean)}?=`;
 };
 
+/**
+ * "Display Name <address>" with only the name encoded (a Bengali site name
+ * must not swallow the address). Characters that would break the header are dropped.
+ */
+export const formatFrom = (name, address) => {
+  const n = String(name ?? "").replace(/[\r\n"<>\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!n) return address;
+  return /^[\x20-\x7e]*$/.test(n) ? `"${n}" <${address}>` : `=?UTF-8?B?${base64(n)}?= <${address}>`;
+};
+
 const base64Url = (text) => base64(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 /**

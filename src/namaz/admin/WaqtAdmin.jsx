@@ -13,7 +13,10 @@ import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../
 import { ADHAN_PLAY, DEFAULT_SNOOZE_MINUTES, SECTIONS, basePrayer, normalizeRule, renderRuleMessage, ruleOffsets, sectionButtonActions, validateRule } from "../lib/rules";
 import { computeDay } from "../lib/prayer";
 import { PLACEHOLDERS, fromFriendly, insertAt, toFriendly } from "../lib/placeholders";
-import { ACTION_BN, PLAY_BN, SECTION_BN, SECTION_ICON, TAB_BN, bnNum as bn } from "./labels";
+import { ACTION_BN, PLAY_BN, SECTION_BN, TAB_BN, bnNum as bn } from "./labels";
+import { FiBell, FiMail, FiPlayCircle, FiSend, FiX } from "react-icons/fi";
+import { useBranding } from "../../context/BrandingContext";
+import { emailBrand } from "../../../supabase/functions/_shared/emailBrand.js";
 import { copyRuleRow } from "./adminHelpers";
 import { AdhanAudioPicker, EmailStats, TZ, callAdmin, clock } from "./NotifyAdmin";
 
@@ -90,13 +93,15 @@ function useChipTarget(setValue) {
 
 // ---------------------------------------------------------------- preview
 function Preview({ rule, channel, section, followup, sampleTime }) {
+  const { settings: site } = useBranding();
+  const { platform } = useNamaz();
   const r = normalizeRule({ ...codedRow(rule, TEXT_FIELDS), id: rule.id || "preview" });
   const payload = {
     prayer: basePrayer(r.prayer), prayer_key: r.prayer, prayer_time: (sampleTime || new Date()).toISOString(), timezone: TZ,
     minutes: ruleOffsets(r)[0], date: new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date()), language: "bn",
     location: r.rule_type === "jamaat" ? "আপনার মসজিদ" : "ঢাকা", followup: Boolean(followup),
   };
-  const msg = renderRuleMessage(r, payload, { siteUrl: window.location.origin, actionUrls: { prayed: "#", snooze: "#", later: "#", done: "#" }, unsubscribeUrl: "#", manageUrl: "#", section: followup ? codedRow(section || {}, FOLLOW_FIELDS) : null });
+  const msg = renderRuleMessage(r, payload, { siteUrl: window.location.origin, actionUrls: { prayed: "#", snooze: "#", later: "#", done: "#" }, unsubscribeUrl: "#", manageUrl: "#", brand: emailBrand({ site, platform: platform?.branding, siteUrl: window.location.origin }), section: followup ? codedRow(section || {}, FOLLOW_FIELDS) : null });
   if (channel === "email") {
     return (
       <div>
@@ -152,7 +157,7 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
 
   return (
     <Card className="border-2 border-[#C9A227]/40">
-      <SectionTitle>{f.id ? "✏️ মেসেজ এডিট" : "➕ নতুন মেসেজ"} · {SECTION_BN[f.prayer]} · {TAB_BN[channel]}</SectionTitle>
+      <SectionTitle>{f.id ? "মেসেজ এডিট" : "নতুন মেসেজ"} · {SECTION_BN[f.prayer]} · {TAB_BN[channel]}</SectionTitle>
 
       <p className="mb-2 text-sm font-semibold">⏱ কখন যাবে</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -184,7 +189,7 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
         {f.prayer === "iftar" && " শুধু রমজানে, আর যারা ইফতার রিমাইন্ডার চালু রেখেছেন তারা পাবেন।"}
       </p>
 
-      <p className="mb-2 mt-4 text-sm font-semibold">✍️ লেখা</p>
+      <p className="mb-2 mt-4 text-sm font-semibold">লেখা</p>
       <VarChips onPick={(label) => chips.pick(label, "body", f)} />
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <Field label="শিরোনাম"><input {...chips.bind("title")} className={inputCls} maxLength={120} value={f.title} onChange={(e) => set({ title: e.target.value })} /></Field>
@@ -195,7 +200,7 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
         <Field label="নসিহত (ঐচ্ছিক)" hint={channel === "email" ? "জিমেইলে আলাদা বক্সে দেখাবে" : "মূল লেখা খালি থাকলে নসিহত দেখাবে"}><textarea {...chips.bind("nasihat")} rows={3} className={inputCls} value={f.nasihat || ""} onChange={(e) => set({ nasihat: e.target.value })} /></Field>
       </div>
 
-      <p className="mb-2 mt-4 text-sm font-semibold">🔘 বাটন (সর্বোচ্চ ২টি)</p>
+      <p className="mb-2 mt-4 text-sm font-semibold">বাটন (সর্বোচ্চ ২টি)</p>
       {f.buttons.map((b, i) => (
         <div key={i} className="mb-2 grid gap-2 rounded-xl border border-gray-100 p-2 sm:grid-cols-[1fr_1.4fr_1fr_auto] dark:border-slate-700">
           <input className={inputCls} placeholder="বাটনের লেখা" aria-label="বাটনের লেখা" maxLength={40} value={b.label} onChange={(e) => setBtn(i, { label: e.target.value })} />
@@ -203,28 +208,28 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
           {b.action === "link" ? <input className={inputCls} placeholder="/namaz/tracker বা https://…" value={b.url || ""} onChange={(e) => setBtn(i, { url: e.target.value })} />
             : b.action === "snooze" ? <input type="number" min="1" max="120" className={inputCls} title="কত মিনিট পরে" value={b.snooze_minutes ?? DEFAULT_SNOOZE_MINUTES} onChange={(e) => setBtn(i, { snooze_minutes: Number(e.target.value) })} />
             : <span className="self-center text-xs text-gray-500">{b.action === "later" ? "ফলো-আপের লেখা ও সময় নিচের “পড়ে নিব” অংশে।" : ""}</span>}
-          <Button variant="ghost" className="text-red-600" aria-label="বাটন সরান" onClick={() => set({ buttons: f.buttons.filter((_, j) => j !== i) })}>✕</Button>
+          <Button variant="ghost" className="text-red-600" aria-label="বাটন সরান" onClick={() => set({ buttons: f.buttons.filter((_, j) => j !== i) })}><FiX aria-hidden /></Button>
         </div>
       ))}
       {f.buttons.length < 2 && <Button variant="outline" className="!min-h-0 !py-1 text-sm" onClick={() => set({ buttons: [...f.buttons, { label: "", action: "link", url: "/namaz" }] })}>+ বাটন</Button>}
 
       {channel === "push" && (
         <>
-          <p className="mb-2 mt-4 text-sm font-semibold">🔊 আজান</p>
+          <p className="mb-2 mt-4 text-sm font-semibold">আজান</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="আজানের অডিও (আপলোড, শুনুন, বাছাই করুন)"><AdhanAudioPicker value={f.adhan_audio_url || ""} onChange={(v) => set({ adhan_audio_url: v })} defaultUrl={defaultAdhan} /></Field>
             <Field label="আজান কখন বাজবে"><select className={inputCls} value={f.adhan_play} onChange={(e) => set({ adhan_play: e.target.value })}>{ADHAN_PLAY.map((k) => <option key={k} value={k}>{PLAY_BN[k]}</option>)}</select></Field>
           </div>
-          {f.adhan_play !== "none" && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">⚠️ পোর্টাল খোলা থাকলে আজান নিজে থেকে বাজে। পোর্টাল বা ব্রাউজার বন্ধ থাকলে ওয়েব নোটিফিকেশন নিজের অডিও বাজাতে পারে না: ফোনের সাধারণ শব্দ হবে, “🔊 আজান শুনুন” চাপলে আজান বাজবে। বন্ধ অবস্থায় আজান বাজাতে Android অ্যাপ লাগবে।</p>}
+          {f.adhan_play !== "none" && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">পোর্টাল খোলা থাকলে আজান নিজে থেকে বাজে। পোর্টাল বা ব্রাউজার বন্ধ থাকলে ওয়েব নোটিফিকেশন নিজের অডিও বাজাতে পারে না: ফোনের সাধারণ শব্দ হবে, “🔊 আজান শুনুন” চাপলে আজান বাজবে। বন্ধ অবস্থায় আজান বাজাতে Android অ্যাপ লাগবে।</p>}
         </>
       )}
 
       <Toggle label="এই মেসেজ চালু" checked={f.is_active !== false} onChange={(v) => set({ is_active: v })} />
-      <div className="mt-3"><p className="mb-2 text-sm font-semibold">👁 প্রিভিউ</p><Preview rule={f} channel={channel} sampleTime={todayBase} /></div>
+      <div className="mt-3"><p className="mb-2 text-sm font-semibold">প্রিভিউ</p><Preview rule={f} channel={channel} sampleTime={todayBase} /></div>
       {errs.length > 0 && <div className="mt-3"><Notice tone="red">{errs.join(" · ")}</Notice></div>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button onClick={save} disabled={busy}>{busy ? "…" : "সংরক্ষণ"}</Button>
-        <Button variant="outline" onClick={test} disabled={busy}>🧪 আমাকে টেস্ট পাঠাও</Button>
+        <Button variant="outline" onClick={test} disabled={busy}><FiSend aria-hidden /> আমাকে টেস্ট পাঠাও</Button>
         <Button variant="ghost" onClick={onCancel}>বাতিল</Button>
       </div>
     </Card>
@@ -260,7 +265,7 @@ function FollowupCard({ section, channel, row, onSaved, sampleRule, todayBase })
   };
   return (
     <Card>
-      <SectionTitle>⏰ “পড়ে নিব” চাপলে</SectionTitle>
+      <SectionTitle>“পড়ে নিব” চাপলে</SectionTitle>
       <p className="mb-2 text-xs text-gray-500">কেউ “পড়ে নিব” চাপলে এই ওয়াক্তের বাকি সাধারণ মেসেজ থামে, আর নিচের ফলো-আপ মেসেজ যায়। ওয়াক্ত শেষ হলে বা “পড়েছি” চাপলে ফলো-আপ নিজে থেকে বন্ধ হয়।</p>
       <Toggle label="ফলো-আপ চালু" checked={Boolean(f.followup_enabled)} onChange={(v) => set({ followup_enabled: v })} />
       <div className="grid gap-3 sm:grid-cols-2">
@@ -274,10 +279,10 @@ function FollowupCard({ section, channel, row, onSaved, sampleRule, todayBase })
         <Field label="ফলো-আপের লেখা"><textarea {...chips.bind("followup_body")} rows={3} className={inputCls} value={f.followup_body || ""} onChange={(e) => set({ followup_body: e.target.value })} /></Field>
         <Field label="ফলো-আপের নসিহত"><textarea {...chips.bind("followup_nasihat")} rows={3} className={inputCls} value={f.followup_nasihat || ""} onChange={(e) => set({ followup_nasihat: e.target.value })} /></Field>
       </div>
-      {sampleRule && <div className="mt-3"><p className="mb-2 text-sm font-semibold">👁 প্রিভিউ</p><Preview rule={friendlyRow(sampleRule, TEXT_FIELDS)} channel={channel} followup section={f} sampleTime={todayBase} /></div>}
+      {sampleRule && <div className="mt-3"><p className="mb-2 text-sm font-semibold">প্রিভিউ</p><Preview rule={friendlyRow(sampleRule, TEXT_FIELDS)} channel={channel} followup section={f} sampleTime={todayBase} /></div>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button onClick={save} disabled={busy}>{busy ? "…" : "সংরক্ষণ"}</Button>
-        <Button variant="outline" onClick={test}>🧪 আমাকে টেস্ট পাঠাও</Button>
+        <Button variant="outline" onClick={test}><FiSend aria-hidden /> আমাকে টেস্ট পাঠাও</Button>
       </div>
     </Card>
   );
@@ -354,14 +359,14 @@ export default function WaqtAdmin() {
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">{SECTION_ICON[section]} {SECTION_BN[section]}</h2>
+          <h2 className="text-xl font-bold">{SECTION_BN[section]}</h2>
           {todayBase && <span className="text-sm text-gray-500">আজ {section === "iftar" ? "ইফতার" : "ওয়াক্ত শুরু"} (ঢাকা): <strong>{clock(todayBase)}</strong></span>}
         </div>
         <div role="tablist" className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-slate-900">
           {["push", "email"].map((c) => (
             <button key={c} role="tab" aria-selected={channel === c} type="button" onClick={() => setParams(c === "email" ? { tab: "email" } : {})}
               className={`rounded-lg px-3 py-2 text-sm font-medium ${channel === c ? "bg-white text-primary shadow dark:bg-slate-700" : "text-gray-600 dark:text-slate-300"}`}>
-              {c === "push" ? "📱 নোটিফিকেশন" : "📧 জিমেইল"}
+              <span className="inline-flex items-center gap-1.5">{c === "push" ? <><FiBell aria-hidden /> নোটিফিকেশন</> : <><FiMail aria-hidden /> জিমেইল</>}</span>
             </button>
           ))}
         </div>
@@ -370,7 +375,7 @@ export default function WaqtAdmin() {
       </Card>
 
       <Card>
-        <SectionTitle>🗓 আজকের পাঠানোর সময়</SectionTitle>
+        <SectionTitle>আজকের পাঠানোর সময়</SectionTitle>
         {!applies ? <p className="text-sm text-gray-500">{section === "jumuah" ? "আজ শুক্রবার নয়।" : "আজ ইফতারের মেসেজ যাবে না।"}</p>
           : !tabOn ? <p className="text-sm text-gray-500">এই ট্যাব বন্ধ।</p>
           : !today.length ? <p className="text-sm text-gray-500">আজ কোনো মেসেজ নেই (চালু মেসেজ নেই)।</p>
@@ -389,7 +394,7 @@ export default function WaqtAdmin() {
           onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); load(); setStatsKey((k) => k + 1); }} />
       ) : (
         <Card>
-          <SectionTitle right={<Button onClick={() => setEditing(blankRule(section, channel))}>+ নতুন মেসেজ</Button>}>💬 মেসেজ</SectionTitle>
+          <SectionTitle right={<Button onClick={() => setEditing(blankRule(section, channel))}>+ নতুন মেসেজ</Button>}>মেসেজ</SectionTitle>
           {!list.length && <p className="text-sm text-gray-500">এখনো কোনো মেসেজ নেই।</p>}
           <ul className="divide-y divide-gray-100 dark:divide-slate-700">
             {list.map((r) => (
@@ -397,15 +402,15 @@ export default function WaqtAdmin() {
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{toFriendly(r.title)} {!r.is_active && <span className="ms-1 rounded bg-gray-100 px-1.5 text-xs text-gray-500 dark:bg-slate-800">বন্ধ</span>}</p>
-                    <p className="text-xs text-gray-500">{timingText(r)}{r.adhan_play !== "none" && channel === "push" ? ` · 🔊 আজান: ${PLAY_BN[r.adhan_play]}` : ""}{r.sort_order === 90 ? " · পুরনো নিয়ম থেকে আনা" : ""}</p>
+                    <p className="text-xs text-gray-500">{timingText(r)}{r.adhan_play !== "none" && channel === "push" ? ` · আজান: ${PLAY_BN[r.adhan_play]}` : ""}{r.sort_order === 90 ? " · পুরনো নিয়ম থেকে আনা" : ""}</p>
                   </div>
                   <input type="checkbox" className="toggle toggle-primary toggle-sm mt-1" checked={r.is_active} onChange={(e) => toggle(r, e.target.checked)} aria-label="চালু/বন্ধ" />
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1">
                   <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => setEditing(friendlyRow({ ...r, nasihat: r.nasihat || "", email_subject: r.email_subject || "", adhan_audio_url: r.adhan_audio_url || "" }, TEXT_FIELDS))}>এডিট</Button>
                   <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => copy(r)}>কপি</Button>
-                  <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => testSaved(r)}>🧪 আমাকে টেস্ট</Button>
-                  <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => sendNow(r)}>📤 এখনই সবাইকে</Button>
+                  <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => testSaved(r)}><FiSend aria-hidden /> আমাকে টেস্ট</Button>
+                  <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => sendNow(r)}><FiPlayCircle aria-hidden /> এখনই সবাইকে</Button>
                   <Button variant="ghost" className="!min-h-0 !py-1 text-xs text-red-600" onClick={() => remove(r)}>ডিলিট</Button>
                 </div>
               </li>
