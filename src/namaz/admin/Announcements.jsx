@@ -10,6 +10,7 @@ import { Button, Card, Field, Notice, SectionTitle, inputCls } from "../componen
 import { CHANNEL_SHORT, STATUS_BN } from "./labels";
 import { annState, modeColumns, modeOf } from "./adminHelpers";
 import { bn, callAdmin, dhakaTime, fromDhakaInput, toDhakaInput } from "./NotifyAdmin";
+import { FiSend, FiX } from "react-icons/fi";
 
 const CHANNELS = ["in_app", "push", "email"];
 const blank = () => ({ id: null, title_bn: "", body_bn: "", link: "", starts_at: "", ends_at: "", channels: [...CHANNELS], mode: "auto" });
@@ -70,7 +71,7 @@ export default function AnnouncementsAdmin() {
   return (
     <>
       <Card>
-        <SectionTitle>📢 {f.id ? "ঘোষণা এডিট" : "নতুন ঘোষণা"}</SectionTitle>
+        <SectionTitle>{f.id ? "ঘোষণা এডিট" : "নতুন ঘোষণা"}</SectionTitle>
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
           <Field label="শিরোনাম"><input required className={inputCls} maxLength={160} value={f.title_bn} onChange={(e) => setF({ ...f, title_bn: e.target.value })} /></Field>
           <Field label="লিংক (ঐচ্ছিক)"><input className={inputCls} placeholder="/namaz বা https://…" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} /></Field>
@@ -98,7 +99,7 @@ export default function AnnouncementsAdmin() {
       </Card>
 
       <Card>
-        <SectionTitle>🗂 ঘোষণার তালিকা ও পাঠানোর ইতিহাস</SectionTitle>
+        <SectionTitle>ঘোষণার তালিকা ও পাঠানোর ইতিহাস</SectionTitle>
         {!rows.length && <Notice tone="blue">এখনো কোনো ঘোষণা নেই।</Notice>}
         <ul className="divide-y divide-gray-100 text-sm dark:divide-slate-700">
           {rows.map((a) => {
@@ -113,10 +114,10 @@ export default function AnnouncementsAdmin() {
                     <p className="text-xs text-gray-500">{dhakaTime(a.starts_at)} · {(a.channels || []).map((c) => CHANNEL_SHORT[c]).join(" + ")}{a.notified_at ? ` · পাঠানো ${dhakaTime(a.notified_at)}` : ""}</p>
                   </div>
                   {waiting && <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => edit(a)}>এডিট</Button>}
-                  {waiting && <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => sendNow(a)}>📤 এখনই পাঠান</Button>}
+                  {waiting && <Button variant="outline" className="!min-h-0 !py-1 text-xs" onClick={() => sendNow(a)}><FiSend aria-hidden /> এখনই পাঠান</Button>}
                   {waiting && <Button variant="ghost" className="!min-h-0 !py-1 text-xs text-amber-700" onClick={() => cancel(a)}>বাতিল</Button>}
                   {Object.keys(h).length > 0 && <Button variant="ghost" className="!min-h-0 !py-1 text-xs" onClick={() => setOpen(open === a.id ? null : a.id)}>ইতিহাস</Button>}
-                  <Button variant="ghost" className="!min-h-0 !py-1 text-xs text-red-600" aria-label="মুছুন" onClick={() => remove(a)}>✕</Button>
+                  <Button variant="ghost" className="!min-h-0 !py-1 text-xs text-red-600" aria-label="মুছুন" onClick={() => remove(a)}><FiX aria-hidden /></Button>
                 </div>
                 {open === a.id && (
                   <div className="mt-2 grid gap-2 sm:grid-cols-3">

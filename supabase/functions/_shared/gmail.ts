@@ -2,7 +2,7 @@
 // (OAuth 2.0, refresh token). Secrets live only in Supabase function secrets:
 // GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER.
 // Nothing here is sent to the browser.
-import { buildRawMessage } from "./gmailMime.js";
+import { buildRawMessage, formatFrom } from "./gmailMime.js";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
@@ -36,13 +36,13 @@ async function accessToken(): Promise<string> {
   return cachedToken.value;
 }
 
-export async function sendGmail({ to, subject, html, text, headers }: {
-  to: string; subject: string; html?: string; text?: string; headers?: Record<string, string>;
+export async function sendGmail({ to, subject, html, text, headers, fromName }: {
+  to: string; subject: string; html?: string; text?: string; headers?: Record<string, string>; fromName?: string;
 }): Promise<GmailResult> {
   try {
     const sender = Deno.env.get("GMAIL_SENDER") || "";
     const raw = buildRawMessage({
-      from: `Al Ahsan Namaz Portal <${sender}>`, to, subject, html, text, headers,
+      from: formatFrom(fromName || "Al Ahsan Namaz Portal", sender), to, subject, html, text, headers,
     });
     const res = await fetch(SEND_URL, {
       method: "POST",

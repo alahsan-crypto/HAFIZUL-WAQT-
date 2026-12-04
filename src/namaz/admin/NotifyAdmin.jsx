@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, SectionTitle, inputCls } from "../components/ui";
 import { CHANNEL_SHORT, STATUS_BN } from "./labels";
+import { FiPlay, FiRefreshCw } from "react-icons/fi";
 
 export const TZ = "Asia/Dhaka";
 export const bn = (n) => new Intl.NumberFormat("bn-BD").format(n);
@@ -41,7 +42,7 @@ export function EmailStats({ settings, saveSetting, reloadKey }) {
   const pct = stats ? Math.min(100, Math.round((stats.sent / stats.limit) * 100)) : 0;
   return (
     <Card>
-      <SectionTitle right={<Button variant="outline" onClick={load}>↻ রিফ্রেশ</Button>}>📧 জিমেইলের আজকের হিসাব ও দৈনিক সীমা</SectionTitle>
+      <SectionTitle right={<Button variant="outline" onClick={load}><FiRefreshCw aria-hidden /> রিফ্রেশ</Button>}>জিমেইলের আজকের হিসাব ও দৈনিক সীমা</SectionTitle>
       {stats ? (
         <>
           <div className="grid gap-3 sm:grid-cols-5">
@@ -105,7 +106,7 @@ export function AdhanAudioPicker({ value, onChange, defaultUrl }) {
       {value && !files.some((f) => f.url === value) && <input className={inputCls} placeholder="https://…/adhan.mp3" value={value} onChange={(e) => onChange(e.target.value)} />}
       <div className="flex flex-wrap items-center gap-2">
         <label className={`btn btn-outline btn-sm ${busy ? "btn-disabled" : ""}`}>⬆️ {busy ? "আপলোড হচ্ছে…" : "অডিও আপলোড"}<input type="file" accept="audio/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} /></label>
-        <Button variant="outline" className="!min-h-0 !py-1 text-sm" onClick={() => play(value)}>▶ শুনে দেখুন</Button>
+        <Button variant="outline" className="!min-h-0 !py-1 text-sm" onClick={() => play(value)}><FiPlay aria-hidden /> শুনে দেখুন</Button>
       </div>
     </div>
   );
@@ -135,9 +136,9 @@ export function DeliveryLog() {
           <select className="select select-bordered select-sm dark:bg-slate-900" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">সব</option><option value="sent">পাঠানো</option><option value="failed">ব্যর্থ</option><option value="skipped">বাদ</option>
           </select>
-          <Button variant="outline" className="!min-h-0 !py-1" onClick={load}>↻</Button>
+          <Button variant="outline" className="!min-h-0 !py-1" onClick={load} aria-label="রিফ্রেশ"><FiRefreshCw aria-hidden /></Button>
         </div>
-      }>📜 পাঠানো / ব্যর্থ লগ</SectionTitle>
+      }>পাঠানো / ব্যর্থ লগ</SectionTitle>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-xs">
           <thead><tr className="text-gray-500"><th className="p-2 text-start">সময় (ঢাকা)</th><th className="p-2 text-start">মাধ্যম</th><th className="p-2 text-start">অবস্থা</th><th className="p-2 text-start">বিস্তারিত</th></tr></thead>
