@@ -1,4 +1,4 @@
-project_id = "alahsan-namaz-portal"
+project_id = "hafizul-waqt"
 
 # Supabase CLI config for the Namaz Portal Edge Functions.
 # Cron-invoked functions authenticate with the x-cron-secret header instead of a user JWT.
@@ -22,3 +22,7 @@ verify_jwt = false
 # Super-admin actions for the notification rules page (checks super admin itself).
 [functions.admin-notify]
 verify_jwt = true
+
+# HAFIZUL WAQT one-tap answers ("Yes, started", "Remind me later", "Not completed") carry a signed token.
+[functions.activity-action]
+verify_jwt = false

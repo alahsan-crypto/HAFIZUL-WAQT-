@@ -23,7 +23,7 @@ const NotFound = ({ embedded = false }) => {
             : "ঠিকানাটি ভুল হতে পারে অথবা পাতাটি সরিয়ে নেওয়া হয়েছে।"}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
-          <Link to="/" className="btn bg-primary hover:bg-blue-600 text-white border-none">মূল পাতায় ফিরুন</Link>
+          <Link to="/" className="btn bg-primary hover:bg-emerald-600 text-white border-none">মূল পাতায় ফিরুন</Link>
           <Link to="/namaz" className="btn btn-outline border-primary text-primary hover:bg-primary hover:border-primary hover:text-white">আজকের নামাজের সময়</Link>
           {isCrash && (
             <button type="button" onClick={() => window.location.reload()} className="btn btn-ghost text-primary">আবার লোড করুন</button>

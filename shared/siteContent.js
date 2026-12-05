@@ -1,6 +1,6 @@
 /**
  * Single source of truth for the public site content (home page, about,
- * contact, footer, menu labels) of the Al-Ahsan Namaz Portal.
+ * contact, footer, menu labels) of HAFIZUL WAQT (حَافِظُ الْوَقْتِ).
  *
  * Used by BOTH the browser (src/context/BrandingContext.jsx) and the API
  * (api/lib/handler.js), so the defaults and the clean-up rules can never drift
@@ -8,10 +8,12 @@
  * all bundle it.
  */
 
-export const SITE_URL = "https://alahsanonation-nu.vercel.app";
+import { BRAND, LEGACY_PRIMARY, isLegacyName } from "./brand.js";
+
+export const SITE_URL = BRAND.url;
 export const FOUNDATION_URL = "https://alahsanfoundation.site";
-export const DEFAULT_LOGO = "/namaz-icon-192.png";
-export const DEFAULT_PRIMARY = "#4A90E2";
+export const DEFAULT_LOGO = BRAND.logo;
+export const DEFAULT_PRIMARY = BRAND.primary;
 
 const MOSQUE_ABU_DHABI = "https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=1600&q=80";
 const MOSQUE_MADINAH = "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&w=1600&q=80";
@@ -19,7 +21,7 @@ const MOSQUE_KAABA = "https://images.unsplash.com/photo-1564769625905-50e93615e7
 export const DEFAULT_OVERVIEW_IMAGE = "https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=1200&q=80";
 
 const FOUNDATION = "আল আহসান ফাউন্ডেশন বাংলাদেশ";
-const PORTAL = "আল-আহসান নামাজ পোর্টাল";
+const PORTAL = BRAND.name;
 
 export const DEFAULT_SLIDES = [
   {
@@ -249,14 +251,15 @@ export function sanitizeSiteSettings(input) {
   const d = DEFAULT_BRANDING;
 
   const siteNameRaw = fixTypos(text(val.siteName, 100));
-  const siteName = !siteNameRaw || (siteNameRaw.includes("ফাউন্ডেশন") && !siteNameRaw.includes("নামাজ")) ? d.siteName : siteNameRaw;
+  // The earlier product names now show the HAFIZUL WAQT identity.
+  const siteName = !siteNameRaw || isLegacyName(siteNameRaw) || (siteNameRaw.includes("ফাউন্ডেশন") && !siteNameRaw.includes("নামাজ")) ? d.siteName : siteNameRaw;
   const foundationName = fixTypos(keep(val.foundationName, d.foundationName, 120));
 
   const out = {
     siteName,
     foundationName,
-    logo: image(val.logo, d.logo),
-    primaryColor: /^#[0-9a-f]{6}$/i.test(val.primaryColor || "") ? val.primaryColor : d.primaryColor,
+    logo: val.logo === "/namaz-icon-192.png" ? d.logo : image(val.logo, d.logo),
+    primaryColor: /^#[0-9a-f]{6}$/i.test(val.primaryColor || "") && !LEGACY_PRIMARY.includes(String(val.primaryColor).toLowerCase()) ? val.primaryColor : d.primaryColor,
     overviewTitle: keep(val.overviewTitle, d.overviewTitle, 160),
     overview: keep(val.overview, d.overview, 4000),
     overviewImage: image(val.overviewImage, d.overviewImage),

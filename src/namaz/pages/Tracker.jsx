@@ -8,7 +8,7 @@ import { longDate, prayerLabel, todayIn } from "../lib/format";
 import { localNumber } from "../i18n";
 
 const STATUSES = [
-  { key: "on_time", cls: "bg-blue-600" }, { key: "jamaat", cls: "bg-blue-900" }, { key: "late", cls: "bg-blue-400" },
+  { key: "on_time", cls: "bg-emerald-600" }, { key: "jamaat", cls: "bg-emerald-900" }, { key: "late", cls: "bg-emerald-400" },
   { key: "qada", cls: "bg-slate-500" }, { key: "missed", cls: "bg-red-500" },
 ];
 const LABEL = { on_time: "onTime", jamaat: "jamaat", late: "late", qada: "qada", missed: "missed" };
@@ -45,7 +45,7 @@ const Tracker = () => {
     if (error) { setRows(prev); toast.error(t("error")); }
   };
 
-  if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/namaz/login">{t("login")}</Link>}>{t("loginToTrack")}</Notice>;
+  if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/login">{t("login")}</Link>}>{t("loginToTrack")}</Notice>;
 
   const last7 = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const prayed = (d) => PRAYERS.filter((p) => { const s = byKey[`${d}:${p}`]; return s && s !== "missed"; }).length;

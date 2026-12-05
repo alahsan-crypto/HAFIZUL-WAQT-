@@ -46,7 +46,7 @@ export function EmailStats({ settings, saveSetting, reloadKey }) {
       {stats ? (
         <>
           <div className="grid gap-3 sm:grid-cols-5">
-            <Stat label="আজ পাঠানো" value={bn(stats.sent)} tone="text-blue-600" />
+            <Stat label="আজ পাঠানো" value={bn(stats.sent)} tone="text-emerald-600" />
             <Stat label="ব্যর্থ" value={bn(stats.failed)} tone="text-red-600" />
             <Stat label="বাদ পড়েছে" value={bn(stats.skipped)} />
             <Stat label="অপেক্ষমাণ" value={bn(stats.waiting)} />
@@ -146,7 +146,7 @@ export function DeliveryLog() {
             <tr key={l.id} className="border-t border-gray-100 dark:border-slate-700">
               <td className="p-2 whitespace-nowrap">{dhakaTime(l.created_at)}</td>
               <td className="p-2">{CHANNEL_SHORT[l.channel] || l.channel}</td>
-              <td className={`p-2 ${l.status === "sent" ? "text-blue-600" : l.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{STATUS_BN[l.status] || l.status}</td>
+              <td className={`p-2 ${l.status === "sent" ? "text-emerald-600" : l.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{STATUS_BN[l.status] || l.status}</td>
               <td className="max-w-[320px] truncate p-2" title={l.error || l.provider_message_id || ""}>{l.error || l.provider_message_id || ""}</td>
             </tr>))}
           </tbody>

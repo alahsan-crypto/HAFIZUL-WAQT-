@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components, react/prop-types */
 import { Suspense, lazy } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation, useParams } from "react-router-dom";
 import { useNamaz } from "./context/NamazContext";
 import PortalLayout from "./components/PortalLayout";
 import { Spinner } from "./components/ui";
@@ -18,27 +18,33 @@ const JamaatCalendar = lazy(() => import("./pages/JamaatCalendar"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const MyMosque = lazy(() => import("./pages/MyMosque"));
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
-const auth = (name) => lazy(() => import("./pages/Auth").then((m) => ({ default: m[name] })));
-const Login = auth("NamazLogin");
-const Register = auth("NamazRegister");
-const Forgot = auth("NamazForgotPassword");
-const Reset = auth("NamazResetPassword");
-const Profile = auth("NamazProfile");
 
-const S = ({ children }) => <Suspense fallback={<div className="py-16 text-center"><Spinner /></div>}>{children}</Suspense>;
+export const S = ({ children }) => <Suspense fallback={<div className="py-16 text-center"><Spinner /></div>}>{children}</Suspense>;
+
+/** Redirect that keeps ?query and #hash (password-reset tokens arrive in the hash). */
+export function KeepQuery({ to }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+function InboxRedirect() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/inbox/${id}${search}`} replace />;
+}
+export const InboxPage = Inbox;
 
 /** Signed-in super admin only (role from the database, enforced again by RLS). */
 function RequireAdmin({ children }) {
   const { ready, user, userLoaded, isAdmin } = useNamaz();
   if (!ready || (user && !userLoaded)) return <div className="py-16 text-center"><Spinner /></div>;
-  if (!user) return <Navigate to="/namaz/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   if (!isAdmin) return <Navigate to="/namaz" replace />;
   return children;
 }
 
+// Inside the HAFIZUL WAQT app frame (AppShell), as its own module.
 export const namazRoute = {
   path: "namaz",
-  // NamazProvider wraps the whole site (MainLayout), so the bell works on every page.
   element: <PortalLayout />,
   children: [
     { index: true, element: <S><Today /></S> },
@@ -53,15 +59,16 @@ export const namazRoute = {
     // Location now lives on the Reminders page (district + mosque); old links still work.
     { path: "settings", element: <Navigate to="/namaz/notifications" replace /> },
     { path: "notifications", element: <S><Notifications /></S> },
-    { path: "inbox", element: <S><Inbox /></S> },
-    { path: "inbox/:id", element: <S><Inbox /></S> },
+    { path: "inbox", element: <Navigate to="/inbox" replace /> },
+    { path: "inbox/:id", element: <InboxRedirect /> },
     { path: "respond", element: <S><JamaatRespond /></S> },
     { path: "action", element: <S><RuleAction /></S> },
-    { path: "login", element: <S><Login /></S> },
-    { path: "register", element: <S><Register /></S> },
-    { path: "forgot-password", element: <S><Forgot /></S> },
-    { path: "reset-password", element: <S><Reset /></S> },
-    { path: "profile", element: <S><Profile /></S> },
+    // Sign-in and the profile moved to the app level; old links keep working.
+    { path: "login", element: <KeepQuery to="/login" /> },
+    { path: "register", element: <KeepQuery to="/register" /> },
+    { path: "forgot-password", element: <KeepQuery to="/forgot-password" /> },
+    { path: "reset-password", element: <KeepQuery to="/reset-password" /> },
+    { path: "profile", element: <Navigate to="/app/settings" replace /> },
     { path: "admin/*", element: <RequireAdmin><S><AdminDashboard /></S></RequireAdmin> },
   ],
 };

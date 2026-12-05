@@ -8,12 +8,12 @@ export const ATT_LABELS = {
   en: { prayed: "I prayed", not_prayed: "I didn't pray", qada: "I made it up (qada)" },
 };
 export const ATT_STYLE = {
-  prayed: "bg-blue-600 text-white hover:bg-blue-700",
+  prayed: "bg-emerald-600 text-white hover:bg-emerald-700",
   not_prayed: "bg-red-600 text-white hover:bg-red-700",
   qada: "bg-slate-600 text-white hover:bg-slate-700",
 };
 export const ATT_BADGE = {
-  prayed: "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300",
+  prayed: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
   not_prayed: "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300",
   qada: "bg-slate-100 text-slate-800 dark:bg-slate-500/20 dark:text-slate-300",
 };

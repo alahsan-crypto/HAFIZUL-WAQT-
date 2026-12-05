@@ -64,7 +64,7 @@ const Contact = () => {
       <header className="bg-primary text-white py-10 rounded-2xl shadow-sm">
         <div className="container mx-auto px-4 text-center">
           <h1 className="text-3xl md:text-4xl font-bold">{contact.headerTitle || "যোগাযোগ"}</h1>
-          <p className="mt-2 text-base md:text-lg text-blue-100">
+          <p className="mt-2 text-base md:text-lg text-emerald-100">
             {contact.headerSubtitle || "আপনার প্রশ্ন বা মতামত জানাতে আমাদের সঙ্গে যোগাযোগ করুন।"}
           </p>
         </div>
@@ -82,7 +82,7 @@ const Contact = () => {
               {contact.formSubtitle || "নিচের ফর্মে আপনার বার্তা লিখুন, আমরা যোগাযোগ করার চেষ্টা করব।"}
             </p>
             {sent && (
-              <div role="status" className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-primary">
+              <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-primary">
                 {contact.successMessage || "আপনার বার্তা পাঠানো হয়েছে। ধন্যবাদ!"}
               </div>
             )}
@@ -154,7 +154,7 @@ const Contact = () => {
               <button
                 type="submit"
                 disabled={sending}
-                className="w-full bg-primary text-white px-4 py-3 rounded-lg hover:bg-blue-600 disabled:opacity-60 font-semibold shadow transition"
+                className="w-full bg-primary text-white px-4 py-3 rounded-lg hover:bg-emerald-600 disabled:opacity-60 font-semibold shadow transition"
               >
                 {sending ? "পাঠানো হচ্ছে..." : contact.submitButtonText || "বার্তা পাঠান"}
               </button>
@@ -174,7 +174,7 @@ const Contact = () => {
 
             <ul className="space-y-5">
               <li className="flex items-start gap-4">
-                <div className="p-3 bg-blue-50 rounded-xl text-primary text-2xl">
+                <div className="p-3 bg-emerald-50 rounded-xl text-primary text-2xl">
                   <IoCallOutline />
                 </div>
                 <div>
@@ -183,7 +183,7 @@ const Contact = () => {
                 </div>
               </li>
               <li className="flex items-start gap-4">
-                <div className="p-3 bg-blue-50 rounded-xl text-primary text-2xl">
+                <div className="p-3 bg-emerald-50 rounded-xl text-primary text-2xl">
                   <MdOutlineMarkEmailUnread />
                 </div>
                 <div>
@@ -192,7 +192,7 @@ const Contact = () => {
                 </div>
               </li>
               <li className="flex items-start gap-4">
-                <div className="p-3 bg-blue-50 rounded-xl text-primary text-2xl">
+                <div className="p-3 bg-emerald-50 rounded-xl text-primary text-2xl">
                   <IoLocationOutline />
                 </div>
                 <div>
@@ -202,7 +202,7 @@ const Contact = () => {
               </li>
             </ul>
 
-            <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
+            <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100">
               <p className="text-xs font-semibold text-gray-900 mb-1">আমাদের ফাউন্ডেশনের ওয়েবসাইট</p>
               <a
                 href="https://alahsanfoundation.site"
@@ -220,7 +220,7 @@ const Contact = () => {
       {/* Call to Action */}
       <section className="bg-primary text-white py-10 rounded-2xl container mx-auto px-4 text-center my-8 shadow-sm">
         <h2 className="text-3xl font-semibold">{contact.ctaTitle || "আজই নামাজ পোর্টালে যুক্ত হোন"}</h2>
-        <p className="mt-2 text-lg text-blue-100">
+        <p className="mt-2 text-lg text-emerald-100">
           {contact.ctaSubtitle || "সময়মতো নামাজ আদায় ও ইবাদতের ধারাবাহিকতা রক্ষা করতে আমাদের বিভিন্ন সেবা ব্যবহার করুন।"}
         </p>
         <Link
