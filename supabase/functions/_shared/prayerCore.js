@@ -1,5 +1,5 @@
 // =====================================================================
-// Al Ahsan Namaz Portal — shared prayer-time core.
+// HAFIZUL WAQT — shared prayer-time core.
 // Pure JavaScript, used by BOTH the React app (src/namaz) and the Supabase
 // Edge Functions, so reminders are scheduled with exactly the same maths the
 // user sees on screen. The astronomical engine is the `adhan` library

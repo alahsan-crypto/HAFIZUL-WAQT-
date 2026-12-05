@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FcGoogle } from "react-icons/fc";
+import { FaGithub } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, inputCls } from "../components/ui";
 
@@ -20,17 +21,28 @@ function Shell({ title, children }) {
   );
 }
 
+/** Google and GitHub sign-in (both are switched on in Supabase → Authentication → Providers). */
 function GoogleButton({ next = "/namaz" }) {
-  const { t, supabase } = useNamaz();
-  const [busy, setBusy] = useState(false);
-  const go = async () => {
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin()}${next}` } });
-    if (error) { toast.error(error.message); setBusy(false); }
+  const { t, lang, supabase } = useNamaz();
+  const [busy, setBusy] = useState("");
+  const go = async (provider) => {
+    setBusy(provider);
+    const options = { redirectTo: `${origin()}${next}` };
+    if (provider === "github") options.scopes = "read:user user:email";
+    const { error } = await supabase.auth.signInWithOAuth({ provider, options });
+    if (error) {
+      const name = provider === "github" ? "GitHub" : "Google";
+      const off = /not enabled|unsupported provider/i.test(error.message || "");
+      toast.error(off ? (lang === "bn" ? `${name} লগইন এখনো চালু করা হয়নি।` : `${name} sign-in is not enabled yet.`) : error.message);
+      setBusy("");
+    }
   };
   return (
     <>
-      <Button variant="outline" className="w-full" onClick={go} disabled={busy}><FcGoogle className="text-lg" />{t("continueGoogle")}</Button>
+      <div className="space-y-2">
+        <Button variant="outline" className="w-full" onClick={() => go("google")} disabled={Boolean(busy)}><FcGoogle className="text-lg" />{t("continueGoogle")}</Button>
+        <Button variant="outline" className="w-full" onClick={() => go("github")} disabled={Boolean(busy)}><FaGithub className="text-lg" />{lang === "bn" ? "GitHub দিয়ে চালিয়ে যান" : lang === "ar" ? "المتابعة عبر GitHub" : "Continue with GitHub"}</Button>
+      </div>
       <div className="my-4 flex items-center gap-3 text-xs text-gray-400"><span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />{t("or")}<span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" /></div>
     </>
   );

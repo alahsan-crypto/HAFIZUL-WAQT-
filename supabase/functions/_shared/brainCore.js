@@ -1,5 +1,5 @@
 // =====================================================================
-// Al Ahsan Namaz Portal — the central brain (মূল মস্তিষ্ক).
+// HAFIZUL WAQT — the central brain (মূল মস্তিষ্ক).
 // Pure JavaScript shared by the Edge Functions, the React app and the tests.
 //
 // For every user and every waqt the brain decides, step by step:

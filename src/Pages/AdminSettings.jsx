@@ -108,7 +108,7 @@ const AdminSettings = () => {
               সাইট অ্যাডমিন সেটিংস
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              আল-আহসান নামাজ পোর্টালের কন্টেন্ট, ব্র্যান্ডিং ও সেটিংস নিয়ন্ত্রণ করুন।
+              HAFIZUL WAQT-এর কন্টেন্ট, ব্র্যান্ডিং ও সেটিংস নিয়ন্ত্রণ করুন।
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -156,7 +156,7 @@ const AdminSettings = () => {
                 <input
                   type="text"
                   value={form.siteName || ""}
-                  placeholder="আল-আহসান নামাজ পোর্টাল"
+                  placeholder="HAFIZUL WAQT"
                   onChange={(e) => setForm({ ...form, siteName: e.target.value })}
                   className={inputClass}
                 />
@@ -437,7 +437,7 @@ const AdminSettings = () => {
                       <input
                         type="text"
                         value={slide.heading || ""}
-                        placeholder="আল-আহসান নামাজ পোর্টাল"
+                        placeholder="HAFIZUL WAQT"
                         onChange={(e) => {
                           const updated = [...form.heroSlides];
                           updated[idx] = { ...slide, heading: e.target.value };

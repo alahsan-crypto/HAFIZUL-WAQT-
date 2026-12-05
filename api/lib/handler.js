@@ -3,7 +3,7 @@ import { isSupabaseConfigured, getSupabase, dbGetSetting, dbSetSetting } from ".
 import { sanitizeSiteSettings, DEFAULT_BRANDING } from "../../shared/siteContent.js";
 
 /**
- * API for the public website of the Al-Ahsan Namaz Portal.
+ * API for the public website of the HAFIZUL WAQT.
  *
  *   GET  /api?action=public-settings     site content (home, about, contact, footer, menu labels)
  *   GET  /api?action=public-auth-config  Supabase URL + anon key for the browser

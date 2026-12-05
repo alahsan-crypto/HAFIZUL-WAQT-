@@ -112,7 +112,7 @@ const Report = () => {
   const printable = (
     <section id="report-print" aria-hidden="true">
       <h1>{L("নামাজের অগ্রগতির রিপোর্ট", "Prayer progress report")}</h1>
-      <p>{L("আল-আহসান নামাজ পোর্টাল", "Al Ahsan Namaz Portal")}</p>
+      <p>{L("HAFIZUL WAQT", "HAFIZUL WAQT")}</p>
       <p>{L("নাম", "Name")}: {personName} &nbsp; | &nbsp; {periodName}: {title} &nbsp; | &nbsp; {L("তৈরির তারিখ", "Generated")}: {longDate(today, lang)}</p>
       <h2>{L("সারসংক্ষেপ", "Summary")}</h2>
       <table className="avoid-break"><tbody>

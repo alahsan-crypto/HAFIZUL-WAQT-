@@ -1,5 +1,5 @@
 // =====================================================================
-// Al Ahsan Namaz Portal — নামাজের হাজিরা (attendance), pure JavaScript.
+// HAFIZUL WAQT — নামাজের হাজিরা (attendance), pure JavaScript.
 // The super admin decides when attendance messages go (a fixed clock time,
 // or minutes from the jamaat / waqt), on which weekdays, how many times and
 // by push and/or Gmail. Each message asks one question with three answers:

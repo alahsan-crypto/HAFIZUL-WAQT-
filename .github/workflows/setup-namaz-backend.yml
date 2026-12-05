@@ -1,17 +1,17 @@
-# One-click backend setup for the Namaz Portal, runnable from a phone:
+# One-click backend setup for HAFIZUL WAQT (24-hour schedule engine + prayer module), runnable from a phone:
 # Actions → "Setup Namaz backend" → Run workflow.
 # Applies the database migrations, creates the cron/link/push secrets that are
 # still missing (values are generated here and never printed), and fills the
 # Vault entries the cron jobs need. Safe to run again.
 # Needs repository secrets SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF.
-name: Setup Namaz backend
+name: Setup HAFIZUL WAQT backend
 
 on:
   workflow_dispatch:
     inputs:
       site_url:
         description: "Live site address (used in email links)"
-        default: "https://alahsanonation-nu.vercel.app"
+        default: "https://hafizul-waqt.vercel.app"
         required: true
       vapid_subject:
         description: "Contact email for Web Push"
@@ -99,6 +99,8 @@ jobs:
           set -euo pipefail
           cat > /tmp/check.sql <<'SQL'
           select (select count(*) from cron.job where jobname like 'namaz-%') as cron_jobs,
+                 (select count(*) from cron.job where jobname = 'hw-planner') as hw_planner_cron,
+                 to_regclass('public.hw_activities') is not null as hw_activities_table,
                  to_regclass('public.mosques') is not null as mosques_table,
                  to_regclass('public.notification_jobs') is not null as jobs_table,
                  (select count(*) from vault.secrets where name like 'namaz_%') as vault_entries;

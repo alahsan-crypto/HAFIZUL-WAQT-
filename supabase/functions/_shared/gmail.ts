@@ -42,7 +42,7 @@ export async function sendGmail({ to, subject, html, text, headers, fromName }: 
   try {
     const sender = Deno.env.get("GMAIL_SENDER") || "";
     const raw = buildRawMessage({
-      from: formatFrom(fromName || "Al Ahsan Namaz Portal", sender), to, subject, html, text, headers,
+      from: formatFrom(fromName || "HAFIZUL WAQT", sender), to, subject, html, text, headers,
     });
     const res = await fetch(SEND_URL, {
       method: "POST",

@@ -1,6 +1,6 @@
 // Portal strings: Bengali (default), English, Arabic (RTL).
 const bn = {
-  portalName: "আল-আহসান নামাজ পোর্টাল", tagline: "নামাজের সময়, জামাতের ক্যালেন্ডার, ট্র্যাকার ও রিমাইন্ডার — এক জায়গায়",
+  portalName: "HAFIZUL WAQT", tagline: "নামাজের সময়, জামাতের ক্যালেন্ডার, ২৪ ঘণ্টার রুটিন ও স্মার্ট রিমাইন্ডার — এক জায়গায়",
   navToday: "আজকের সময়", navCalendar: "মাসিক ক্যালেন্ডার", navQibla: "কিবলা", navTracker: "ট্র্যাকার",
   navSettings: "লোকেশন ও হিসাব", navReminders: "রিমাইন্ডার", navInbox: "নোটিফিকেশন", navAdmin: "সুপার অ্যাডমিন", navProfile: "প্রোফাইল",
   login: "লগইন", register: "নিবন্ধন", logout: "লগআউট", language: "ভাষা", darkMode: "ডার্ক মোড", lightMode: "লাইট মোড",
@@ -44,7 +44,7 @@ const bn = {
 };
 
 const en = {
-  portalName: "Al Ahsan Namaz Portal", tagline: "Prayer times, jamaat calendar, tracker and reminders — in one place",
+  portalName: "HAFIZUL WAQT", tagline: "Prayer times, jamaat calendar, your 24-hour routine and smart reminders — in one place",
   navToday: "Today", navCalendar: "Monthly calendar", navQibla: "Qibla", navTracker: "Tracker", navSettings: "Location & calculation",
   navReminders: "Reminders", navInbox: "Notifications", navAdmin: "Super Admin", navProfile: "Profile",
   login: "Log in", register: "Sign up", logout: "Log out", language: "Language", darkMode: "Dark mode", lightMode: "Light mode",
@@ -89,7 +89,7 @@ const en = {
 
 const ar = {
   ...en,
-  portalName: "بوابة الأحسن للصلاة", tagline: "مواقيت الصلاة والقبلة والمتابعة والتذكير في مكان واحد",
+  portalName: "حافظ الوقت – HAFIZUL WAQT", tagline: "مواقيت الصلاة والقبلة والمتابعة والتذكير في مكان واحد",
   navToday: "اليوم", navCalendar: "التقويم الشهري", navQibla: "القبلة", navTracker: "المتابعة", navSettings: "الموقع والحساب",
   navReminders: "التذكيرات", navInbox: "الإشعارات", navAdmin: "المشرف العام", navProfile: "الملف الشخصي",
   login: "تسجيل الدخول", register: "إنشاء حساب", logout: "تسجيل الخروج", language: "اللغة", darkMode: "الوضع الداكن", lightMode: "الوضع الفاتح",

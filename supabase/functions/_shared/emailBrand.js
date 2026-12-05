@@ -6,7 +6,7 @@
 // Shared by the Edge Functions and the admin preview (same code, same look).
 
 export const DEFAULT_EMAIL_BRAND = Object.freeze({
-  siteName: "আল আহসান নামাজ পোর্টাল",
+  siteName: "HAFIZUL WAQT",
   foundationName: "আল আহসান ফাউন্ডেশন বাংলাদেশ",
   logoUrl: "",
   primary: "#4A90E2",

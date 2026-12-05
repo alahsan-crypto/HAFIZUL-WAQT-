@@ -1,76 +1,57 @@
-import { useContext } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { useContext, useEffect, useRef } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { AuthContext, isAdminUser } from "../context/AuthProvider";
 import { useBranding } from "../context/BrandingContext";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { FOUNDATION_URL } from "../../shared/siteContent.js";
 import InboxBell from "../namaz/components/InboxBell";
+import { PRAYER_MENU, ROUTINE_MENU } from "../waqt/menu";
 
 const Navbar = () => {
   const { settings } = useBranding();
   const { user, signOutUser } = useContext(AuthContext);
   const activeStyle = "font-bold text-primary border-b-2 border-primary rounded-none ";
+  const { pathname } = useLocation();
+  const barRef = useRef(null);
+  // Only one dropdown open at a time, and a click elsewhere closes it.
+  useEffect(() => {
+    const onDown = (e) => {
+      barRef.current?.querySelectorAll("details[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
 
-  const links = (
+  // Close an open menu group after a pick (desktop dropdowns are <details>).
+  const closeGroup = (e) => {
+    const d = e.currentTarget.closest("details");
+    if (d) d.removeAttribute("open");
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  };
+  const item = (m) => (
+    <li key={m.to}>
+      <NavLink to={m.to} end={m.end} onClick={closeGroup} className={({ isActive }) => (isActive ? "font-bold text-primary" : "")}>
+        {(m.key && settings[m.key]) || m.bn}
+      </NavLink>
+    </li>
+  );
+  const groups = [
+    { key: "prayer", label: settings.navPrayerGroupText || "নামাজ", base: "/namaz", items: PRAYER_MENU },
+    { key: "routine", label: settings.navRoutineGroupText || "আমার ২৪ ঘণ্টা", base: "/routine", items: ROUTINE_MENU },
+  ];
+  const groupActive = (base) => pathname === base || pathname.startsWith(`${base}/`);
+
+  const plain = (
     <>
       <li>
-        <NavLink
-          to="/"
-          end
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
+        <NavLink to="/" end className={({ isActive }) => (isActive ? activeStyle : "")}>
           {settings.navHomeText || "হোম"}
         </NavLink>
       </li>
-      <li>
-        <NavLink
-          to="/namaz"
-          end
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
-          {settings.navNamazText || "আজকের সময়"}
-        </NavLink>
-      </li>
-      <li>
-        <NavLink
-          to="/namaz/calendar"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
-          {settings.navCalendarText || "ক্যালেন্ডার"}
-        </NavLink>
-      </li>
-      <li>
-        <NavLink
-          to="/namaz/my-mosque"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
-          {settings.navMosqueText || "আমার মসজিদ"}
-        </NavLink>
-      </li>
-      <li>
-        <NavLink
-          to="/namaz/tracker"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
-          {settings.navTrackerText || "হাজিরা"}
-        </NavLink>
-      </li>
-      <li>
-        <NavLink
-          to="/namaz/dashboard"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
-          {settings.navDashboardText || "ড্যাশবোর্ড"}
-        </NavLink>
-      </li>
-      <li>
-        <NavLink
-          to="/namaz/notifications"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
-          {settings.navRemindersText || "রিমাইন্ডার"}
-        </NavLink>
-      </li>
+    </>
+  );
+  const tail = (
+    <>
       <li>
         <a
           href={FOUNDATION_URL}
@@ -83,21 +64,43 @@ const Navbar = () => {
         </a>
       </li>
       <li>
-        <NavLink
-          to="/about"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
+        <NavLink to="/about" className={({ isActive }) => (isActive ? activeStyle : "")}>
           {settings.navAboutText || "আমাদের সম্পর্কে"}
         </NavLink>
       </li>
       <li>
-        <NavLink
-          to="/contact"
-          className={({ isActive }) => (isActive ? activeStyle : "")}
-        >
+        <NavLink to="/contact" className={({ isActive }) => (isActive ? activeStyle : "")}>
           {settings.navContactText || "যোগাযোগ"}
         </NavLink>
       </li>
+    </>
+  );
+  // Phone menu: each group as a heading with its pages under it.
+  const mobileLinks = (
+    <>
+      {plain}
+      {groups.map((g) => (
+        <li key={g.key}>
+          <h2 className="menu-title text-primary">{g.label}</h2>
+          <ul>{g.items.map(item)}</ul>
+        </li>
+      ))}
+      {tail}
+    </>
+  );
+  // Desktop menu: each group opens a small dropdown.
+  const desktopLinks = (
+    <>
+      {plain}
+      {groups.map((g) => (
+        <li key={g.key}>
+          <details>
+            <summary className={groupActive(g.base) ? activeStyle : ""}>{g.label}</summary>
+            <ul className="z-50 w-56 rounded-box border border-gray-100 bg-base-100 p-2 shadow-lg">{g.items.map(item)}</ul>
+          </details>
+        </li>
+      ))}
+      {tail}
     </>
   );
 
@@ -129,24 +132,24 @@ const Navbar = () => {
             tabIndex="0"
             className="menu menu-sm dropdown-content bg-base-100 rounded-box z-50 mt-3 w-64 p-2 shadow-lg border border-gray-100 space-y-1"
           >
-            {links}
+            {mobileLinks}
           </ul>
         </div>
         <Link to="/" className="flex items-center gap-2.5 px-2 text-lg sm:text-xl font-bold">
           <img
             src={settings.logo || "/namaz-icon-192.png"}
-            alt={settings.siteName || "আল-আহসান নামাজ পোর্টাল"}
+            alt={settings.siteName || "HAFIZUL WAQT"}
             className="h-9 w-9 rounded-lg object-contain"
           />
           <span className="hidden sm:inline font-bold text-gray-900 tracking-tight">
-            {settings.siteName || "আল-আহসান নামাজ পোর্টাল"}
+            {settings.siteName || "HAFIZUL WAQT"}
           </span>
         </Link>
       </div>
 
-      <div className="navbar-center hidden lg:flex lg:order-last lg:w-full lg:justify-center lg:border-t lg:border-gray-100 lg:mt-1 lg:pt-1">
+      <div ref={barRef} className="navbar-center hidden lg:flex lg:order-last lg:w-full lg:justify-center lg:border-t lg:border-gray-100 lg:mt-1 lg:pt-1">
         <ul className="menu menu-horizontal gap-0 text-sm font-medium px-1 whitespace-nowrap justify-center">
-          {links}
+          {desktopLinks}
         </ul>
       </div>
 

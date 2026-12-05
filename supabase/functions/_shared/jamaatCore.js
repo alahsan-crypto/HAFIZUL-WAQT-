@@ -1,5 +1,5 @@
 // =====================================================================
-// Al Ahsan Namaz Portal — jamaat (congregation) reminders core.
+// HAFIZUL WAQT — jamaat (congregation) reminders core.
 // Pure JavaScript shared by the React app, the Edge Functions and the tests.
 // A jamaat time is either a wall-clock time ("13:30") or minutes after the
 // waqt begins ("+10"). The user's own time wins over their mosque's time.

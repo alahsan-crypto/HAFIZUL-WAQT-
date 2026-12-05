@@ -23,7 +23,7 @@ const Footer = () => {
           </div>
 
           <p className="text-sm md:text-base text-gray-100 leading-relaxed">
-            {contact.footerDescription || "আল-আহসান নামাজ পোর্টাল — দৈনন্দিন নামাজের নির্ভুল সময়সূচি, জামাতের ক্যালেন্ডার, নামাজ ট্র্যাকার ও ওয়াক্তের রিমাইন্ডার সুবিধা।"}
+            {contact.footerDescription || "HAFIZUL WAQT — দৈনন্দিন নামাজের নির্ভুল সময়সূচি, জামাতের ক্যালেন্ডার, নামাজ ট্র্যাকার ও ওয়াক্তের রিমাইন্ডার সুবিধা।"}
           </p>
         </div>
 

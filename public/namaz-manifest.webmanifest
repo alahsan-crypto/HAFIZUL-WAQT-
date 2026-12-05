@@ -1,7 +1,7 @@
 {
-  "name": "Al Ahsan Namaz Portal",
-  "short_name": "Namaz Portal",
-  "description": "নামাজের সময়, জামাতের ক্যালেন্ডার, ট্র্যাকার ও রিমাইন্ডার",
+  "name": "HAFIZUL WAQT – হাফিজুল ওয়াক্ত",
+  "short_name": "HAFIZUL WAQT",
+  "description": "নামাজের সময়, জামাতের ক্যালেন্ডার, ২৪ ঘণ্টার রুটিন ও স্মার্ট রিমাইন্ডার",
   "lang": "bn",
   "start_url": "/namaz",
   "scope": "/namaz",
@@ -9,7 +9,27 @@
   "background_color": "#F9FAFB",
   "theme_color": "#4A90E2",
   "icons": [
-    { "src": "/namaz-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/namaz-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "/namaz-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/namaz-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "আজকের নামাজ",
+      "url": "/namaz"
+    },
+    {
+      "name": "আমার ২৪ ঘণ্টা",
+      "url": "/routine"
+    }
   ]
 }

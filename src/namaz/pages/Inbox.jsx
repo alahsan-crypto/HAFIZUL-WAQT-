@@ -172,7 +172,7 @@ const Inbox = () => {
   const vias = VIA_LABELS[lang === "en" ? "en" : "bn"];
   const kinds = KIND_LABELS[lang === "en" ? "en" : "bn"];
   const unreadCount = items.filter((i) => !i.read_at && !i.deleted_at).length;
-  const siteName = site?.siteName || L("আল আহসান নামাজ পোর্টাল", "Al Ahsan Namaz Portal");
+  const siteName = site?.siteName || L("HAFIZUL WAQT", "HAFIZUL WAQT");
   const logo = site?.logo || "/namaz-icon-192.png";
   const memberId = profile?.member_id;
   const brandBar = (
