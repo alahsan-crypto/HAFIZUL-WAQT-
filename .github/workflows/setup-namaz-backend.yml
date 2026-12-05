@@ -103,8 +103,24 @@ jobs:
                  to_regclass('public.hw_activities') is not null as hw_activities_table,
                  to_regclass('public.mosques') is not null as mosques_table,
                  to_regclass('public.notification_jobs') is not null as jobs_table,
-                 (select count(*) from vault.secrets where name like 'namaz_%') as vault_entries;
+                 (select count(*) from vault.secrets where name like 'namaz_%') as vault_entries,
+                 has_table_privilege('authenticated', 'public.push_subscriptions', 'INSERT') as push_subscriptions_grant,
+                 has_table_privilege('service_role', 'public.notification_jobs', 'UPDATE') as service_role_jobs_grant,
+                 has_function_privilege('service_role', 'public.claim_notification_jobs_window(integer, integer, integer, integer)', 'EXECUTE') as service_role_claim_grant;
           SQL
           jq -Rs '{query: .}' /tmp/check.sql > /tmp/q.json
           curl -sS --fail-with-body -X POST "$API/database/query" -H "Authorization: Bearer $TOKEN" \
-            -H "Content-Type: application/json" --data @/tmp/q.json | tee -a "$GITHUB_STEP_SUMMARY"
+            -H "Content-Type: application/json" --data @/tmp/q.json | tee /tmp/check.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo
+          # Function secrets: names only, values are never read.
+          curl -sS --fail-with-body "$API/secrets" -H "Authorization: Bearer $TOKEN" | jq -r '.[].name' > /tmp/have.txt
+          missing=""
+          for n in CRON_SECRET JAMAAT_ACTION_SECRET VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT SITE_URL; do
+            grep -qx "$n" /tmp/have.txt || missing="$missing $n"
+          done
+          rm -f /tmp/have.txt
+          if [ -n "$missing" ]; then echo "::error::Missing function secrets:$missing"; exit 1; fi
+          echo "All required function secrets are set."
+          jq -e '.[0] | .hw_planner_cron == 1 and .hw_activities_table and .push_subscriptions_grant and .service_role_jobs_grant and .service_role_claim_grant and .vault_entries >= 2' /tmp/check.json > /dev/null \
+            || { echo "::error::Backend check failed, see the table above"; exit 1; }
+          echo "Backend check passed."
