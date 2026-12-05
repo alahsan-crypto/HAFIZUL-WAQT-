@@ -58,14 +58,14 @@ const BannerSlider = () => {
                     isInternal ? (
                       <Link
                         to={targetLink}
-                        className="mt-6 px-7 py-3 bg-primary hover:bg-blue-600 rounded-xl text-white font-semibold shadow-md transition-all duration-200 inline-flex items-center gap-2"
+                        className="mt-6 px-7 py-3 bg-primary hover:bg-emerald-600 rounded-xl text-white font-semibold shadow-md transition-all duration-200 inline-flex items-center gap-2"
                       >
                         {slide.buttonLabel}
                       </Link>
                     ) : (
                       <a
                         href={targetLink}
-                        className="mt-6 px-7 py-3 bg-primary hover:bg-blue-600 rounded-xl text-white font-semibold shadow-md transition-all duration-200 inline-flex items-center gap-2"
+                        className="mt-6 px-7 py-3 bg-primary hover:bg-emerald-600 rounded-xl text-white font-semibold shadow-md transition-all duration-200 inline-flex items-center gap-2"
                       >
                         {slide.buttonLabel}
                       </a>

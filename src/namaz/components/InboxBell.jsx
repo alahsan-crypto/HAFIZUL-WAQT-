@@ -9,10 +9,10 @@ const InboxBell = () => {
   const { pathname } = useLocation();
   if (!ctx?.user) return null;
   const { unread, lang } = ctx;
-  const active = pathname.startsWith("/namaz/inbox");
+  const active = pathname.startsWith("/inbox");
   const label = lang === "en" ? `Inbox${unread ? ` (${unread} unread)` : ""}` : `ইনবক্স${unread ? ` (${localNumber(unread, lang)}টি নতুন)` : ""}`;
   return (
-    <Link to="/namaz/inbox" aria-label={label} title={label}
+    <Link to="/inbox" aria-label={label} title={label}
       className={`btn btn-ghost btn-circle relative me-1 ${active ? "bg-primary/10" : ""} ${unread ? "animate-[namaz-ring_1.2s_ease-in-out_2]" : ""}`}>
       <FaBell className="text-xl text-primary" />
       {unread > 0 && (

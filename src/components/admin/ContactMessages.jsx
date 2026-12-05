@@ -77,7 +77,7 @@ const ContactMessages = () => {
 
       {loading && <p className="text-sm text-gray-500">বার্তা লোড হচ্ছে…</p>}
       {!loading && error && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           {error} <span className="block mt-1 text-xs">ডাটাবেসে <code>contact_messages</code> মাইগ্রেশন চালানো হয়েছে কি না দেখুন (README দেখুন)।</span>
         </div>
       )}
@@ -89,7 +89,7 @@ const ContactMessages = () => {
 
       <ul className="space-y-3">
         {shown.map((m) => (
-          <li key={m.id} className={`rounded-xl border p-4 ${m.is_read ? "border-gray-200" : "border-primary bg-blue-50/40"}`}>
+          <li key={m.id} className={`rounded-xl border p-4 ${m.is_read ? "border-gray-200" : "border-primary bg-emerald-50/40"}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-semibold text-gray-900">

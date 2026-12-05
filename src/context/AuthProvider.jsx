@@ -4,7 +4,7 @@ import { getSupabaseClient } from "../supabaseClient";
 
 /**
  * Website-wide sign-in state, backed only by Supabase Auth (the same account as
- * the Namaz portal: /namaz/login, /namaz/register). The old password store in
+ * the Namaz portal: /login, /register). The old password store in
  * site_settings was removed. Admin status comes only from the database
  * (is_admin()), never from an email address or a value stored in the browser.
  */

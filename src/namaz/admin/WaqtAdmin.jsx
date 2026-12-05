@@ -68,7 +68,7 @@ function VarChips({ onPick }) {
       <span className="text-xs text-gray-500">বসাতে চাপুন:</span>
       {PLACEHOLDERS.map((p) => (
         <button key={p.key} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(p.label)}
-          className="rounded-full border border-primary/50 bg-blue-50 px-2 py-0.5 text-xs text-blue-900 hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-200">
+          className="rounded-full border border-primary/50 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-200">
           + {p.label}
         </button>
       ))}
@@ -182,7 +182,7 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
         <Field label="দিনে কতবার"><input type="number" min="1" max="30" className={inputCls} value={f.repeat_count} onChange={(e) => set({ repeat_count: e.target.value })} /></Field>
         <Field label="কত মিনিট পরপর"><input type="number" min="1" max="180" className={inputCls} disabled={Number(f.repeat_count) <= 1} value={f.repeat_interval_minutes} onChange={(e) => set({ repeat_interval_minutes: e.target.value })} /></Field>
       </div>
-      <p className="mt-2 rounded-lg bg-blue-50 p-2 text-xs text-blue-800 dark:bg-blue-500/10 dark:text-blue-200">
+      <p className="mt-2 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
         {timingText(coded)}।{sendTimes.length > 0 && <> আজ (ঢাকা) পাঠানোর সময়: <strong>{sendTimes.join(", ")}</strong>।</>}
         {f.rule_type === "jamaat" && " প্রত্যেক ব্যবহারকারীর মসজিদের (না থাকলে ডিফল্ট মসজিদের) জামাতের সময় ধরে হিসাব হবে।"}
         {f.prayer === "jumuah" && " শুধু শুক্রবারে যাবে; সেদিন একই ধরনের যোহরের মেসেজ যাবে না।"}
@@ -220,7 +220,7 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
             <Field label="আজানের অডিও (আপলোড, শুনুন, বাছাই করুন)"><AdhanAudioPicker value={f.adhan_audio_url || ""} onChange={(v) => set({ adhan_audio_url: v })} defaultUrl={defaultAdhan} /></Field>
             <Field label="আজান কখন বাজবে"><select className={inputCls} value={f.adhan_play} onChange={(e) => set({ adhan_play: e.target.value })}>{ADHAN_PLAY.map((k) => <option key={k} value={k}>{PLAY_BN[k]}</option>)}</select></Field>
           </div>
-          {f.adhan_play !== "none" && <p className="mt-1 text-xs text-blue-700 dark:text-blue-300">পোর্টাল খোলা থাকলে আজান নিজে থেকে বাজে। পোর্টাল বা ব্রাউজার বন্ধ থাকলে ওয়েব নোটিফিকেশন নিজের অডিও বাজাতে পারে না: ফোনের সাধারণ শব্দ হবে, “আজান শুনুন” চাপলে আজান বাজবে। বন্ধ অবস্থায় আজান বাজাতে Android অ্যাপ লাগবে।</p>}
+          {f.adhan_play !== "none" && <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">পোর্টাল খোলা থাকলে আজান নিজে থেকে বাজে। পোর্টাল বা ব্রাউজার বন্ধ থাকলে ওয়েব নোটিফিকেশন নিজের অডিও বাজাতে পারে না: ফোনের সাধারণ শব্দ হবে, “আজান শুনুন” চাপলে আজান বাজবে। বন্ধ অবস্থায় আজান বাজাতে Android অ্যাপ লাগবে।</p>}
         </>
       )}
 

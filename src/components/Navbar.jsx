@@ -76,7 +76,7 @@ const Navbar = () => {
           href={FOUNDATION_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary hover:text-blue-700 bg-blue-50/70 hover:bg-blue-100 font-medium rounded-lg inline-flex items-center gap-1 transition"
+          className="text-primary hover:text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100 font-medium rounded-lg inline-flex items-center gap-1 transition"
         >
           <span>{settings.navFoundationText || "আমাদের ফাউন্ডেশন"}</span>
           <FaExternalLinkAlt className="text-xs opacity-75" />
@@ -179,12 +179,12 @@ const Navbar = () => {
               className="menu menu-sm dropdown-content bg-base-100 rounded-box z-50 mt-3 w-60 p-2 shadow-lg border border-gray-100"
             >
               <li>
-                <Link to="/namaz/profile" className="justify-between">
+                <Link to="/app/settings" className="justify-between">
                   প্রোফাইল
                 </Link>
               </li>
               <li>
-                <Link to="/namaz/inbox">ইনবক্স</Link>
+                <Link to="/inbox">ইনবক্স</Link>
               </li>
               {isAdminUser(user) && (
                 <>
@@ -202,14 +202,14 @@ const Navbar = () => {
         ) : (
           <div className="flex items-center gap-2">
             <Link
-              to="/namaz/login"
+              to="/login"
               className="text-gray-700 hover:text-primary px-3 py-2 rounded-lg text-sm font-medium transition"
             >
               লগইন
             </Link>
             <Link
-              to="/namaz/register"
-              className="bg-primary hover:bg-blue-600 text-white font-semibold px-4 py-2 rounded-lg text-sm transition hidden sm:inline-block"
+              to="/register"
+              className="bg-primary hover:bg-emerald-600 text-white font-semibold px-4 py-2 rounded-lg text-sm transition hidden sm:inline-block"
             >
               নিবন্ধন
             </Link>

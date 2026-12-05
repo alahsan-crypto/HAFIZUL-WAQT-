@@ -206,7 +206,7 @@ const SimplePrayerAdmin = () => {
           </Field>
         </div>
         {f.push_on && (
-          <p className="mt-3 rounded-lg bg-blue-50 p-2 text-xs text-blue-800 dark:bg-blue-500/10 dark:text-blue-200">
+          <p className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
             আজ যাবে: <strong>{sendTimes.join(", ") || "—"}</strong>।{" "}
             {gap ? "ওয়াক্ত থেকে জামাত পর্যন্ত সমান ভাগে; প্রত্যেক ব্যবহারকারীর নিজের মসজিদের জামাত ধরে হিসাব হবে।" : "জামাতের সময় জানা নেই, তাই ৫ মিনিট পরপর।"}
             {" "}কেউ &quot;নামাজ পড়েছি&quot; চাপলে তাকে বাকিগুলো আর যাবে না।

@@ -50,7 +50,7 @@ const Today = () => {
 
       <OneTapReminder jamaat={jamaat} />
 
-      <section className="rounded-3xl bg-gradient-to-br from-[#4A90E2] to-[#3A75C4] p-6 text-white shadow-lg sm:p-8" aria-live="polite">
+      <section className="rounded-3xl bg-gradient-to-br from-[#0B6B57] to-[#053B33] p-6 text-white shadow-lg sm:p-8" aria-live="polite">
         <div className="flex flex-wrap justify-between gap-6">
           <div>
             <p className="text-sm opacity-90">{t("nextPrayer")}</p>
@@ -67,9 +67,9 @@ const Today = () => {
             )}
           </div>
           <div className="space-y-2 text-sm sm:text-end">
-            <p className="flex items-center gap-2 sm:justify-end"><FaMapMarkerAlt className="text-blue-100" />{placeName}</p>
+            <p className="flex items-center gap-2 sm:justify-end"><FaMapMarkerAlt className="text-emerald-100" />{placeName}</p>
             <p>{longDate(today, lang)}</p>
-            <p className="flex items-center gap-2 sm:justify-end"><FaMoon className="text-blue-100" />{hijriLabel(today, settings.hijri_offset_days, lang)}</p>
+            <p className="flex items-center gap-2 sm:justify-end"><FaMoon className="text-emerald-100" />{hijriLabel(today, settings.hijri_offset_days, lang)}</p>
             {current && <p>{t("currentWaqt")}: <strong>{prayerLabel(current, lang)}</strong></p>}
           </div>
         </div>
@@ -84,7 +84,7 @@ const Today = () => {
             const muted = k === "sunrise" || k === "sunset";
             return (
               <li key={k}
-                className={`rounded-2xl border p-4 text-center transition ${isCurrent ? "border-primary bg-blue-50/90 text-primary ring-2 ring-primary/30 dark:bg-blue-950/40" : isNext ? "border-blue-300 bg-blue-50/40 dark:bg-blue-900/20" : "border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-800"}`}>
+                className={`rounded-2xl border p-4 text-center transition ${isCurrent ? "border-primary bg-emerald-50/90 text-primary ring-2 ring-primary/30 dark:bg-emerald-950/40" : isNext ? "border-emerald-300 bg-emerald-50/40 dark:bg-emerald-900/20" : "border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-800"}`}>
                 <p className={`text-sm ${muted ? "text-gray-500 dark:text-slate-400" : ""}`}>{prayerLabel(k, lang)}</p>
                 <p className={`mt-1 text-lg font-bold ${muted ? "text-gray-500 dark:text-slate-400" : ""}`}>{clock(times[k], timeZone, lang)}</p>
                 {isCurrent && <span className="mt-1 inline-block rounded-full bg-primary px-2 text-xs text-white font-medium">{t("currentWaqt")}</span>}

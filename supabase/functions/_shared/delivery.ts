@@ -10,6 +10,7 @@ import { brandEmail, emailBrand } from "./emailBrand.js";
 import { healthLog, platformSettings } from "./server.ts";
 import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrainMessage, renderReportMessage, streaks } from "./brainCore.js";
 import { emailVerifiedMap } from "./scheduler.ts";
+import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderWaqtMessage, summarizeDay } from "./waqtCore.js";
 
 type Job = Record<string, any>;
 
@@ -110,6 +111,29 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     const st = (states || []).find((x: any) => x.user_id === job.user_id) || {};
     return modeSkipReason({ kind: job.kind, stage: job.payload?.stage }, st, new Date(job.scheduled_at), job.payload?.timezone || "Asia/Dhaka");
   };
+  // HAFIZUL WAQT: the activity, its day and whether a report exists decide at send time.
+  const hwJobs = jobs.filter((j) => HW_KINDS.includes(j.kind));
+  const hwOccIds = [...new Set(hwJobs.map((j) => j.payload?.occurrence_id).filter(Boolean))];
+  const hwActIds = [...new Set(hwJobs.map((j) => j.payload?.activity_id).filter(Boolean))];
+  const [{ data: hwOccRows }, { data: hwActRows }, { data: hwFbRows }] = hwOccIds.length
+    ? await Promise.all([
+      db.from("hw_occurrences").select("*").in("id", hwOccIds),
+      db.from("hw_activities").select("id,user_id,title,status,version,priority,sound,vibrate").in("id", hwActIds),
+      db.from("hw_feedback").select("occurrence_id").in("occurrence_id", hwOccIds),
+    ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
+  const hwOcc = new Map((hwOccRows || []).map((o: any) => [o.id, o]));
+  const hwAct = new Map((hwActRows || []).map((a: any) => [a.id, a]));
+  const hwFb = new Set((hwFbRows || []).map((f: any) => f.occurrence_id));
+  const hwReason = (job: Job) => {
+    if (!HW_KINDS.includes(job.kind)) return null;
+    const p = job.payload || {};
+    const act = hwAct.get(p.activity_id) || null;
+    // A reminder must belong to the activity's owner.
+    if (act && act.user_id !== job.user_id) return "activity belongs to another user";
+    return hwSkipReason(job, { activity: act, occurrence: hwOcc.get(p.occurrence_id) || null, hasFeedback: hwFb.has(p.occurrence_id) });
+  };
+  const activityActionFn = `${(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "")}/functions/v1/activity-action`;
   const ruleFor = (job: Job) => job.kind === "rule_test" ? (job.payload?.rule_snapshot || null) : (rulesById.get(job.payload?.rule_id) || null);
   // Gmail daily limit (Bangladesh day): emails already sent today.
   const limit = emailLimit(settings);
@@ -225,7 +249,41 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     msg.text = msg.body;
     return msg;
   };
+  /** HAFIZUL WAQT reminders: text, inbox buttons, push buttons with signed answers. */
+  const renderHw = async (job: Job) => {
+    const p = job.payload || {};
+    let summary: any = null;
+    if (job.kind === "hw_summary") {
+      const { data: rows } = await db.from("hw_occurrences").select("status,planned_start,planned_end,actual_minutes")
+        .eq("user_id", job.user_id).eq("occurrence_date", p.date);
+      summary = summarizeDay(rows || []);
+    }
+    const msg: any = renderWaqtMessage(job, { summary, occurrence: (hwOcc.get(p.occurrence_id) || null) as any } as any);
+    if (!msg) return null;
+    const respond: Record<string, any> = {};
+    const links: Record<string, string> = {};
+    if (p.occurrence_id) {
+      const exp = new Date(Date.now() + 36 * 3600000);
+      for (const a of msg.push.actions) {
+        if (a.action === "hw_report") { links.hw_report = `${msg.link}?step=report`; continue; }
+        const act = (HW_ACTIONS as Record<string, string>)[a.action];
+        if (!act || !actionSecret) continue;
+        respond[a.action] = { ...(await makeActivityToken({ userId: job.user_id, occurrenceId: p.occurrence_id, action: act, expiresAt: exp }, actionSecret)), lang: p.language === "en" ? "en" : "bn" };
+      }
+    }
+    const opts = hwPushOptions(job, msg);
+    msg.hwPush = {
+      title: msg.title, body: msg.body, url: msg.link, brand: HW_BRAND,
+      step: job.kind === "hw_before" && Number(p.total) > 1 ? `${p.step}/${p.total}` : "",
+      ...opts, actions: msg.push.actions.filter((a: any) => respond[a.action] || links[a.action]),
+      respond_url: activityActionFn, respond_map: respond, links, module: "waqt",
+    };
+    msg.subject = msg.title;
+    msg.text = `${msg.body}\n\n${siteUrl}${msg.link}`;
+    return msg;
+  };
   const render = async (job: Job) => {
+    if (HW_KINDS.includes(job.kind)) return await renderHw(job);
     if (BRAIN_KINDS.includes(job.kind)) return await renderBrain(job);
     if (job.kind === "attendance") {
       const schedule = schedulesById.get(job.payload?.schedule_id);
@@ -342,7 +400,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       const openUrl = job.payload?.prayer ? `/namaz?${isAdhan ? "adhan" : "prayer"}=${job.payload.prayer}` : msg.link;
       const isAdhanRule = Boolean(job.payload?.adhan);
       const brainLoud = ["adhan", "urgent", "jamaat"].includes(job.payload?.stage) || ["brain_ask", "brain_missed"].includes(job.kind);
-      const payload = JSON.stringify(msg.brainPush
+      const payload = JSON.stringify(msg.hwPush ? msg.hwPush : msg.brainPush
         ? {
           title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.tag || job.idempotency_key,
           brand: brand.siteName || "", step: job.kind === "brain_step" && Number(job.payload?.total) > 1 ? `${job.payload.step}/${job.payload.total}` : "",
@@ -434,6 +492,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         schedule: job.kind === "attendance" ? (schedulesById.get(job.payload?.schedule_id) || null) : null,
         attended: (job.kind === "attendance" || BRAIN_KINDS.includes(job.kind)) && attended.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`),
         brainReason: brainReason(job),
+        hwReason: hwReason(job),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);

@@ -52,7 +52,7 @@ const MyMosque = () => {
   const endDate = until === "month" ? endOfMonth(f.start_date || today) : until === "date" ? f.end_date : "";
   const next7 = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
 
-  if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/namaz/login">{L("লগইন", "Sign in")}</Link>}>{L("নিজের মসজিদ ও জামাতের সময় ঠিক করতে লগইন করুন।", "Sign in to set your mosque and jamaat times.")}</Notice>;
+  if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/login">{L("লগইন", "Sign in")}</Link>}>{L("নিজের মসজিদ ও জামাতের সময় ঠিক করতে লগইন করুন।", "Sign in to set your mosque and jamaat times.")}</Notice>;
 
   const saveName = async () => {
     const v = name.trim().slice(0, 120);
@@ -130,7 +130,7 @@ const MyMosque = () => {
           </div>
           {until === "date" && <Field label={L("শেষ তারিখ", "End date")}><input type="date" required min={f.start_date} className={`${inputCls} max-w-xs`} value={f.end_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></Field>}
           <Field label={L("নোট (ঐচ্ছিক)", "Note (optional)")}><input className={inputCls} maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-          <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:bg-slate-800 dark:text-blue-100">
+          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-slate-800 dark:text-emerald-100">
             {f.prayers.map((p) => N[p]).join(", ") || "—"}: {fmtTime(f.jamaat_time)}, {fmtDate(f.start_date)} {L("থেকে", "to")} {endDate ? fmtDate(endDate) : L("পরিবর্তন না করা পর্যন্ত", "until changed")}
           </p>
           <Button type="submit" disabled={busy}>{busy ? <Spinner /> : L("যোগ করুন", "Add")}</Button>
