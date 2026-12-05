@@ -86,7 +86,11 @@ end $$;
 select pg_temp.as_user(null);
 set role anon;
 do $$ begin
-  assert (select count(*) from public.profiles) = 0, 'anon sees no profiles';
+  -- anon has no privilege on profiles at all where Supabase default grants are absent;
+  -- where they exist, RLS returns no rows. Both mean: anon sees no profiles.
+  begin
+    assert (select count(*) from public.profiles) = 0, 'anon sees no profiles';
+  exception when insufficient_privilege then null; end;
   assert (select count(*) from public.prayer_calculation_methods) > 0, 'anon reads methods';
   assert (select count(*) from public.platform_settings where key = 'scheduler') = 0, 'anon cannot read private settings';
   assert (select count(*) from public.platform_settings where key = 'branding') = 1, 'anon reads public settings';
@@ -572,7 +576,9 @@ do $$ begin
     insert into public.contact_messages (name, email, message) values ('G', 'bad', 'x');
     raise exception 'FAIL: invalid contact message accepted';
   exception when check_violation then null; end;
-  assert (select count(*) from public.contact_messages) = 0, 'guests cannot read messages';
+  begin
+    assert (select count(*) from public.contact_messages) = 0, 'guests cannot read messages';
+  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
