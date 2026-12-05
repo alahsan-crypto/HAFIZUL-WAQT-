@@ -103,7 +103,7 @@ export function BrandingProvider({ children }) {
     document.documentElement.style.setProperty("--site-primary", hex);
     document.documentElement.style.setProperty("--site-primary-rgb", rgb);
     document.documentElement.lang = "bn";
-    document.title = settings.siteName || "আল-আহসান নামাজ পোর্টাল";
+    document.title = settings.siteName || "HAFIZUL WAQT";
   }, [settings.primaryColor, settings.siteName]);
 
   // Saves to the server first; the page only shows the change once the database has it.
@@ -143,7 +143,7 @@ export function BrandingProvider({ children }) {
             </svg>
           </div>
           <div className="text-center">
-            <h2 className="text-xl font-bold text-gray-900 tracking-tight">আল-আহসান নামাজ পোর্টাল</h2>
+            <h2 className="text-xl font-bold text-gray-900 tracking-tight">HAFIZUL WAQT</h2>
             <p className="text-xs text-gray-500 mt-1">তথ্য লোড হচ্ছে...</p>
           </div>
         </div>

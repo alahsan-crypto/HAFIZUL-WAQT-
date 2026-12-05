@@ -30,7 +30,7 @@ jobs:
             echo "::error::Add SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF in Settings → Secrets and variables → Actions"
             exit 1
           fi
-      - name: Deploy jamaat-respond (public, signed links)
-        run: supabase functions deploy jamaat-respond rule-action --no-verify-jwt --project-ref "$PROJECT_REF" --yes
+      - name: Deploy one-tap answer functions (public, signed links)
+        run: supabase functions deploy jamaat-respond rule-action activity-action --no-verify-jwt --project-ref "$PROJECT_REF" --yes
       - name: Deploy notification functions
         run: supabase functions deploy notification-scheduler notification-dispatcher notification-test admin-notify --project-ref "$PROJECT_REF" --yes

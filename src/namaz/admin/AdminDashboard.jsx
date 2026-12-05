@@ -22,6 +22,7 @@ import EngineStatus from "./EngineStatus";
 import BrainAdmin from "./BrainAdmin";
 import LiveMonitor from "./LiveMonitor";
 import UserJobs from "./UserJobs";
+import RoutineAdmin from "./RoutineAdmin";
 import { OLD_ADMIN_PATHS } from "./adminHelpers";
 import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, STATUS_BN, TEMPLATE_BN } from "./labels";
 import { FiActivity, FiCpu, FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiX } from "react-icons/fi";
@@ -904,6 +905,7 @@ const MENU = [
   ["brain", FiCpu, "মূল মস্তিষ্ক", "Central brain"],
   ...SIMPLE_PRAYERS.map((p) => [`prayer/${p}`, FiClock, SECTION_BN[p], p]),
   ["calendar", FiCalendar, "ক্যালেন্ডার", "Calendar"],
+  ["routine", FiStar, "আমার ২৪ ঘণ্টা", "My 24 hours"],
 ];
 const MORE_MENU = [["users", FiUsers, "ব্যবহারকারী", "Users"], ["reports", FiBarChart2, "রিপোর্ট", "Reports"], ["settings", FiSettings, "সেটিংস", "Settings"]];
 const ALL_MENU = [...MENU, ...MORE_MENU];
@@ -935,10 +937,12 @@ function SideMenu({ onPick }) {
   );
   return (
     <nav aria-label={L("অ্যাডমিন মেনু", "Admin menu")} className="space-y-0.5">
-      {link(MENU[0])}
+      {MENU.filter(([to]) => ["", "monitor", "brain"].includes(to)).map(link)}
       <p className="px-3 pb-1 pt-3 text-xs font-semibold text-gray-400">{L("নামাজ", "Prayers")}</p>
-      {MENU.slice(1, 6).map(link)}
-      <div className="pt-2">{link(MENU[6])}</div>
+      {MENU.filter(([to]) => to.startsWith("prayer/")).map(link)}
+      <div className="pt-2">{MENU.filter(([to]) => to === "calendar").map(link)}</div>
+      <p className="px-3 pb-1 pt-3 text-xs font-semibold text-gray-400">{L("ব্যক্তিগত রুটিন", "Personal routine")}</p>
+      {MENU.filter(([to]) => to === "routine").map(link)}
       <p className="px-3 pb-1 pt-3 text-xs font-semibold text-gray-400">{L("আরও", "More")}</p>
       {MORE_MENU.map(link)}
     </nav>
@@ -1021,6 +1025,7 @@ const AdminDashboard = () => {
           <Route path="attendance/*" element={<AttendanceAdmin />} />
           <Route path="engine" element={<EngineStatus />} />
           <Route path="announcements" element={<AnnouncementsAdmin />} />
+          <Route path="routine" element={<RoutineAdmin />} />
           <Route path="ramadan" element={<Ramadan />} />
           <Route path="users" element={<Users />} />
           <Route path="reports" element={<Reports />} />

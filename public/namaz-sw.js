@@ -1,4 +1,6 @@
-/* Al Ahsan Namaz Portal service worker: Web Push + notification clicks. Scope: /namaz
+/* HAFIZUL WAQT service worker: Web Push + notification clicks. Scope: /namaz
+ * Carries both the prayer reminders and the personal 24-hour routine reminders
+ * (module "waqt": "হ্যাঁ, শুরু করেছি", "পরে মনে করান", "রিপোর্ট লিখুন").
  * Works the same in the browser and in the installed app (PWA): the server sends the
  * push, so reminders arrive even when the app is closed. */
 self.addEventListener("install", () => self.skipWaiting());
@@ -9,10 +11,11 @@ const toBn = (s) => String(s || "").replace(/\d/g, (d) => "০১২৩৪৫৬
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-  const title = data.title || "Al Ahsan Namaz Portal";
+  const title = data.title || "HAFIZUL WAQT";
+  const waqt = data.module === "waqt";
   // Tell an open portal window right away, so it shows the pop-up (and plays the adhan) without waiting.
   const tellWindows = self.clients.matchAll({ type: "window", includeUncontrolled: true })
-    .then((all) => all.forEach((c) => c.postMessage({ type: "namaz-push", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
+    .then((all) => all.forEach((c) => c.postMessage({ type: waqt ? "hw-push" : "namaz-push", module: data.module || "namaz", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
     .catch(() => {});
   event.waitUntil(Promise.all([tellWindows, self.registration.showNotification(title, {
     // Brand line (and "২/৫" for repeated reminders) under the message text.
@@ -37,7 +40,10 @@ const openUrl = async (target) => {
   const url = new URL(target || "/namaz", self.location.origin).href;
   const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   for (const c of all) {
-    if (c.url.startsWith(self.location.origin + "/namaz") && "focus" in c) { c.navigate(url); return c.focus(); }
+    if (c.url.startsWith(self.location.origin) && "focus" in c) {
+      try { await c.navigate(url); } catch { /* a window outside the worker's scope can't be navigated; focus it anyway */ }
+      return c.focus();
+    }
   }
   return self.clients.openWindow(url);
 };
@@ -62,7 +68,7 @@ self.addEventListener("notificationclick", (event) => {
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) throw new Error(String(res.status));
-        const head = { prayed: "আলহামদুলিল্লাহ", done: "আলহামদুলিল্লাহ", att_prayed: "আলহামদুলিল্লাহ হাজিরা সংরক্ষিত", att_not_prayed: "হাজিরা সংরক্ষিত — সময় থাকতে পড়ে নিন", att_qada: "কাজা আদায়ের হাজিরা সংরক্ষিত" }[event.action] || "ঠিক আছে";
+        const head = out.title || { prayed: "আলহামদুলিল্লাহ", done: "আলহামদুলিল্লাহ", att_prayed: "আলহামদুলিল্লাহ হাজিরা সংরক্ষিত", att_not_prayed: "হাজিরা সংরক্ষিত — সময় থাকতে পড়ে নিন", att_qada: "কাজা আদায়ের হাজিরা সংরক্ষিত" }[event.action] || "ঠিক আছে";
         await self.registration.showNotification(head, {
           body: out.message || "", icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png", tag: n.tag || undefined,
         });

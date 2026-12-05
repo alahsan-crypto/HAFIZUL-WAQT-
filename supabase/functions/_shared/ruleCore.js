@@ -1,5 +1,5 @@
 // =====================================================================
-// Al Ahsan Namaz Portal — admin notification rules (pure JavaScript).
+// HAFIZUL WAQT — admin notification rules (pure JavaScript).
 // The super admin writes rules per prayer (Fajr … Isha, Jumu'ah): waqt- or
 // jamaat-based, push and/or email, a start offset, how many times and how
 // often, the text, buttons and the adhan. This module turns rules into queue
@@ -316,7 +316,7 @@ export function renderRuleMessage(rawRule, payload = {}, { siteUrl = "", actionU
   } : base;
   const lang = payload?.language === "en" ? "en" : "bn";
   const vars = ruleVars(payload, lang);
-  const title = renderTemplate(rule.title, vars) || "আল আহসান নামাজ পোর্টাল";
+  const title = renderTemplate(rule.title, vars) || "HAFIZUL WAQT";
   const body = renderTemplate(rule.body, vars);
   const nasihat = renderTemplate(rule.nasihat, vars);
   const subject = renderTemplate(rule.email_subject, vars) || title;

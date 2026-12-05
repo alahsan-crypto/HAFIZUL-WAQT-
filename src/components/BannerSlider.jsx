@@ -45,7 +45,7 @@ const BannerSlider = () => {
 
                   {/* Portal Heading */}
                   <h1 className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight drop-shadow-md max-w-4xl leading-tight">
-                    {slide.heading || "আল-আহসান নামাজ পোর্টাল"}
+                    {slide.heading || "HAFIZUL WAQT"}
                   </h1>
 
                   {/* Description */}
