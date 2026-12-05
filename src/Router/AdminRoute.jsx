@@ -16,7 +16,7 @@ const AdminRoute = ({ children }) => {
   }
 
   if (!user) {
-    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+    return <Navigate to={`/namaz/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
 
   if (!isAdminUser(user)) {
@@ -27,7 +27,7 @@ const AdminRoute = ({ children }) => {
           আপনি <strong>{user.email}</strong> দিয়ে লগইন করেছেন। সাইট অ্যাডমিন প্যানেল শুধু সুপার অ্যাডমিন অ্যাকাউন্টের জন্য।
         </p>
         <div className="mt-6 flex justify-center gap-3">
-          <Link to="/namaz" className="btn bg-primary text-white border-none hover:bg-emerald-600">নামাজ পোর্টালে যান</Link>
+          <Link to="/namaz" className="btn bg-primary text-white border-none hover:bg-blue-600">নামাজ পোর্টালে যান</Link>
           <button type="button" onClick={signOutUser} className="btn btn-outline border-primary text-primary">অন্য অ্যাকাউন্টে লগইন</button>
         </div>
       </div>

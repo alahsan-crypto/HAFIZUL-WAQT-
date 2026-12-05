@@ -83,7 +83,7 @@ const About = () => {
           <div className="card-actions pt-2">
             <Link
               to={buttonLink}
-              className="btn bg-primary hover:bg-emerald-600 text-white shadow-sm border-none px-7 text-sm sm:text-base font-semibold rounded-xl transition"
+              className="btn bg-primary hover:bg-blue-600 text-white shadow-sm border-none px-7 text-sm sm:text-base font-semibold rounded-xl transition"
             >
               {buttonText}
             </Link>

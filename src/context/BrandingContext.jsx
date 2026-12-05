@@ -1,7 +1,6 @@
 /* eslint-disable react/prop-types, react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import localforage from "localforage";
-import { BRAND } from "../../shared/brand.js";
 import { getApiUrl } from "../utils/apiConfig";
 import { getSupabaseClient } from "../supabaseClient";
 import {
@@ -99,18 +98,19 @@ export function BrandingProvider({ children }) {
   }, [fetchServerSettings]);
 
   useEffect(() => {
-    const hex = /^#[0-9a-f]{6}$/i.test(settings.primaryColor || "") ? settings.primaryColor : BRAND.primary;
+    const hex = /^#[0-9a-f]{6}$/i.test(settings.primaryColor || "") ? settings.primaryColor : "#4A90E2";
     const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
     document.documentElement.style.setProperty("--site-primary", hex);
     document.documentElement.style.setProperty("--site-primary-rgb", rgb);
-        if (!document.title || document.title === "HAFIZUL WAQT") document.title = BRAND.full;
+    document.documentElement.lang = "bn";
+    document.title = settings.siteName || "আল-আহসান নামাজ পোর্টাল";
   }, [settings.primaryColor, settings.siteName]);
 
   // Saves to the server first; the page only shows the change once the database has it.
   const saveSettings = useCallback(async (next) => {
     const token = await getAccessToken();
     if (!token) {
-      throw new Error("অ্যাডমিন হিসেবে লগইন করা নেই। /login থেকে লগইন করে আবার চেষ্টা করুন।");
+      throw new Error("অ্যাডমিন হিসেবে লগইন করা নেই। /namaz/login থেকে লগইন করে আবার চেষ্টা করুন।");
     }
     const res = await fetch(getApiUrl("save-content"), {
       method: "POST",
@@ -134,11 +134,19 @@ export function BrandingProvider({ children }) {
 
   if (isInitialLoading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#0B5D4B] to-[#053B33] text-white">
-        <img src={BRAND.logoLarge} alt="" className="h-20 w-20 animate-pulse rounded-3xl shadow-2xl ring-1 ring-white/20" />
-        <h2 className="mt-5 text-xl font-bold tracking-[0.2em]">{BRAND.name}</h2>
-        <p className="font-arabic mt-1 text-lg text-amber-200" dir="rtl" lang="ar">{BRAND.arabic}</p>
-        <p className="mt-3 text-xs text-emerald-100/80">লোড হচ্ছে… · Loading…</p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-white text-gray-800">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center shadow-lg text-white">
+            <svg className="w-8 h-8 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+          </div>
+          <div className="text-center">
+            <h2 className="text-xl font-bold text-gray-900 tracking-tight">আল-আহসান নামাজ পোর্টাল</h2>
+            <p className="text-xs text-gray-500 mt-1">তথ্য লোড হচ্ছে...</p>
+          </div>
+        </div>
       </div>
     );
   }

@@ -3,12 +3,12 @@ import { BRAND_MARK, DEFAULT_EMAIL_BRAND, brandEmail, brandedEmailHtml, emailBra
 import { buildRawMessage, formatFrom } from "../../../supabase/functions/_shared/gmailMime.js";
 import { renderRuleMessage } from "../lib/rules";
 
-const site = { siteName: "আমার সময় কেন্দ্র", foundationName: "আল আহসান ফাউন্ডেশন বাংলাদেশ", logo: "/Warm-Hearts-Initiative.png", primaryColor: "#0F7A61" };
+const site = { siteName: "আল আহসান নামাজ পোর্টাল", foundationName: "আল আহসান ফাউন্ডেশন বাংলাদেশ", logo: "/Warm-Hearts-Initiative.png", primaryColor: "#4A90E2" };
 
 describe("email branding", () => {
   it("takes name, foundation, logo and colours from the website settings", () => {
     const b = emailBrand({ site, platform: { accent: "#C9A227" }, siteUrl: "https://portal.example/" });
-    expect(b).toMatchObject({ siteName: site.siteName, foundationName: site.foundationName, primary: "#0F7A61", accent: "#C9A227", siteUrl: "https://portal.example" });
+    expect(b).toMatchObject({ siteName: site.siteName, foundationName: site.foundationName, primary: "#4A90E2", accent: "#C9A227", siteUrl: "https://portal.example" });
     expect(b.logoUrl).toBe("https://portal.example/Warm-Hearts-Initiative.png");
   });
   it("falls back to safe defaults for missing or bad values", () => {
@@ -18,17 +18,10 @@ describe("email branding", () => {
     expect(b.accent).toBe(DEFAULT_EMAIL_BRAND.accent);
   });
   it("never puts an inline (data:) or insecure logo into an email", () => {
-    expect(emailLogoUrl("data:image/png;base64,AAAA", "https://p.example")).toBe("https://p.example/hw-icon-192.png");
-    expect(emailLogoUrl("http://insecure.example/l.png", "https://p.example")).toBe("https://p.example/hw-icon-192.png");
+    expect(emailLogoUrl("data:image/png;base64,AAAA", "https://p.example")).toBe("https://p.example/namaz-icon-192.png");
+    expect(emailLogoUrl("http://insecure.example/l.png", "https://p.example")).toBe("https://p.example/namaz-icon-192.png");
     expect(emailLogoUrl("https://cdn.example/l.png", "")).toBe("https://cdn.example/l.png");
-    expect(emailLogoUrl("//evil.example/l.png", "https://p.example")).toBe("https://p.example/hw-icon-192.png");
-  });
-  it("shows the HAFIZUL WAQT identity instead of the earlier name and blue", () => {
-    const b = emailBrand({ site: { siteName: "আল আহসান নামাজ পোর্টাল", primaryColor: "#4A90E2" }, platform: { accent: "#1E5FAF" } });
-    expect(b.siteName).toBe(DEFAULT_EMAIL_BRAND.siteName);
-    expect(b.siteName).toContain("HAFIZUL WAQT");
-    expect(b.primary).toBe("#0B6B57");
-    expect(b.accent).toBe("#D99A2B");
+    expect(emailLogoUrl("//evil.example/l.png", "https://p.example")).toBe("https://p.example/namaz-icon-192.png");
   });
   it("escapes the brand text", () => {
     const html = brandedEmailHtml(emailBrand({ site: { siteName: "<b>x</b>" } }), { contentHtml: "<p>hi</p>" });
@@ -58,7 +51,7 @@ describe("rule email uses the branded layout", () => {
     expect(m.html).toContain(site.siteName);
     expect(m.html).toContain(site.foundationName);
     expect(m.html).toContain("https://p.example/Warm-Hearts-Initiative.png");
-    expect(m.html).toContain("background:#0F7A61");
+    expect(m.html).toContain("background:#4A90E2");
     expect(m.html).not.toMatch(/[\u{1F54C}\u{1F4D6}]/u);
     expect(m.html).toContain("ইমেইল বন্ধ করুন");
     expect(m.html).toContain("রিমাইন্ডার সেটিংস");

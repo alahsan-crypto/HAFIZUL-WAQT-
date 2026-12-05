@@ -59,7 +59,7 @@ function Library() {
         ))}
       </div>
       {edit && (
-        <div className="mb-4 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-slate-600 dark:bg-slate-900">
+        <div className="mb-4 space-y-3 rounded-xl border border-blue-200 bg-blue-50/50 p-3 dark:border-slate-600 dark:bg-slate-900">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="ধরন"><select className={inputCls} value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>{Object.entries(KIND_BN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             <Field label="কোন ধাপে"><select className={inputCls} value={edit.stage} onChange={(e) => setEdit({ ...edit, stage: e.target.value })}>{["any", "prepare", "adhan", "jamaat", "ask", "missed", "prayed", "streak", "travel"].map((k) => <option key={k} value={k}>{STAGE_BN[k]}</option>)}</select></Field>
@@ -75,7 +75,7 @@ function Library() {
         <ul className="divide-y divide-gray-100 dark:divide-slate-700">
           {shown.map((r) => (
             <li key={r.id} className={`flex flex-wrap items-start gap-3 py-2 ${r.is_active ? "" : "opacity-50"}`}>
-              <span className="mt-0.5 shrink-0 rounded-md bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">{KIND_BN[r.kind]} · {STAGE_BN[r.stage]}{r.prayer ? ` · ${SECTION_BN[r.prayer]}` : ""}</span>
+              <span className="mt-0.5 shrink-0 rounded-md bg-blue-100 px-2 py-0.5 text-xs text-blue-800 dark:bg-blue-500/20 dark:text-blue-200">{KIND_BN[r.kind]} · {STAGE_BN[r.stage]}{r.prayer ? ` · ${SECTION_BN[r.prayer]}` : ""}</span>
               <span className="min-w-0 flex-1 text-sm">{r.body_bn}{r.source && <span className="block text-xs text-gray-500">{r.source}</span>}</span>
               <span className="flex shrink-0 gap-1">
                 <Button variant="ghost" className="!min-h-0 !px-2 !py-1" onClick={() => toggle(r)}>{r.is_active ? "বন্ধ" : "চালু"}</Button>
@@ -162,7 +162,7 @@ const BrainAdmin = () => {
                   <td className="p-1.5">
                     <div className="flex flex-wrap gap-1">
                       {(previews[p] || []).map((s) => (
-                        <span key={s.step} className={`rounded px-1.5 py-0.5 ${s.adhan ? "bg-primary text-white" : s.stage === "jamaat" || s.stage === "urgent" ? "bg-emerald-200 text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100" : "bg-gray-100 dark:bg-slate-700"}`}>
+                        <span key={s.step} className={`rounded px-1.5 py-0.5 ${s.adhan ? "bg-primary text-white" : s.stage === "jamaat" || s.stage === "urgent" ? "bg-blue-200 text-blue-900 dark:bg-blue-500/30 dark:text-blue-100" : "bg-gray-100 dark:bg-slate-700"}`}>
                           {clock(s.at)} {STAGE_BN[s.stage]}
                         </span>
                       ))}

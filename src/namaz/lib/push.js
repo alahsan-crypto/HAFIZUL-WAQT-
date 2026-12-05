@@ -1,9 +1,7 @@
 // Browser push (Web Push + service worker) helpers.
 // Public half of the Web Push (VAPID) key pair; not a secret. VITE_VAPID_PUBLIC_KEY overrides it.
 export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || "BLrP4REFBmkiZRAC16STt246s4BXtoSwcknn3llSTUjvbZN94QOyOtv55YXvWtHN866QATFIClrxtzQeHcfyb20";
-export const SW_URL = "/sw.js";
-export const SW_SCOPE = "/";
-const LEGACY_SCOPE_SUFFIX = "/namaz";
+export const SW_URL = "/namaz-sw.js";
 
 export const pushSupported = () =>
   typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -17,43 +15,12 @@ export function urlBase64ToUint8Array(base64String) {
 
 export async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return null;
-  return navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
-}
-
-/** The root registration ("/"), not an older "/namaz" one. */
-export async function rootRegistration() {
-  if (!("serviceWorker" in navigator)) return null;
-  const regs = await navigator.serviceWorker.getRegistrations();
-  return regs.find((r) => new URL(r.scope).pathname === SW_SCOPE) || null;
-}
-
-/**
- * Devices set up before the rebrand used a worker limited to /namaz. Remove that
- * registration and its subscription (and its database row), so each device gets
- * every reminder exactly once through the new worker.
- */
-export async function retireLegacyWorker(supabase) {
-  if (!("serviceWorker" in navigator)) return false;
-  const regs = await navigator.serviceWorker.getRegistrations();
-  let moved = false;
-  for (const r of regs) {
-    if (!new URL(r.scope).pathname.replace(/\/$/, "").endsWith(LEGACY_SCOPE_SUFFIX)) continue;
-    try {
-      const sub = await r.pushManager.getSubscription();
-      if (sub) {
-        if (supabase) await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
-        await sub.unsubscribe();
-        moved = true;
-      }
-    } catch { /* ignore */ }
-    await r.unregister().catch(() => {});
-  }
-  return moved;
+  return navigator.serviceWorker.register(SW_URL, { scope: "/namaz" });
 }
 
 export async function currentSubscription() {
   if (!pushSupported()) return null;
-  const reg = await rootRegistration();
+  const reg = await navigator.serviceWorker.getRegistration("/namaz");
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
@@ -70,9 +37,8 @@ export async function subscribePush(supabase, userId) {
   if (!VAPID_PUBLIC_KEY) throw new Error("not_configured");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("blocked");
-  await retireLegacyWorker(supabase);
-  await registerServiceWorker();
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await registerServiceWorker();
+  await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
   const json = sub.toJSON();

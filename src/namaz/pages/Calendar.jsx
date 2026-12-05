@@ -50,7 +50,7 @@ const Calendar = () => {
       </SectionTitle>
       <p className="mb-1 text-sm text-gray-500 dark:text-slate-400">{activeLocation.label || activeLocation.city} · {timeZone}</p>
       <p className="mb-3 text-xs text-gray-500 dark:text-slate-400">
-        <span className="me-1 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle" />
+        <span className="me-1 inline-block h-2 w-2 rounded-full bg-blue-500 align-middle" />
         {L("চিহ্নিত সময়গুলো অ্যাডমিন প্যানেল থেকে ঠিক করা।", "Marked times were set in the admin panel.")}{" "}
         <Link to="/namaz/jamaat" className="text-primary underline">{L("জামাতের সময় দেখুন →", "See jamaat times →")}</Link>
       </p>
@@ -65,13 +65,13 @@ const Calendar = () => {
           </thead>
           <tbody>
             {rows.map(({ date, times }) => (
-              <tr key={date} className={`border-b border-gray-100 dark:border-slate-800 ${date === today ? "bg-emerald-50 font-semibold dark:bg-emerald-500/10" : ""}`}>
+              <tr key={date} className={`border-b border-gray-100 dark:border-slate-800 ${date === today ? "bg-blue-50 font-semibold dark:bg-blue-500/10" : ""}`}>
                 <td className="p-2">{localNumber(Number(date.slice(8)), lang)}</td>
                 <td className="p-2 text-gray-500 dark:text-slate-400">{hijriLabel(date, settings.hijri_offset_days, lang)}</td>
                 {COLS.map((c) => (
                   <td key={c} className="p-2 tabular-nums">
                     {clock(times[c], timeZone, lang)}
-                    {edited.has(`${date}:${c}`) && <span className="ms-1 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle" title={L("অ্যাডমিন পরিবর্তিত", "Set by admin")} />}
+                    {edited.has(`${date}:${c}`) && <span className="ms-1 inline-block h-2 w-2 rounded-full bg-blue-500 align-middle" title={L("অ্যাডমিন পরিবর্তিত", "Set by admin")} />}
                   </td>
                 ))}
               </tr>

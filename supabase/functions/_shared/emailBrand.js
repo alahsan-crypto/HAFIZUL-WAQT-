@@ -1,25 +1,20 @@
 // One branded layout for every Gmail message (rule messages, announcements,
 // welcome / thanks emails). Branding comes from the website's own settings
 // (site name, foundation name, logo, primary colour from the admin's
-// "Branding" page) with the HAFIZUL WAQT emerald and gold, so an
+// "Branding" page) with a darker brand blue as the accent (the site uses blue and white only), so an
 // email looks like the site the user signed up on.
 // Shared by the Edge Functions and the admin preview (same code, same look).
 
 export const DEFAULT_EMAIL_BRAND = Object.freeze({
-  siteName: "HAFIZUL WAQT – حَافِظُ الْوَقْتِ",
+  siteName: "আল আহসান নামাজ পোর্টাল",
   foundationName: "আল আহসান ফাউন্ডেশন বাংলাদেশ",
   logoUrl: "",
-  primary: "#0B6B57",
-  accent: "#D99A2B",
+  primary: "#4A90E2",
+  accent: "#1E5FAF",
   siteUrl: "",
 });
 
-const FALLBACK_LOGO = "/hw-icon-192.png";
-// Names and colours saved by the earlier version show the HAFIZUL WAQT identity.
-const LEGACY_NAME = /আহসান|ahsan|নামাজ পোর্টাল|namaz portal/i;
-const LEGACY_COLORS = ["#4a90e2", "#1e5faf"];
-const brandName = (v) => (v && !LEGACY_NAME.test(v) ? v : "");
-const brandColor = (v) => (HEX.test(v) && !LEGACY_COLORS.includes(v.toLowerCase()) ? v : "");
+const FALLBACK_LOGO = "/namaz-icon-192.png";
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const clean = (v, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -46,11 +41,11 @@ export function emailBrand({ site = {}, platform = {}, siteUrl = "" } = {}) {
   const s = site || {}; const p = platform || {};
   const base = clean(siteUrl, 300).replace(/\/$/, "");
   return {
-    siteName: brandName(clean(s.siteName)) || brandName(clean(p.portal_name_bn)) || DEFAULT_EMAIL_BRAND.siteName,
+    siteName: clean(s.siteName) || clean(p.portal_name_bn) || DEFAULT_EMAIL_BRAND.siteName,
     foundationName: clean(s.foundationName) || DEFAULT_EMAIL_BRAND.foundationName,
     logoUrl: emailLogoUrl(s.logo, base),
-    primary: brandColor(clean(s.primaryColor, 7)) || DEFAULT_EMAIL_BRAND.primary,
-    accent: brandColor(clean(p.accent, 7)) || DEFAULT_EMAIL_BRAND.accent,
+    primary: HEX.test(clean(s.primaryColor, 7)) ? clean(s.primaryColor, 7) : DEFAULT_EMAIL_BRAND.primary,
+    accent: HEX.test(clean(p.accent, 7)) ? clean(p.accent, 7) : DEFAULT_EMAIL_BRAND.accent,
     siteUrl: base,
   };
 }

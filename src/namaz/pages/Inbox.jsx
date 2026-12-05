@@ -156,7 +156,7 @@ const Inbox = () => {
     return (
       <div className="py-10 text-center">
         <p className="mb-3">{L("বার্তা দেখতে লগইন করুন", "Log in to see your messages")}</p>
-        <Link className="rounded-lg bg-primary px-4 py-2 text-white" to="/login">{L("লগইন", "Log in")}</Link>
+        <Link className="rounded-lg bg-primary px-4 py-2 text-white" to="/namaz/login">{L("লগইন", "Log in")}</Link>
       </div>
     );
   }
@@ -209,7 +209,7 @@ const Inbox = () => {
       return (
         <div className="space-y-4 py-10 text-center">
           <p>{L("বার্তাটি পাওয়া যায়নি।", "Message not found.")}</p>
-          <Link to="/inbox" className="text-primary underline">{L("ইনবক্সে ফিরে যান", "Back to inbox")}</Link>
+          <Link to="/namaz/inbox" className="text-primary underline">{L("ইনবক্সে ফিরে যান", "Back to inbox")}</Link>
         </div>
       );
     }
@@ -221,16 +221,16 @@ const Inbox = () => {
     return (
       <article className="space-y-4">
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => navigate("/inbox")} className="me-auto inline-flex items-center gap-2 text-sm font-medium text-primary">
+          <button type="button" onClick={() => navigate("/namaz/inbox")} className="me-auto inline-flex items-center gap-2 text-sm font-medium text-primary">
             <FaArrowLeft aria-hidden /> {L("ইনবক্স", "Inbox")}
           </button>
           <button type="button" className={tool} title={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} aria-label={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} onClick={() => act([n.id], n.starred_at ? "unstar" : "star")}>
             {n.starred_at ? <FaStar className="text-primary" /> : <FaRegStar />}
           </button>
-          <button type="button" className={tool} title={L("অপঠিত করুন", "Mark unread")} aria-label={L("অপঠিত করুন", "Mark unread")} onClick={() => { act([n.id], "unread"); navigate("/inbox"); }}><FaEnvelope /></button>
+          <button type="button" className={tool} title={L("অপঠিত করুন", "Mark unread")} aria-label={L("অপঠিত করুন", "Mark unread")} onClick={() => { act([n.id], "unread"); navigate("/namaz/inbox"); }}><FaEnvelope /></button>
           {n.deleted_at
             ? <button type="button" className={tool} title={L("ফিরিয়ে আনুন", "Restore")} aria-label={L("ফিরিয়ে আনুন", "Restore")} onClick={() => act([n.id], "restore")}><FaUndo /></button>
-            : <button type="button" className={tool} title={L("মুছে ফেলুন", "Delete")} aria-label={L("মুছে ফেলুন", "Delete")} onClick={() => { act([n.id], "delete"); navigate("/inbox"); }}><FaTrash /></button>}
+            : <button type="button" className={tool} title={L("মুছে ফেলুন", "Delete")} aria-label={L("মুছে ফেলুন", "Delete")} onClick={() => { act([n.id], "delete"); navigate("/namaz/inbox"); }}><FaTrash /></button>}
         </div>
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center gap-3 bg-primary px-4 py-3 text-white">
@@ -254,9 +254,9 @@ const Inbox = () => {
                   ? <Link key={i} to={a.t.href} className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</Link>
                   : <a key={i} href={a.t.href} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</a>)}
                 {prayer && n.meta?.date && !hasPrayedAction(n) && (done
-                  ? <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-4 py-2 text-sm font-medium text-primary dark:bg-slate-800"><FiCheckSquare aria-hidden />{L("হাজিরা দেওয়া হয়েছে", "Attendance given")}</span>
+                  ? <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-4 py-2 text-sm font-medium text-primary dark:bg-slate-800"><FiCheckSquare aria-hidden />{L("হাজিরা দেওয়া হয়েছে", "Attendance given")}</span>
                   : <button type="button" disabled={busy === n.id} onClick={() => markPrayed(n)}
-                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60">{L("নামাজ পড়েছি (হাজিরা)", "I prayed (attendance)")}</button>)}
+                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60">{L("নামাজ পড়েছি (হাজিরা)", "I prayed (attendance)")}</button>)}
               </div>
             )}
           </div>
@@ -364,7 +364,7 @@ const Inbox = () => {
                       {n.starred_at ? <FaStar className="text-primary" /> : <FaRegStar className="text-gray-400" />}
                     </button>
                   </span>
-                  <Link to={`/inbox/${n.id}`} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-1 transition hover:bg-gray-50 dark:hover:bg-slate-800">
+                  <Link to={`/namaz/inbox/${n.id}`} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-1 transition hover:bg-gray-50 dark:hover:bg-slate-800">
                     <KindIcon n={n} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">

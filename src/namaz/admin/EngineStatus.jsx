@@ -45,7 +45,7 @@ export default function EngineStatus() {
         {["email", "push", "in_app"].map((c) => (
           <Card key={c}>
             <p className="text-sm text-gray-500">{CH_BN[c]} · গত ২৪ ঘণ্টা</p>
-            <p className="text-3xl font-bold text-emerald-700 dark:text-emerald-400">{bn(s.sent_24h?.[c] || 0)} <span className="text-sm font-normal">পাঠানো</span></p>
+            <p className="text-3xl font-bold text-blue-700 dark:text-blue-400">{bn(s.sent_24h?.[c] || 0)} <span className="text-sm font-normal">পাঠানো</span></p>
             <p className="text-sm text-red-600">{bn(s.failed_24h?.[c] || 0)} ব্যর্থ</p>
             <p className="text-xs text-gray-500">শেষ পাঠানো: {ago(s.last_sent?.[c])}</p>
           </Card>
@@ -58,7 +58,7 @@ export default function EngineStatus() {
           {(s.cron || []).map((c) => c.error ? <li key="e" className="py-2 text-red-600">{c.error}</li> : (
             <li key={c.name} className="flex flex-wrap items-center gap-2 py-2">
               <span className="font-medium">{CRON_BN[c.name] || c.name}</span>
-              <span className={`rounded-full px-2 py-0.5 text-xs ${c.active ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>{c.active ? "চালু" : "বন্ধ"}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs ${c.active ? "bg-blue-100 text-blue-800" : "bg-red-100 text-red-800"}`}>{c.active ? "চালু" : "বন্ধ"}</span>
               <span className="ms-auto text-xs text-gray-500">শেষ চলেছে {ago(runs[c.name]?.last_start)} · গত ১ ঘণ্টায় {bn(runs[c.name]?.runs_1h || 0)} বার{runs[c.name]?.failed_1h ? `, ${bn(runs[c.name].failed_1h)} বার ব্যর্থ` : ""}</span>
             </li>
           ))}
@@ -87,7 +87,7 @@ export default function EngineStatus() {
           <tbody>{(s.recent || []).map((r, i) => (
             <tr key={i} className="border-t border-gray-100 dark:border-slate-700">
               <td className="p-1.5">{when(r.at)}</td><td className="p-1.5">{KIND_BN[r.kind] || r.kind || "—"}</td><td className="p-1.5">{CH_BN[r.channel] || r.channel}</td>
-              <td className={`p-1.5 ${r.status === "sent" ? "text-emerald-700" : r.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{r.status}{r.error ? ` — ${r.error}` : ""}</td>
+              <td className={`p-1.5 ${r.status === "sent" ? "text-blue-700" : r.status === "failed" ? "text-red-600" : "text-gray-500"}`}>{r.status}{r.error ? ` — ${r.error}` : ""}</td>
               <td className="p-1.5">{r.provider ? `${r.provider} ${r.code ?? ""}` : ""}</td>
             </tr>))}
           </tbody>

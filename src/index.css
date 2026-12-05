@@ -1,11 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&family=Amiri:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 *{
-    font-family: "Hind Siliguri", "Poppins", system-ui, sans-serif;
+    font-family: "Poppins", serif;
 }
 
 @keyframes gradient-animation {
@@ -25,12 +25,7 @@
     animation: gradient-animation 3s ease infinite;
   }
 
-:root { --site-primary: #0B6B57; --site-primary-rgb: 11 107 87; }
-.font-arabic { font-family: "Amiri", serif; }
-/* Activity timeline: thin scrollbars */
-.hw-scroll { scrollbar-width: thin; }
-.hw-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
-.hw-scroll::-webkit-scrollbar-thumb { background: rgb(148 163 184 / .5); border-radius: 9999px; }
+:root { --site-primary: #4A90E2; --site-primary-rgb: 74 144 226; }
 .bg-primary { background-color: var(--site-primary) !important; }
 .text-primary { color: var(--site-primary) !important; }
 .border-primary { border-color: var(--site-primary) !important; }

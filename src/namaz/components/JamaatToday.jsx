@@ -61,7 +61,7 @@ const JamaatToday = ({ times, today, now, jamaat }) => {
             <li key={p} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span><strong>{prayerLabel(p, lang)}</strong> <span className="ms-1 text-gray-600 dark:text-slate-300">{clock(at, timeZone, lang)}</span></span>
               {done ? (
-                <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">{RESPONSE_LABEL[done][lang === "en" ? 1 : 0]}</span>
+                <span className="rounded-full bg-blue-100 px-3 py-1 text-xs text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">{RESPONSE_LABEL[done][lang === "en" ? 1 : 0]}</span>
               ) : open || answers[p] === "preparing" ? (
                 <span className="flex flex-wrap gap-2">
                   {choices.map((r) => (

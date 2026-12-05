@@ -2,14 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_BRANDING, FOUNDATION_URL, SITE_URL, sanitizeSiteSettings } from "../../shared/siteContent.js";
 
 describe("site content sanitizer", () => {
-  it("shows HAFIZUL WAQT instead of the earlier name, logo and blue", () => {
-    const s = sanitizeSiteSettings({ siteName: "আল-আহসান নামাজ পোর্টাল", primaryColor: "#4A90E2", logo: "/namaz-icon-192.png" });
-    expect(s.siteName).toBe("HAFIZUL WAQT");
-    expect(s.primaryColor).toBe("#0B6B57");
-    expect(s.logo).toBe("/hw-icon-192.png");
-  });
   it("uses the live site and the foundation website", () => {
-    expect(SITE_URL).toBe("https://hafizul-waqt.vercel.app");
+    expect(SITE_URL).toBe("https://alahsanonation-nu.vercel.app");
     expect(FOUNDATION_URL).toBe("https://alahsanfoundation.site");
   });
 

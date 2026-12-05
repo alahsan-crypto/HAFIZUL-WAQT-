@@ -5,15 +5,14 @@
 // idempotency, consent checks, retries) are tested without a network.
 // =====================================================================
 import { PRAYER_LABELS, computeDay, zonedDateString, zonedParts, addDays, planReminders, formatClock, renderTemplate } from "./prayerCore.js";
-import { HW_STALE_MINUTES } from "./waqtCore.js";
 import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, jamaatTimesForDay, mosqueForDate, nasihatSlots, prayerStream, reminderOffsets } from "./jamaatCore.js";
 
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60, ...HW_STALE_MINUTES };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60 };
 /** Test sends reach the admin whatever their own reminder switches say. */
-export const TEST_KINDS = ["test", "rule_test", "hw_test"];
+export const TEST_KINDS = ["test", "rule_test"];
 /** Rule kinds that stop once the prayer is marked as prayed. */
 export const PRAYED_STOPS_KINDS = ["nasihat", "rule_reminder", "rule_snooze", "rule_followup", "brain_step", "brain_ask", "brain_last_call", "brain_missed"];
 /** Rule kinds checked against the rule (deleted / switched off / edited). */
@@ -256,13 +255,11 @@ export function planAnnouncementJobs(announcement, users, global = {}, now = new
 }
 
 /** Reason to skip a claimed job at send time, or null to send it. */
-export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, schedule = null, attended = false, brainReason = null, hwReason = null, now = new Date() }) {
+export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, schedule = null, attended = false, brainReason = null, now = new Date() }) {
   if (global.paused) return "notifications paused by administrator";
   if (profile && profile.is_active === false) return "user deactivated";
   if (!prefs) return "no preferences";
   if (prefs.admin_paused) return "user paused by administrator";
-  // HAFIZUL WAQT: answered, moved, edited, paused or deleted activities stop their reminders.
-  if (String(job.kind || "").startsWith("hw_") && hwReason) return hwReason;
   if (!TEST_KINDS.includes(job.kind) && !(job.payload?.test && String(job.kind).startsWith("brain_"))) {
     // The central brain decides again at send time (brain switched off, quiet hours, sleep/sick mode).
     if (String(job.kind || "").startsWith("brain_") && brainReason) return brainReason;
@@ -402,9 +399,6 @@ export function inboxMeta(job) {
   if (p.stage) out.stage = String(p.stage);
   if (p.important) out.important = true;
   if (p.period) out.period = String(p.period);
-  if (p.occurrence_id) out.occurrence_id = String(p.occurrence_id);
-  if (p.activity_id) out.activity_id = String(p.activity_id);
-  if (String(job?.kind || "").startsWith("hw_")) out.module = "waqt";
   return out;
 }
 
