@@ -37,9 +37,9 @@ const InboxLiveAlert = () => {
       try { navigator.vibrate?.(isAdhan ? [800, 300, 800, 300, 1200] : [300, 150, 300]); } catch { /* ignore */ }
 
       if (document.visibilityState === "visible") {
-        if (where.current.startsWith("/inbox")) return; // the inbox list shows it right away
+        if (where.current.startsWith("/namaz/inbox")) return; // the inbox list shows it right away
         toast.custom((tt) => (
-          <button type="button" onClick={() => { toast.dismiss(tt.id); navigate(`/inbox/${row.id}`); }}
+          <button type="button" onClick={() => { toast.dismiss(tt.id); navigate(`/namaz/inbox/${row.id}`); }}
             className={`flex w-[min(92vw,24rem)] items-start gap-3 rounded-2xl border border-gray-200 bg-white p-3 text-start shadow-xl transition-opacity dark:border-slate-700 dark:bg-slate-800 ${tt.visible ? "opacity-100" : "opacity-0"}`}>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl">{isAdhan ? <FiVolume2 aria-hidden /> : <FiBell aria-hidden />}</span>
             <span className="min-w-0">
@@ -55,8 +55,8 @@ const InboxLiveAlert = () => {
       try {
         if (!("Notification" in window) || Notification.permission !== "granted") return;
         if (await currentSubscription()) return;
-        const reg = await navigator.serviceWorker?.getRegistration("/");
-        const opts = { body: row.body || "", icon: "/hw-icon-192.png", badge: "/hw-badge-96.png", tag: `inbox-${row.id}`, data: { url: `/inbox/${row.id}` }, silent: false };
+        const reg = await navigator.serviceWorker?.getRegistration("/namaz");
+        const opts = { body: row.body || "", icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png", tag: `inbox-${row.id}`, data: { url: `/namaz/inbox/${row.id}` }, silent: false };
         if (reg) await reg.showNotification(row.title || "Al Ahsan", opts); else new Notification(row.title || "Al Ahsan", opts);
       } catch { /* ignore */ }
     };

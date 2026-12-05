@@ -114,7 +114,7 @@ const AdminSettings = () => {
           <div className="flex flex-wrap gap-2">
             <Link
               to="/namaz/admin"
-              className="btn btn-sm bg-primary hover:bg-emerald-600 text-white border-none gap-2"
+              className="btn btn-sm bg-primary hover:bg-blue-600 text-white border-none gap-2"
             >
               <FaUserShield /> নামাজ পোর্টাল কনসোল
             </Link>
@@ -178,13 +178,13 @@ const AdminSettings = () => {
                 <div className="flex gap-3 items-center mt-2">
                   <input
                     type="color"
-                    value={form.primaryColor || "#0B6B57"}
+                    value={form.primaryColor || "#4A90E2"}
                     onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
                     className="h-11 w-14 rounded-lg cursor-pointer border border-gray-300"
                   />
                   <input
                     type="text"
-                    value={form.primaryColor || "#0B6B57"}
+                    value={form.primaryColor || "#4A90E2"}
                     onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
                     className="flex-1 rounded-xl border border-gray-300 px-4 py-3 outline-primary"
                   />
@@ -1064,7 +1064,7 @@ const AdminSettings = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
               <Link
                 to="/namaz/admin"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-emerald-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaUserShield className="text-2xl text-primary mb-2" />
@@ -1078,7 +1078,7 @@ const AdminSettings = () => {
 
               <Link
                 to="/namaz"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-emerald-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaClock className="text-2xl text-primary mb-2" />
@@ -1092,7 +1092,7 @@ const AdminSettings = () => {
 
               <Link
                 to="/namaz/admin/jamaat-calendar"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-emerald-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaMosque className="text-2xl text-primary mb-2" />
@@ -1106,7 +1106,7 @@ const AdminSettings = () => {
 
               <Link
                 to="/namaz/notifications"
-                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-emerald-50/40 transition flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-slate-50 border border-gray-200 hover:border-primary/60 hover:bg-blue-50/40 transition flex flex-col justify-between"
               >
                 <div>
                   <FaBell className="text-2xl text-primary mb-2" />

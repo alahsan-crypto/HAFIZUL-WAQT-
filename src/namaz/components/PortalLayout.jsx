@@ -1,44 +1,48 @@
-// Prayer / নামাজ module inside the HAFIZUL WAQT app frame: its own tabs, the
-// same sidebar, alerts and push subscription as the rest of the app.
 import { Helmet } from "react-helmet";
-import { NavLink, Outlet } from "react-router-dom";
-import { FaBell, FaCalendarAlt, FaChartPie, FaCheckSquare, FaClock, FaMosque, FaUsers } from "react-icons/fa";
+import { Outlet } from "react-router-dom";
+import { FaMoon, FaSun } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
+import { LANGS } from "../i18n";
+import PrayerAlert from "./PrayerAlert";
+import AttendancePopup from "./AttendancePopup";
 
 const PortalLayout = () => {
-  const { t, lang, platform } = useNamaz();
-  const L = (bn, en) => (lang === "bn" ? bn : en);
+  const { t, lang, setLang, dir, isDark, setTheme, platform } = useNamaz();
   const portalName = platform.branding?.[`portal_name_${lang}`] || t("portalName");
-  const tabs = [
-    { to: "/namaz", end: true, icon: FaClock, label: L("আজকের ওয়াক্ত", "Today") },
-    { to: "/namaz/jamaat", icon: FaUsers, label: L("জামাত", "Jamaat") },
-    { to: "/namaz/calendar", icon: FaCalendarAlt, label: L("মাসিক সময়", "Monthly") },
-    { to: "/namaz/tracker", icon: FaCheckSquare, label: L("হাজিরা", "Tracker") },
-    { to: "/namaz/report", icon: FaChartPie, label: L("রিপোর্ট", "Report") },
-    { to: "/namaz/my-mosque", icon: FaMosque, label: L("আমার মসজিদ", "My mosque") },
-    { to: "/namaz/notifications", icon: FaBell, label: L("রিমাইন্ডার", "Reminders") },
-  ];
+
+
   return (
-    <div>
-      <Helmet><title>{`${L("নামাজ", "Prayer")} · ${portalName}`}</title></Helmet>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 text-lg text-white shadow"><FaMosque /></span>
+    <div className={`namaz-portal ${isDark ? "namaz-dark" : ""}`} dir={dir} lang={lang}>
+      <Helmet>
+        <title>{portalName}</title>
+        <link rel="manifest" href="/namaz-manifest.webmanifest" />
+        <meta name="theme-color" content="#4A90E2" />
+        <link rel="apple-touch-icon" href="/namaz-icon-192.png" />
+      </Helmet>
+      <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white text-gray-800 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 pt-5 sm:px-6">
           <div>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white sm:text-2xl">{L("নামাজ", "Prayer / নামাজ")}</h1>
-            <p className="text-sm text-gray-500 dark:text-slate-400">{L("পাঁচ ওয়াক্ত, জামাত, রিমাইন্ডার ও হাজিরা", "Five prayers, jamaat, reminders and attendance")}</p>
+            <h1 className="text-2xl font-bold text-primary sm:text-3xl">{portalName}</h1>
+            <p className="text-sm text-gray-600 dark:text-slate-300">{t("tagline")}</p>
           </div>
-        </div>
+          <div className="ms-auto flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="namaz-lang">{t("language")}</label>
+            <select id="namaz-lang" value={lang} onChange={(e) => setLang(e.target.value)}
+              className="select select-bordered select-sm bg-white dark:border-slate-600 dark:bg-slate-800">
+              {LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+            </select>
+            <button type="button" className="btn btn-ghost btn-sm btn-circle" onClick={() => setTheme(isDark ? "light" : "dark")}
+              aria-label={isDark ? t("lightMode") : t("darkMode")} title={isDark ? t("lightMode") : t("darkMode")}>
+              {isDark ? <FaSun className="text-primary" /> : <FaMoon />}
+            </button>
+          </div>
+        </header>
+        <main className="mt-4 space-y-6 border-t border-gray-200 p-4 dark:border-slate-700 sm:p-6">
+          <Outlet />
+        </main>
       </div>
-      <nav className="hw-scroll -mx-3 mb-5 flex gap-1.5 overflow-x-auto px-3 pb-1" aria-label={L("নামাজ মেনু", "Prayer menu")}>
-        {tabs.map((tb) => (
-          <NavLink key={tb.to} to={tb.to} end={tb.end}
-            className={({ isActive }) => `flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium transition ${isActive ? "bg-brand-700 text-white shadow" : "bg-white text-gray-600 ring-1 ring-gray-200 hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700"}`}>
-            <tb.icon className="text-xs" />{tb.label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="space-y-6"><Outlet /></div>
+      <PrayerAlert />
+      <AttendancePopup />
     </div>
   );
 };

@@ -91,7 +91,7 @@ function Overview() {
         <Stat label={L("৭ দিনে ট্র্যাক করা নামাজ", "Prayers tracked (7d)")} value={o?.tracked_prayers_7d} />
         <Stat label={L("জিমেইল চালু ব্যবহারকারী", "Email subscribers")} value={o?.email_subscribers} />
         <Stat label={L("নোটিফিকেশন চালু ব্যবহারকারী / ডিভাইস", "Push users / devices")} value={o ? `${o.push_subscribers} / ${o.push_devices}` : null} />
-        <Stat label={L("২৪ ঘণ্টায় পাঠানো", "Sent (24h)")} value={o?.sent_24h} tone="text-emerald-600" />
+        <Stat label={L("২৪ ঘণ্টায় পাঠানো", "Sent (24h)")} value={o?.sent_24h} tone="text-blue-600" />
         <Stat label={L("২৪ ঘণ্টায় ব্যর্থ", "Failed (24h)")} value={o?.failed_24h} tone={o?.failed_24h ? "text-red-600" : ""} />
         <Stat label={L("পাঠানোর অপেক্ষায়", "Queued jobs")} value={o?.jobs_pending} />
         <Stat label={L("ব্যর্থ মেসেজ", "Failed jobs")} value={o?.jobs_failed} tone={o?.jobs_failed ? "text-red-600" : ""} />
@@ -99,14 +99,14 @@ function Overview() {
       <Card>
         <SectionTitle>{L("সিস্টেম অবস্থা", "System health")}</SectionTitle>
         <div className="mb-3 grid gap-2 text-sm sm:grid-cols-2">
-          <p>{L("পরিকল্পনাকারী (প্রতি ১০ মিনিটে)", "Scheduler")}: <strong className={stale(o?.last_scheduler_run, 25) ? "text-red-600" : "text-emerald-600"}>{fmt(o?.last_scheduler_run)}</strong></p>
-          <p>{L("পাঠানোর ইঞ্জিন (প্রতি মিনিটে)", "Dispatcher")}: <strong className={stale(o?.last_dispatcher_run, 5) ? "text-emerald-600" : "text-emerald-600"}>{fmt(o?.last_dispatcher_run)}</strong></p>
+          <p>{L("পরিকল্পনাকারী (প্রতি ১০ মিনিটে)", "Scheduler")}: <strong className={stale(o?.last_scheduler_run, 25) ? "text-red-600" : "text-blue-600"}>{fmt(o?.last_scheduler_run)}</strong></p>
+          <p>{L("পাঠানোর ইঞ্জিন (প্রতি মিনিটে)", "Dispatcher")}: <strong className={stale(o?.last_dispatcher_run, 5) ? "text-blue-600" : "text-blue-600"}>{fmt(o?.last_dispatcher_run)}</strong></p>
         </div>
         <p className="mb-2 text-xs text-gray-500">{L("পরিকল্পনাকারী ২৫ মিনিটের বেশি না চললে সার্ভারের নির্ধারিত চালু (Cron) সেটআপ পরীক্ষা করুন। পাঠানোর ইঞ্জিন শুধু কাজ থাকলে লগ লেখে।", "If the scheduler has not run for 25+ minutes, check the Cron/Vault setup. The dispatcher only logs when it had work.")}</p>
         <ul className="divide-y divide-gray-100 text-sm dark:divide-slate-700">
           {health.map((h) => (
             <li key={h.id} className="flex flex-wrap gap-2 py-1.5">
-              <span className={`rounded px-1.5 text-xs ${h.status === "ok" ? "bg-emerald-100 text-emerald-700" : h.status === "warning" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}>{L({ ok: "ঠিক আছে", warning: "সতর্কতা", error: "ত্রুটি" }[h.status] || h.status, h.status)}</span>
+              <span className={`rounded px-1.5 text-xs ${h.status === "ok" ? "bg-blue-100 text-blue-700" : h.status === "warning" ? "bg-blue-100 text-blue-700" : "bg-red-100 text-red-700"}`}>{L({ ok: "ঠিক আছে", warning: "সতর্কতা", error: "ত্রুটি" }[h.status] || h.status, h.status)}</span>
               <span className="font-medium">{h.component}</span><span className="text-gray-600 dark:text-slate-300">{h.message}</span>
               <span className="ms-auto text-xs text-gray-400">{fmt(h.created_at)}</span>
             </li>
@@ -147,8 +147,8 @@ function Users() {
               return (
                 <tr key={u.id} className={`border-t border-gray-100 dark:border-slate-700 ${!u.is_active ? "opacity-60" : ""}`}>
                   <td className="p-2"><button type="button" className="text-start font-medium text-primary hover:underline" onClick={() => setOpen(u)}>{u.full_name || "—"}</button><p className="text-xs text-gray-500">{u.email}</p>{u.member_id && <p className="font-mono text-xs text-primary">{u.member_id}</p>}</td>
-                  <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-primary text-white" : r === "admin" ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}`}>{L(ROLE_BN[r] || r, r)}</span>)}</td>
-                  <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-emerald-600">{L("(বিরতি)", "(paused)")}</span>}</td>
+                  <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-primary text-white" : r === "admin" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{L(ROLE_BN[r] || r, r)}</span>)}</td>
+                  <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-blue-600">{L("(বিরতি)", "(paused)")}</span>}</td>
                   <td className="p-2 text-xs">{fmt(u.last_seen_at)}</td>
                   <td className="p-2">
                     {!isSuper && !self && (
@@ -477,7 +477,7 @@ function JamaatCalendarAdmin() {
           <thead><tr className="text-gray-500"><th className="p-1 text-start">{L("তারিখ", "Date")}</th>{JAMAAT_KEYS.map((k) => <th key={k} className="p-1 text-start">{prayerLabel(k, lang)}</th>)}<th className="p-1 text-start">{L("নোট", "Note")}</th></tr></thead>
           <tbody>
             {days.map((day) => (
-              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-emerald-50 dark:bg-emerald-500/10" : ""}`}>
+              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
                 <td className="p-1 font-medium">{day.slice(8)}</td>
                 {JAMAAT_KEYS.map((k) => (
                   <td key={k} className="p-1"><input className={`${inputCls} !px-2 !py-1`} placeholder={mosque?.[field]?.[k] || "—"} value={draft[day]?.[k] || ""} onChange={(e) => set(day, k, e.target.value)} aria-label={`${day} ${k}`} /></td>
@@ -593,7 +593,7 @@ function WaqtCalendarAdmin() {
           <thead><tr className="text-gray-500"><th className="p-1 text-start">{L("তারিখ", "Date")}</th>{WAQT_KEYS.map((k) => <th key={k} className="p-1 text-start">{prayerLabel(k, lang)}</th>)}</tr></thead>
           <tbody>
             {days.map((day) => (
-              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-emerald-50 dark:bg-emerald-500/10" : ""}`}>
+              <tr key={day} className={`border-t border-gray-100 dark:border-slate-800 ${saved[day] ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
                 <td className="p-1 font-medium">{localNumber(Number(day.slice(8)), lang)}</td>
                 {WAQT_KEYS.map((k) => (
                   <td key={k} className="p-1"><input className={`${inputCls} !px-2 !py-1`} placeholder={hhmm(computed[day]?.[k], tz)} value={draft[day]?.[k] || ""} onChange={(e) => set(day, k, e.target.value)} aria-label={`${day} ${k}`} /></td>
@@ -677,7 +677,7 @@ function Reports() {
   const byDay = {};
   for (const r of report) { const d = (byDay[r.day] ||= {}); const c = (d[r.channel] ||= {}); c[r.status] = Number(r.n); }
   const dayKeys = Object.keys(byDay).sort().reverse();
-  const cell = (c) => (c ? <><span className="text-emerald-600">{localNumber(c.sent || 0, "bn")}</span>{c.failed ? <span className="text-red-600"> / ব্যর্থ {localNumber(c.failed, "bn")}</span> : null}{c.skipped ? <span className="text-gray-400"> / বাদ {localNumber(c.skipped, "bn")}</span> : null}</> : "—");
+  const cell = (c) => (c ? <><span className="text-blue-600">{localNumber(c.sent || 0, "bn")}</span>{c.failed ? <span className="text-red-600"> / ব্যর্থ {localNumber(c.failed, "bn")}</span> : null}{c.skipped ? <span className="text-gray-400"> / বাদ {localNumber(c.skipped, "bn")}</span> : null}</> : "—");
   return (
     <>
       <Card>
@@ -975,7 +975,7 @@ const AdminDashboard = () => {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <h2 className="text-xl font-bold">{t("navAdmin")} <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span></h2>
+        <h2 className="text-xl font-bold">{t("navAdmin")} <span className="ms-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">{L("মসজিদ ব্যবস্থাপক", "mosque manager")}</span></h2>
         <Routes>
           <Route path="attendance/*" element={<AttendanceAdmin />} />
           <Route path="engine" element={<EngineStatus />} />

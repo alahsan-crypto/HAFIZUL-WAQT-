@@ -14,7 +14,7 @@ import { addDays } from "../lib/prayer";
 import { prayerLabel, todayIn } from "../lib/format";
 import { localNumber } from "../i18n";
 
-const COLORS = { on_time: "bg-emerald-600", jamaat: "bg-emerald-900", late: "bg-emerald-400", qada: "bg-slate-400", missed: "bg-red-300" };
+const COLORS = { on_time: "bg-blue-600", jamaat: "bg-blue-900", late: "bg-blue-400", qada: "bg-slate-400", missed: "bg-red-300" };
 const STATUS = { on_time: ["সময়মতো", "On time"], jamaat: ["জামাতে", "In jamaat"], late: ["দেরিতে", "Late"], qada: ["কাজা", "Qada"], missed: ["ছুটে গেছে", "Missed"] };
 const KIND = {
   brain_step: ["নামাজের আহ্বান", "Prayer call"], brain_ask: ["হাজিরার প্রশ্ন", "Attendance question"], brain_last_call: ["শেষ সতর্কতা", "Last call"],
@@ -175,7 +175,7 @@ function History({ L, lang }) {
                 {r.note && <span className="block text-xs text-gray-500">{r.note}</span>}
               </span>
               <span className="text-xs text-gray-500">{(CH[r.channel] || [r.channel, r.channel])[i]}</span>
-              <span className={`rounded px-1.5 py-0.5 text-xs ${r.status === "sent" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200" : "bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300"}`}>{(ST[r.status] || [r.status, r.status])[i]}</span>
+              <span className={`rounded px-1.5 py-0.5 text-xs ${r.status === "sent" ? "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200" : "bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300"}`}>{(ST[r.status] || [r.status, r.status])[i]}</span>
             </li>
           ))}
         </ul>
@@ -200,7 +200,7 @@ const Dashboard = () => {
     supabase.rpc("my_rank").then(({ data }) => setRank(data || null));
   }, [supabase, user, today]);
 
-  if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/login">{L("লগইন", "Sign in")}</Link>}>{L("নিজের ড্যাশবোর্ড দেখতে লগইন করুন।", "Sign in to see your dashboard.")}</Notice>;
+  if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/namaz/login">{L("লগইন", "Sign in")}</Link>}>{L("নিজের ড্যাশবোর্ড দেখতে লগইন করুন।", "Sign in to see your dashboard.")}</Notice>;
   if (!rows) return <div className="py-16 text-center"><Spinner /></div>;
 
   const todayDone = rows.filter((r) => r.prayer_date === today && ["on_time", "late", "jamaat"].includes(r.status)).length;

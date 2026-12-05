@@ -3,45 +3,34 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FcGoogle } from "react-icons/fc";
-import { FaGithub } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, inputCls } from "../components/ui";
 
 const origin = () => window.location.origin;
 // Where to go after sign-in (?next=/admin). Only same-site paths are accepted.
-const safeNext = (value) => (typeof value === "string" && /^\/(?!\/)/.test(value) ? value : "/app");
+const safeNext = (value) => (typeof value === "string" && /^\/(?!\/)/.test(value) ? value : "/namaz");
 
 function Shell({ title, children }) {
   const { t, configured, ready } = useNamaz();
   return (
-    <Card className="mx-auto w-full max-w-md">
-      <h2 className="mb-5 text-center text-2xl font-bold text-gray-900 dark:text-white">{title}</h2>
+    <Card className="mx-auto max-w-md">
+      <h2 className="mb-4 text-center text-2xl font-bold text-primary">{title}</h2>
       {ready && !configured ? <Notice tone="red">{t("authNotConfigured")}</Notice> : children}
     </Card>
   );
 }
 
-/** Google and GitHub sign-in (both configured in Supabase → Authentication → Providers). */
-function GoogleButton({ next = "/app" }) {
-  const { t, supabase, lang } = useNamaz();
-  const [busy, setBusy] = useState("");
-  const go = async (provider) => {
-    setBusy(provider);
-    const options = { redirectTo: `${origin()}${next}` };
-    if (provider === "github") options.scopes = "read:user user:email";
-    const { error } = await supabase.auth.signInWithOAuth({ provider, options });
-    if (error) {
-      const off = /not enabled|unsupported provider/i.test(error.message);
-      toast.error(off ? (lang === "bn" ? `${provider === "github" ? "GitHub" : "Google"} লগইন এখনো চালু করা হয়নি।` : `${provider === "github" ? "GitHub" : "Google"} sign-in is not enabled yet.`) : error.message);
-      setBusy("");
-    }
+function GoogleButton({ next = "/namaz" }) {
+  const { t, supabase } = useNamaz();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin()}${next}` } });
+    if (error) { toast.error(error.message); setBusy(false); }
   };
   return (
     <>
-      <div className="grid gap-2">
-        <Button variant="outline" className="w-full" onClick={() => go("google")} disabled={Boolean(busy)}><FcGoogle className="text-lg" />{busy === "google" ? "…" : t("continueGoogle")}</Button>
-        <Button variant="outline" className="w-full" onClick={() => go("github")} disabled={Boolean(busy)}><FaGithub className="text-lg" />{busy === "github" ? "…" : (lang === "bn" ? "GitHub দিয়ে চালিয়ে যান" : "Continue with GitHub")}</Button>
-      </div>
+      <Button variant="outline" className="w-full" onClick={go} disabled={busy}><FcGoogle className="text-lg" />{t("continueGoogle")}</Button>
       <div className="my-4 flex items-center gap-3 text-xs text-gray-400"><span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />{t("or")}<span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" /></div>
     </>
   );
@@ -68,7 +57,7 @@ export function NamazLogin() {
     }
   };
   const resend = async () => {
-    const { error } = await supabase.auth.resend({ type: "signup", email: form.email, options: { emailRedirectTo: `${origin()}/app` } });
+    const { error } = await supabase.auth.resend({ type: "signup", email: form.email, options: { emailRedirectTo: `${origin()}/namaz` } });
     error ? toast.error(error.message) : toast.success(t("verifySent"));
   };
 
@@ -78,11 +67,11 @@ export function NamazLogin() {
       <form onSubmit={submit} className="space-y-3">
         <Field label={t("emailLabel")}><input required type="email" autoComplete="email" className={inputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
         <Field label={t("password")}><input required type="password" autoComplete="current-password" className={inputCls} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
-        <div className="text-end text-sm"><Link to="/forgot-password" className="text-primary hover:underline">{t("forgot")}</Link></div>
+        <div className="text-end text-sm"><Link to="/namaz/forgot-password" className="text-primary hover:underline">{t("forgot")}</Link></div>
         <Button type="submit" className="w-full" disabled={busy}>{busy ? t("loading") : t("login")}</Button>
       </form>
       {unconfirmed && <div className="mt-3"><Notice tone="gold" action={<Button variant="ghost" onClick={resend}>{t("resendVerify")}</Button>}>{t("emailUnverified")}</Notice></div>}
-      <p className="mt-4 text-center text-sm">{t("noAccount")} <Link to="/register" className="font-medium text-primary">{t("register")}</Link></p>
+      <p className="mt-4 text-center text-sm">{t("noAccount")} <Link to="/namaz/register" className="font-medium text-primary">{t("register")}</Link></p>
     </Shell>
   );
 }
@@ -93,7 +82,7 @@ export function NamazRegister() {
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  useEffect(() => { if (user) navigate("/app", { replace: true }); }, [user, navigate]);
+  useEffect(() => { if (user) navigate("/namaz", { replace: true }); }, [user, navigate]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -102,7 +91,7 @@ export function NamazRegister() {
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({
       email: form.email, password: form.password,
-      options: { data: { full_name: form.name, preferred_language: lang }, emailRedirectTo: `${origin()}/app` },
+      options: { data: { full_name: form.name, preferred_language: lang }, emailRedirectTo: `${origin()}/namaz` },
     });
     setBusy(false);
     if (error) return toast.error(error.message);
@@ -120,7 +109,7 @@ export function NamazRegister() {
         <Field label={t("confirmPassword")}><input required type="password" autoComplete="new-password" className={inputCls} value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} /></Field>
         <Button type="submit" className="w-full" disabled={busy}>{busy ? t("loading") : t("register")}</Button>
       </form>
-      <p className="mt-4 text-center text-sm">{t("haveAccount")} <Link to="/login" className="font-medium text-primary">{t("login")}</Link></p>
+      <p className="mt-4 text-center text-sm">{t("haveAccount")} <Link to="/namaz/login" className="font-medium text-primary">{t("login")}</Link></p>
     </Shell>
   );
 }
@@ -133,7 +122,7 @@ export function NamazForgotPassword() {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin()}/reset-password` });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin()}/namaz/reset-password` });
     setBusy(false);
     error ? toast.error(error.message) : setSent(true);
   };
@@ -163,7 +152,7 @@ export function NamazResetPassword() {
     setBusy(false);
     if (error) return toast.error(error.message);
     toast.success(t("saved"));
-    navigate("/app/settings");
+    navigate("/namaz/profile");
   };
   return (
     <Shell title={t("updatePassword")}>
@@ -183,7 +172,7 @@ export function NamazProfile() {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   useEffect(() => setName(profile?.full_name || ""), [profile]);
-  useEffect(() => { if (supabase && !user) navigate("/login", { replace: true }); }, [supabase, user, navigate]);
+  useEffect(() => { if (supabase && !user) navigate("/namaz/login", { replace: true }); }, [supabase, user, navigate]);
   if (!user) return null;
   const save = async (e) => {
     e.preventDefault();
@@ -191,14 +180,14 @@ export function NamazProfile() {
     if (error) return toast.error(error.message);
     toast.success(t("saved")); reloadUser();
   };
-  const signOutAll = async () => { await supabase.auth.signOut({ scope: "global" }); signOut(); navigate("/"); };
+  const signOutAll = async () => { await supabase.auth.signOut({ scope: "global" }); signOut(); navigate("/namaz"); };
   return (
     <Card className="mx-auto max-w-xl space-y-5">
       <h2 className="text-xl font-bold">{t("profileTitle")}</h2>
       <div className="text-sm">
         <p>{t("signedInAs")}: <strong>{user.email}</strong></p>
         {profile?.member_id && <p className="mt-1">{lang === "en" ? "Your ID" : "আপনার আইডি"}: <strong className="font-mono">{profile.member_id}</strong> <span className="text-xs text-gray-500">{lang === "en" ? "(every message goes to this ID's inbox)" : "(সব বার্তা এই আইডির ইনবক্সে যায়)"}</span></p>}
-        <p className="mt-1">{emailVerified ? <span className="text-emerald-600">{t("emailVerified")}</span> : <span className="text-emerald-600">{t("emailUnverified")}</span>}</p>
+        <p className="mt-1">{emailVerified ? <span className="text-blue-600">{t("emailVerified")}</span> : <span className="text-blue-600">{t("emailUnverified")}</span>}</p>
       </div>
       <form onSubmit={save} className="space-y-3">
         <Field label={t("fullName")}><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -217,7 +206,7 @@ export function NamazProfile() {
         <Button type="submit">{t("save")}</Button>
       </form>
       <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-4 dark:border-slate-700">
-        <Link to="/reset-password" className="btn btn-sm btn-outline">{t("updatePassword")}</Link>
+        <Link to="/namaz/reset-password" className="btn btn-sm btn-outline">{t("updatePassword")}</Link>
         <Button variant="outline" onClick={signOutAll}>{t("signOutAll")}</Button>
         <Button variant="danger" onClick={signOut}>{t("logout")}</Button>
       </div>

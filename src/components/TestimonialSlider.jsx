@@ -69,14 +69,14 @@ const TestimonialSlider = () => {
           <button
             type="button"
             aria-label="আগের রিভিউ"
-            className="bg-primary hover:bg-emerald-600 p-3 rounded-full shadow-md cursor-pointer button-prev transition text-white"
+            className="bg-primary hover:bg-blue-600 p-3 rounded-full shadow-md cursor-pointer button-prev transition text-white"
           >
             <FaArrowLeft className="text-white text-sm" />
           </button>
           <button
             type="button"
             aria-label="পরের রিভিউ"
-            className="bg-primary hover:bg-emerald-600 p-3 rounded-full shadow-md cursor-pointer button-next ml-3 transition text-white"
+            className="bg-primary hover:bg-blue-600 p-3 rounded-full shadow-md cursor-pointer button-next ml-3 transition text-white"
           >
             <FaArrowRight className="text-white text-sm" />
           </button>

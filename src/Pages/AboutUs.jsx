@@ -22,7 +22,7 @@ const AboutUs = () => {
       <header className="bg-primary text-white py-10 rounded-2xl shadow-sm">
         <div className="container mx-auto px-4 text-center">
           <h1 className="text-3xl md:text-4xl font-bold">{about.headerTitle || "আমাদের সম্পর্কে"}</h1>
-          <p className="mt-2 text-base md:text-lg text-emerald-100">
+          <p className="mt-2 text-base md:text-lg text-blue-100">
             {about.headerSubtitle || "আল-আহসান নামাজ পোর্টালের লক্ষ্য, সেবা ও এর পেছনের উদ্দেশ্য সম্পর্কে জানুন।"}
           </p>
         </div>
@@ -115,7 +115,7 @@ const AboutUs = () => {
       {/* Call to Action */}
       <section className="bg-primary text-white py-10 rounded-2xl container mx-auto px-4 text-center my-8 shadow-sm">
         <h2 className="text-2xl md:text-3xl font-semibold">{about.ctaTitle || "আজই নামাজ পোর্টালে যুক্ত হোন"}</h2>
-        <p className="mt-2 text-base md:text-lg text-emerald-100">
+        <p className="mt-2 text-base md:text-lg text-blue-100">
           {about.ctaSubtitle || "সময়মতো নামাজ আদায় ও ইবাদতের ধারাবাহিকতা রক্ষা করতে আমাদের বিভিন্ন সেবা ব্যবহার করুন।"}
         </p>
         <Link

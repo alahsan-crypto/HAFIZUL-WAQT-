@@ -1,24 +1,13 @@
-# HAFIZUL WAQT – حَافِظُ الْوَقْتِ
+# আল-আহসান নামাজ পোর্টাল (Al-Ahsan Namaz Portal)
 
-**আপনার ২৪ ঘণ্টার বুদ্ধিমান সময় রক্ষক** — ঘুম থেকে ওঠা থেকে ঘুম পর্যন্ত পুরো দিনের সময়সূচি, কাজের আগে বারবার **আসল ডিভাইস নোটিফিকেশন**, শুরু ও শেষে স্বয়ংক্রিয় হাজিরা ও প্রশ্ন, পরিকল্পনা বনাম বাস্তব টাইমলাইন, সাপ্তাহিক/মাসিক বিশ্লেষণ — আর আলাদা মডিউলে পূর্ণাঙ্গ **পাঁচ ওয়াক্ত নামাজ** সিস্টেম।
+**লাইভ সাইট:** https://alahsanonation-nu.vercel.app
+**ফাউন্ডেশনের মূল সাইট:** https://alahsanfoundation.site (মেনুর “আমাদের ফাউন্ডেশন” এখানে নিয়ে যায়)
 
-লাইভ: https://hafizul-waqt.vercel.app
+আল আহসান ফাউন্ডেশন বাংলাদেশ-এর একটি ইসলামিক ওয়েব অ্যাপ: প্রতিদিনের ৫ ওয়াক্ত নামাজের সঠিক সময়, মসজিদভিত্তিক জামাতের ক্যালেন্ডার, ব্যক্তিগত নামাজ ট্র্যাকার, সাপ্তাহিক/মাসিক রিপোর্ট, এবং পুশ/ইমেইল রিমাইন্ডার। আগের অনুদান (donation/campaign) ব্যবস্থা পুরোপুরি সরানো হয়েছে; পুরোনো ঠিকানাগুলো (`/donate`, `/campaigns`, `/login` …) নিজে থেকেই নামাজ পোর্টালে চলে যায়।
 
-| অংশ | ঠিকানা |
-|---|---|
-| ড্যাশবোর্ড (আজকের দিন, সক্রিয়/পরের কাজ, অগ্রগতি, আসন্ন নোটিফিকেশন) | `/app` |
-| ২৪ ঘণ্টার সময়সূচি (কাজ যোগ/সম্পাদনা/বিরতি/কপি/মুছুন, তালিকা ও সপ্তাহ) | `/app/schedule` |
-| দৈনিক টাইমলাইন (পরিকল্পনা বনাম বাস্তব, খালি সময়) | `/app/timeline` |
-| হাজিরা ও রিপোর্ট (শুরু করেছেন? শেষ হলো? কাজভিত্তিক প্রশ্ন) | `/app/checkin/:id` |
-| বিশ্লেষণ (৭/৩০/৯০ দিন) ও ইতিহাস (CSV এক্সপোর্ট) | `/app/analytics`, `/app/history` |
-| নোটিফিকেশন (ডিভাইস push চালু/টেস্ট, ডিফল্ট, ডেলিভারি লগ) | `/app/notifications` |
-| নামাজ মডিউল (ওয়াক্ত, জামাত, ট্র্যাকার, রিপোর্ট, আমার মসজিদ, রিমাইন্ডার) | `/namaz` |
-
-**সেটআপ ও ডিপ্লয়ের পূর্ণ গাইড:** [`docs/HAFIZUL_WAQT_SETUP.md`](docs/HAFIZUL_WAQT_SETUP.md)
+> পুরোনো ঠিকানা `https://alahsanonation-yg9f.vercel.app` আর চালু নেই। কোডে কোথাও সেটি নেই; সব লিংক এখন `https://alahsanonation-nu.vercel.app` ব্যবহার করে (`shared/siteContent.js` → `SITE_URL`)।
 
 ---
-
-## পুরোনো নামাজ পোর্টালের ডকুমেন্টেশন (নামাজ মডিউলের জন্য এখনও প্রযোজ্য)
 
 ## সূচিপত্র
 1. [কী কী আছে](#১-কী-কী-আছে)
@@ -146,7 +135,7 @@ Edge Functions-এর গোপন মান (Gmail, VAPID, CRON ইত্যা
 
 ### সহজ উপায় (GitHub Actions, ফোন থেকেও চলে)
 1. রিপোজিটরির **Settings → Secrets and variables → Actions**-এ দুটি secret যোগ করুন: `SUPABASE_ACCESS_TOKEN` (supabase.com → Account → Access Tokens) এবং `SUPABASE_PROJECT_REF`।
-2. **Actions → “Setup Namaz backend” → Run workflow** চালান। `site_url` হিসেবে `https://hafizul-waqt.vercel.app` দিন।
+2. **Actions → “Setup Namaz backend” → Run workflow** চালান। `site_url` হিসেবে `https://alahsanonation-nu.vercel.app` দিন।
    এটি সব মাইগ্রেশন চালায়, প্রয়োজনীয় গোপন মান তৈরি করে, এবং আবার চালালেও ক্ষতি নেই।
 3. **Actions → “Deploy Supabase functions”** চালিয়ে Edge Functions ডিপ্লয় করুন।
 
@@ -154,8 +143,8 @@ Edge Functions-এর গোপন মান (Gmail, VAPID, CRON ইত্যা
 1. Supabase-এ নতুন প্রজেক্ট খুলুন।
 2. SQL Editor-এ প্রথমে `supabase/schema.sql` (একবার, শুধু নতুন প্রজেক্টে), তারপর `supabase/migrations/` ফোল্ডারের সব ফাইল **নামের ক্রমে** চালান। অথবা Supabase CLI দিয়ে: `supabase link --project-ref <ref>` তারপর `supabase db push`।
 3. **Authentication → URL Configuration:**
-   - Site URL: `https://hafizul-waqt.vercel.app`
-   - Redirect URLs: `https://hafizul-waqt.vercel.app/**` এবং লোকালে কাজ করলে `http://localhost:5173/**`
+   - Site URL: `https://alahsanonation-nu.vercel.app`
+   - Redirect URLs: `https://alahsanonation-nu.vercel.app/**` এবং লোকালে কাজ করলে `http://localhost:5173/**`
 4. **Authentication → Providers → Google** চালু করুন (Google Cloud Console-এ OAuth client তৈরি করে)।
 
 ### এই সংস্করণের নতুন মাইগ্রেশন (লাইভ ডাটাবেসে অবশ্যই চালাতে হবে)

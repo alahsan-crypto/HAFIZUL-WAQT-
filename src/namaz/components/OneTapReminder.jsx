@@ -30,8 +30,8 @@ const OneTapReminder = ({ jamaat }) => {
 
   const shell = (children, tone = "blue") => (
     <Card className={tone === "green"
-      ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-900/20"
-      : "border-primary/40 bg-gradient-to-br from-emerald-50 to-white dark:from-slate-800 dark:to-slate-900"}>
+      ? "border-blue-300 bg-blue-50/60 dark:border-blue-700 dark:bg-blue-900/20"
+      : "border-primary/40 bg-gradient-to-br from-blue-50 to-white dark:from-slate-800 dark:to-slate-900"}>
       <div className="flex flex-wrap items-center justify-between gap-3">{children}</div>
     </Card>
   );
@@ -45,7 +45,7 @@ const OneTapReminder = ({ jamaat }) => {
 
   if (!user) {
     return <Ask action={
-      <Link to="/login" onClick={() => { try { localStorage.setItem(WANT_KEY, "1"); } catch { /* ignore */ } }}
+      <Link to="/namaz/login" onClick={() => { try { localStorage.setItem(WANT_KEY, "1"); } catch { /* ignore */ } }}
         className="inline-flex min-h-[48px] items-center rounded-xl bg-primary px-6 text-base font-semibold text-white">{L("অনুমতি দিন", "Allow")}</Link>
     } />;
   }
@@ -99,7 +99,7 @@ const OneTapReminder = ({ jamaat }) => {
 
   return shell(<>
     <div className="min-w-0 flex-1">
-      <p className="font-semibold text-emerald-800 dark:text-emerald-200">{L("রিমাইন্ডার চালু আছে", "Reminders are on")}</p>
+      <p className="font-semibold text-blue-800 dark:text-blue-200">{L("রিমাইন্ডার চালু আছে", "Reminders are on")}</p>
       <p className="text-sm text-gray-600 dark:text-slate-300">
         {mosque ? `${mosque.name} · ` : ""}{promise}
         {!mosque && <> {L("রিমাইন্ডার পেজ থেকে আপনার মসজিদ বেছে নিন।", "Pick your mosque on the Reminders page.")}</>}

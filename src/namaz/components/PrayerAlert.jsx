@@ -124,9 +124,9 @@ const PrayerAlert = () => {
     if (!alert.forced && "Notification" in window && Notification.permission === "granted") {
       currentSubscription().then(async (sub) => {
         if (sub) return; // the server push already reaches this device
-        const reg = await navigator.serviceWorker?.getRegistration("/");
+        const reg = await navigator.serviceWorker?.getRegistration("/namaz");
         reg?.showNotification(title(alert), {
-          body: body(alert), icon: "/hw-icon-192.png", badge: "/hw-badge-96.png",
+          body: body(alert), icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png",
           tag: `jamaat:${today}:${alert.prayer}`, renotify: true, requireInteraction: true,
           vibrate: alert.step === "adhan" ? [800, 300, 800, 300, 1200] : [300, 150, 300, 150, 600],
           data: { url: `/namaz?${alert.step === "adhan" ? "adhan" : "prayer"}=${alert.prayer}` },
@@ -167,7 +167,7 @@ const PrayerAlert = () => {
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="namaz-alert-title">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white text-gray-800 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
-        <div className={`p-6 text-center text-white ${isAdhan ? "bg-gradient-to-br from-[#0B5D4B] to-[#03241F]" : "bg-gradient-to-br from-[#0B6B57] to-[#053B33]"}`}>
+        <div className={`p-6 text-center text-white ${isAdhan ? "bg-gradient-to-br from-[#1E5FAF] to-[#0F3D7A]" : "bg-gradient-to-br from-[#4A90E2] to-[#3A75C4]"}`}>
           <FiBell className="mx-auto text-5xl text-primary" aria-hidden />
           <h2 id="namaz-alert-title" className="mt-2 text-2xl font-bold">{title(alert)}</h2>
           {isAdhan && <p className="mt-1 text-sm opacity-90">{L("হাইয়া আলাস সালাহ · হাইয়া আলাল ফালাহ", "Hayya ʿalas-salah · Hayya ʿalal-falah")}</p>}
