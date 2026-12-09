@@ -26,3 +26,7 @@ verify_jwt = true
 # HAFIZUL WAQT one-tap answers ("Yes, started", "Remind me later", "Not completed") carry a signed token.
 [functions.activity-action]
 verify_jwt = false
+
+# Al Ahsan Messenger: TURN/STUN servers for calls and instant chat/call push (signed-in users).
+[functions.messenger]
+verify_jwt = true

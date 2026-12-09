@@ -1,0 +1,143 @@
+// WebRTC mesh for Al Ahsan Messenger calls (one connection per other person, up to ~8 people).
+// Signaling (offer / answer / ICE / bye) goes through public.chat_call_signal + Realtime.
+// Rule: whoever joins sends offers to everyone already in the call; if two people join at the
+// same moment, the one with the smaller user id gives way ("polite peer").
+
+export class CallMesh {
+  constructor({ me, iceServers, localStream, sendSignal, onPeers }) {
+    this.me = me;
+    this.iceServers = iceServers;
+    this.local = localStream;
+    this.sendSignal = sendSignal;
+    this.onPeers = onPeers;
+    this.peers = new Map(); // userId -> { pc, stream, state, pendingIce: [], makingOffer }
+    this.closed = false;
+  }
+
+  emit() { if (!this.closed) this.onPeers(new Map([...this.peers].map(([k, v]) => [k, { stream: v.stream, state: v.state }]))); }
+
+  peer(userId) {
+    let p = this.peers.get(userId);
+    if (p) return p;
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers, bundlePolicy: "max-bundle" });
+    p = { pc, stream: new MediaStream(), state: "connecting", pendingIce: [], makingOffer: false, restarts: 0 };
+    this.peers.set(userId, p);
+    for (const track of this.local?.getTracks() || []) pc.addTrack(track, this.local);
+    pc.ontrack = (e) => {
+      const s = e.streams?.[0];
+      if (s) p.stream = s; else p.stream.addTrack(e.track);
+      this.emit();
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) this.sendSignal(userId, "ice", { candidate: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      p.state = s === "connected" ? "connected" : s === "failed" ? "failed" : s === "disconnected" ? "reconnecting" : s === "closed" ? "closed" : "connecting";
+      // Network changed (Wi-Fi <-> mobile data): try an ICE restart once or twice.
+      if (s === "failed" && p.restarts < 2 && !this.closed) { p.restarts += 1; this.offer(userId, true).catch(() => {}); }
+      this.emit();
+    };
+    this.emit();
+    return p;
+  }
+
+  async offer(userId, iceRestart = false) {
+    const p = this.peer(userId);
+    try {
+      p.makingOffer = true;
+      const offer = await p.pc.createOffer({ iceRestart });
+      await p.pc.setLocalDescription(offer);
+      await this.sendSignal(userId, "offer", { sdp: p.pc.localDescription.toJSON() });
+    } finally { p.makingOffer = false; }
+  }
+
+  async handle(signal) {
+    if (this.closed) return;
+    const from = signal.from_user;
+    if (signal.kind === "bye") { this.drop(from); return; }
+    const p = this.peer(from);
+    const pc = p.pc;
+    if (signal.kind === "offer") {
+      const collision = p.makingOffer || pc.signalingState !== "stable";
+      const polite = this.me < from;
+      if (collision && !polite) return; // the other side gives way
+      await pc.setRemoteDescription(signal.payload.sdp);
+      await this.flushIce(p);
+      await pc.setLocalDescription(await pc.createAnswer());
+      await this.sendSignal(from, "answer", { sdp: pc.localDescription.toJSON() });
+    } else if (signal.kind === "answer") {
+      if (pc.signalingState !== "have-local-offer") return;
+      await pc.setRemoteDescription(signal.payload.sdp);
+      await this.flushIce(p);
+    } else if (signal.kind === "ice") {
+      const c = signal.payload?.candidate;
+      if (!c) return;
+      if (!pc.remoteDescription) p.pendingIce.push(c);
+      else await pc.addIceCandidate(c).catch(() => {});
+    }
+  }
+
+  async flushIce(p) {
+    const list = p.pendingIce.splice(0);
+    for (const c of list) await p.pc.addIceCandidate(c).catch(() => {});
+  }
+
+  /** Replace the camera track (switch front/back) or add/remove video on every connection. */
+  async replaceVideo(track) {
+    for (const p of this.peers.values()) {
+      const sender = p.pc.getSenders().find((s) => s.track?.kind === "video");
+      if (sender) await sender.replaceTrack(track).catch(() => {});
+    }
+  }
+
+  drop(userId) {
+    const p = this.peers.get(userId);
+    if (!p) return;
+    try { p.pc.close(); } catch { /* already closed */ }
+    this.peers.delete(userId);
+    this.emit();
+  }
+
+  close() {
+    this.closed = true;
+    for (const id of [...this.peers.keys()]) this.drop(id);
+    for (const t of this.local?.getTracks() || []) t.stop();
+  }
+}
+
+/** Short ringing tone made in the browser (no audio file needed). */
+export function startRingtone({ outgoing = false } = {}) {
+  let ctx, timer, stopped = false;
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const beep = () => {
+      if (stopped) return;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = outgoing ? 425 : 660;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(outgoing ? 0.08 : 0.2, ctx.currentTime + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (outgoing ? 1.0 : 0.8));
+      o.connect(g).connect(ctx.destination);
+      o.start(); o.stop(ctx.currentTime + 1.05);
+      if (!outgoing && navigator.vibrate) navigator.vibrate([600, 300, 600]);
+    };
+    beep();
+    timer = setInterval(beep, outgoing ? 3000 : 2000);
+  } catch { /* audio blocked until the user taps the page */ }
+  return () => { stopped = true; clearInterval(timer); try { ctx?.close(); } catch { /* closed */ } if (navigator.vibrate) navigator.vibrate(0); };
+}
+
+/** Microphone (+ camera for video calls). Throws a readable message when blocked. */
+export async function getMedia(kind, facingMode = "user") {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("no-media");
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: kind === "video" ? { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+    });
+  } catch (e) {
+    if (kind === "video" && (e?.name === "NotFoundError" || e?.name === "OverconstrainedError")) {
+      return navigator.mediaDevices.getUserMedia({ audio: true, video: false });   // no camera: audio only
+    }
+    throw new Error(e?.name === "NotAllowedError" ? "blocked" : e?.name === "NotFoundError" ? "no-device" : (e?.message || "media"));
+  }
+}

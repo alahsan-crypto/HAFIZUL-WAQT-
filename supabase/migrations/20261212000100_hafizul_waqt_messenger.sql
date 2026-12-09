@@ -255,7 +255,9 @@ begin
 end $$;
 
 -- My chats, newest first, with the other person's name and ID and the unread count.
-create or replace function public.chat_list()
+-- (Dropped first so this file can run again after 20261213000100 changed the columns.)
+drop function if exists public.chat_list();
+create function public.chat_list()
 returns table (conversation_id uuid, other_id uuid, other_member_id text, other_name text, other_avatar text,
   last_message_at timestamptz, last_message_preview text, last_sender_id uuid, unread bigint, muted boolean,
   blocked boolean, other_last_read_at timestamptz)

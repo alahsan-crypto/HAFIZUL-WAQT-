@@ -1,7 +1,8 @@
 /* HAFIZUL WAQT service worker: Web Push + notification clicks. Scope: / (whole site)
  * Carries both the prayer reminders and the personal 24-hour routine reminders
  * (module "waqt": "হ্যাঁ, শুরু করেছি", "পরে মনে করান", "রিপোর্ট লিখুন") and messages between
- * users (module "chat": opens the conversation at /messages/<id>).
+ * users (module "chat": opens the conversation at /messages/<id>) and Al Ahsan Messenger
+ * incoming calls (module "call": "ধরুন" / "কেটে দিন", opens /messages/call/<id>).
  * Works the same in the browser and in the installed app (PWA): the server sends the
  * push, so reminders arrive even when the app is closed. */
 self.addEventListener("install", () => self.skipWaiting());
@@ -15,9 +16,10 @@ self.addEventListener("push", (event) => {
   const title = data.title || "HAFIZUL WAQT";
   const waqt = data.module === "waqt";
   const chat = data.module === "chat";
+  const call = data.module === "call";
   // Tell an open portal window right away, so it shows the pop-up (and plays the adhan) without waiting.
   const tellWindows = self.clients.matchAll({ type: "window", includeUncontrolled: true })
-    .then((all) => all.forEach((c) => c.postMessage({ type: chat ? "chat-push" : waqt ? "hw-push" : "namaz-push", module: data.module || "namaz", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
+    .then((all) => all.forEach((c) => c.postMessage({ type: call ? "call-push" : chat ? "chat-push" : waqt ? "hw-push" : "namaz-push", module: data.module || "namaz", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
     .catch(() => {});
   event.waitUntil(Promise.all([tellWindows, self.registration.showNotification(title, {
     // Brand line (and "২/৫" for repeated reminders) under the message text.
@@ -31,7 +33,7 @@ self.addEventListener("push", (event) => {
     silent: false,
     actions: Array.isArray(data.actions) ? data.actions.slice(0, 2) : undefined,
     data: {
-      url: data.url || "/namaz", respond: data.respond || null,
+      url: data.url || "/namaz", respond: data.respond || null, call_id: data.call_id || null,
       // Admin-rule messages: button links ("আজান শুনুন", custom links) and one-tap answers ("পড়েছি", "পরে মনে করান").
       links: data.links || null, respond_url: data.respond_url || null, respond_map: data.respond_map || null,
     },
@@ -54,6 +56,12 @@ self.addEventListener("notificationclick", (event) => {
   const n = event.notification;
   const data = n.data || {};
   n.close();
+  // Incoming Messenger call: answer or decline in the app (the app holds the signed-in session).
+  if (data.call_id) {
+    const base = `/messages/call/${data.call_id}`;
+    event.waitUntil(openUrl(event.action === "call-decline" ? `${base}?decline=1` : `${base}?answer=${event.action === "call-answer" ? 1 : 0}`));
+    return;
+  }
   // Admin-rule buttons that open a page ("আজান শুনুন" opens the portal and plays the adhan).
   if (event.action && data.links && data.links[event.action]) {
     event.waitUntil(openUrl(data.links[event.action]));

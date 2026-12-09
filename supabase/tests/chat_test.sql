@@ -18,11 +18,14 @@ on conflict do nothing;
 do $$
 declare _b text;
 begin
-  assert (select bool_and(member_id like 'HW-%') from public.profiles where id::text like '00000000-0000-0000-0000-0000000000c%'), 'new IDs start with HW-';
-  assert public.normalize_member_id(' aa-001002 ') = 'HW-001002', 'old AA- IDs still work';
-  assert public.normalize_member_id('1002') = 'HW-001002', 'number only';
-  assert public.normalize_member_id('hw1002') = 'HW-001002', 'no dash, lower case';
-  assert public.normalize_member_id('HW-1234567') = 'HW-1234567', 'long numbers are not cut';
+  assert (select bool_and(member_id ~ '^09[0-9]{9}$') from public.profiles where id::text like '00000000-0000-0000-0000-0000000000c%'), 'new IDs are 09 + 9 digits';
+  assert public.normalize_member_id(' aa-001002 ') = '09000001002', 'old AA- IDs still work';
+  assert public.normalize_member_id('HW-001002') = '09000001002', 'old HW- IDs still work';
+  assert public.normalize_member_id('1002') = '09000001002', 'number only';
+  assert public.normalize_member_id('hw1002') = '09000001002', 'no dash, lower case';
+  assert public.normalize_member_id('9000001002') = '09000001002', 'leading zero lost';
+  assert public.normalize_member_id('+8809000001002') = '09000001002', 'country code';
+  assert public.normalize_member_id('09000001002') = '09000001002', 'full ID unchanged';
   raise notice 'PASS ids';
 end $$;
 
@@ -42,11 +45,11 @@ begin
   assert (select count(*) from public.chat_find_user(lower(current_setting('test.b_id')))) = 1, 'find by ID';
   assert (select full_name from public.chat_find_user(current_setting('test.b_id'))) = 'Chat B', 'name shown';
   _cid := public.chat_open_direct(current_setting('test.b_id'));
-  _cid2 := public.chat_open_direct(replace(current_setting('test.b_id'), 'HW-', ''));
+  _cid2 := public.chat_open_direct(ltrim(substr(current_setting('test.b_id'), 3), '0'));
   assert _cid = _cid2, 'the same chat opens again';
   begin perform public.chat_open_direct((select member_id from public.profiles where id = auth.uid())); assert false, 'self chat must fail';
   exception when sqlstate '22023' then null; end;
-  begin perform public.chat_open_direct('HW-999999'); assert false, 'unknown ID must fail';
+  begin perform public.chat_open_direct('09999999999'); assert false, 'unknown ID must fail';
   exception when sqlstate 'P0002' then null; end;
   m := public.chat_send(_cid, '  আসসালামু আলাইকুম  ');
   assert m.body = 'আসসালামু আলাইকুম', 'text trimmed';
