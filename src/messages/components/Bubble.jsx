@@ -84,8 +84,8 @@ export default function Bubble({ m, mine, me, senderName, replyName, showSender,
     const missed = ["missed", "declined"].includes(m.meta?.status);
     return (
       <div className={`my-1 flex ${mine ? "justify-end" : "justify-start"}`}>
-        <div className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-sm shadow-sm ${mine ? "bg-emerald-100 dark:bg-emerald-900" : "bg-white dark:bg-slate-800"}`}>
-          <span className={`flex h-8 w-8 items-center justify-center rounded-full ${missed ? "bg-red-100 text-red-600" : "bg-emerald-200 text-emerald-800"}`}>{video ? <FaVideo /> : <FaPhoneAlt />}</span>
+        <div className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-sm shadow-sm ${mine ? "bg-brand-100 dark:bg-brand-900" : "bg-white dark:bg-slate-800"}`}>
+          <span className={`flex h-8 w-8 items-center justify-center rounded-full ${missed ? "bg-red-100 text-red-600" : "bg-brand-200 text-brand-800"}`}>{video ? <FaVideo /> : <FaPhoneAlt />}</span>
           <span>{m.body}</span><span className="text-[10px] opacity-60">{clockTime(m.created_at, lang)}</span>
         </div>
       </div>
@@ -104,15 +104,15 @@ export default function Bubble({ m, mine, me, senderName, replyName, showSender,
         <div onContextMenu={(e) => { e.preventDefault(); onMenu(m); }}
           onTouchStart={() => { press.current = setTimeout(() => onMenu(m), 500); }}
           onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}
-          className={`rounded-2xl px-3 py-1.5 shadow-sm ${mine ? "rounded-tr-sm bg-emerald-100 text-slate-900 dark:bg-emerald-800 dark:text-white"
-            : official ? "rounded-tl-sm border border-emerald-200 bg-white text-slate-900 dark:border-emerald-800 dark:bg-slate-800 dark:text-slate-100"
+          className={`rounded-2xl px-3 py-1.5 shadow-sm ${mine ? "rounded-tr-sm bg-brand-100 text-slate-900 dark:bg-brand-800 dark:text-white"
+            : official ? "rounded-tl-sm border border-brand-200 bg-white text-slate-900 dark:border-brand-800 dark:bg-slate-800 dark:text-slate-100"
             : "rounded-tl-sm bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100"}`}>
-          {showSender && !mine && <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{senderName}</p>}
-          {official && <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">HAFIZUL WAQT{m.sender_kind === "admin" ? ` · ${L("সাপোর্ট", "Support")}` : ""} ✓</p>}
+          {showSender && !mine && <p className="text-xs font-semibold text-brand-700 dark:text-brand-400">{senderName}</p>}
+          {official && <p className="text-[11px] font-semibold text-brand-700 dark:text-brand-400">HAFIZUL WAQT{m.sender_kind === "admin" ? ` · ${L("সাপোর্ট", "Support")}` : ""} ✓</p>}
           {m.forwarded && <p className="flex items-center gap-1 text-[11px] italic opacity-60"><FaShare /> {L("ফরোয়ার্ড করা", "Forwarded")}</p>}
           {m.reply && (
-            <button type="button" onClick={() => onJump(m.reply.id)} className="mb-1 block w-full rounded-lg border-s-4 border-emerald-500 bg-black/5 px-2 py-1 text-start text-xs dark:bg-white/10">
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400">{m.reply.sender_id === me ? L("আপনি", "You") : m.reply.sender_kind !== "user" ? "HAFIZUL WAQT" : replyName || L("উত্তর", "Reply")}</span>
+            <button type="button" onClick={() => onJump(m.reply.id)} className="mb-1 block w-full rounded-lg border-s-4 border-brand-500 bg-black/5 px-2 py-1 text-start text-xs dark:bg-white/10">
+              <span className="font-semibold text-brand-700 dark:text-brand-400">{m.reply.sender_id === me ? L("আপনি", "You") : m.reply.sender_kind !== "user" ? "HAFIZUL WAQT" : replyName || L("উত্তর", "Reply")}</span>
               <span className="block truncate opacity-80">{m.reply.preview || L("মুছে ফেলা মেসেজ", "Deleted message")}</span>
             </button>
           )}
@@ -125,10 +125,10 @@ export default function Bubble({ m, mine, me, senderName, replyName, showSender,
               <Text body={bodyText} />
               {(actions.length > 0 || link) && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {link && <a href={link} className="btn btn-xs border-0 bg-emerald-600 text-white hover:bg-emerald-700">{L("খুলুন", "Open")}</a>}
+                  {link && <a href={link} className="btn btn-xs border-0 bg-brand-600 text-white hover:bg-brand-700">{L("খুলুন", "Open")}</a>}
                   {actions.map((a, i) => (
                     <a key={i} href={a.url} target={a.url.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer"
-                      className="btn btn-xs btn-outline border-emerald-600 text-emerald-700 hover:bg-emerald-600 hover:text-white dark:text-emerald-300">{a.label}</a>
+                      className="btn btn-xs btn-outline border-brand-600 text-brand-700 hover:bg-brand-600 hover:text-white dark:text-brand-300">{a.label}</a>
                   ))}
                 </div>
               )}

@@ -40,13 +40,13 @@ export default function ContactsTab({ onOpen, L, lang }) {
     <div>
       <div className="sticky top-0 z-10 bg-white px-3 py-2 dark:bg-slate-900">
         <label className="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 dark:bg-slate-800">
-          <FaUserPlus className="text-emerald-600" />
+          <FaUserPlus className="text-brand-600" />
           <span className="sr-only">{L("কন্টাক্ট যোগ করুন", "Add contact")}</span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("আইডি দিয়ে কন্টাক্ট যোগ করুন (09…)", "Add a contact by ID (09…)")} className="w-full bg-transparent text-sm outline-none" autoComplete="off" />
         </label>
       </div>
       <PeopleResults q={q} onPick={add} L={L} pickLabel={L("যোগ", "Add")} />
-      {!rows && <div className="py-10 text-center"><span className="loading loading-dots loading-md text-emerald-600" /></div>}
+      {!rows && <div className="py-10 text-center"><span className="loading loading-dots loading-md text-brand-600" /></div>}
       {rows && !rows.length && <p className="px-6 py-8 text-center text-sm text-slate-500">{L("এখনো কোনো কন্টাক্ট নেই। কারো আইডি লিখে যোগ করুন।", "No contacts yet. Type someone's ID to add them.")}</p>}
       <ul>
         {(rows || []).map((c) => (

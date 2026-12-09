@@ -17,6 +17,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000d9', 'm-admin@example.com', '{"full_name":"Support Admin"}')
 on conflict do nothing;
 insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000d9', 'super_admin') on conflict do nothing;
+-- The copy into the official chat is off by default since the Notification Center (20261214000100); these tests cover it switched on.
+update public.platform_settings set value = value || '{"engine_delivery":"mirror"}' where key = 'messenger';
 update public.notification_preferences set push_enabled = true, push_consent_at = now()
  where user_id::text like '00000000-0000-0000-0000-0000000000d%';
 

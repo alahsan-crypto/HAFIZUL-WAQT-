@@ -24,13 +24,13 @@ function Row({ c, active, me, lang, L, onOpen, onFlag }) {
   return (
     <li className="relative">
       <button type="button" onClick={() => onOpen(c.conversation_id)}
-        className={`flex w-full items-center gap-3 py-2.5 ps-4 pe-9 text-start hover:bg-slate-50 dark:hover:bg-slate-800 ${active ? "bg-emerald-50 dark:bg-slate-800" : ""}`}>
+        className={`flex w-full items-center gap-3 py-2.5 ps-4 pe-9 text-start hover:bg-slate-50 dark:hover:bg-slate-800 ${active ? "bg-brand-50 dark:bg-slate-800" : ""}`}>
         <Avatar name={name} path={c.avatar} online={online} verified={c.is_system} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <p className={`truncate ${c.unread > 0 ? "font-bold" : "font-semibold"}`}>{name}</p>
             {c.kind === "group" && <FaUsers className="shrink-0 text-xs text-slate-400" aria-label={L("গ্রুপ", "Group")} />}
-            <span className={`ms-auto shrink-0 text-[11px] ${c.unread > 0 ? "font-semibold text-emerald-600" : "text-slate-500"}`}>{messageTime(c.last_message_at, lang)}</span>
+            <span className={`ms-auto shrink-0 text-[11px] ${c.unread > 0 ? "font-semibold text-brand-600" : "text-slate-500"}`}>{messageTime(c.last_message_at, lang)}</span>
           </div>
           <div className="flex items-center gap-1.5">
             {tick && <Ticks state={tick} />}
@@ -42,7 +42,7 @@ function Row({ c, active, me, lang, L, onOpen, onFlag }) {
             <span className="ms-auto flex shrink-0 items-center gap-1">
               {c.muted && <FaBellSlash className="text-xs text-slate-400" aria-label={L("মিউট", "Muted")} />}
               {c.pinned && <FaThumbtack className="text-xs text-slate-400" aria-label={L("পিন", "Pinned")} />}
-              {c.unread > 0 && <span className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">{num(c.unread > 99 ? "99+" : c.unread, lang)}</span>}
+              {c.unread > 0 && <span className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white">{num(c.unread > 99 ? "99+" : c.unread, lang)}</span>}
             </span>
           </div>
         </div>
@@ -97,29 +97,29 @@ export default function ChatsTab({ chats, activeId, onOpen, reload, lang, L }) {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("আইডি, নাম বা @ইউজারনেম দিয়ে খুঁজুন", "Search ID, name or @username")}
               className="w-full bg-transparent text-sm outline-none" autoComplete="off" />
           </label>
-          <button type="button" className="btn btn-sm btn-circle border-0 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setGroupOpen(true)}
+          <button type="button" className="btn btn-sm btn-circle border-0 bg-brand-600 text-white hover:bg-brand-700" onClick={() => setGroupOpen(true)}
             aria-label={L("নতুন গ্রুপ", "New group")} title={L("নতুন গ্রুপ", "New group")}><FaUsers /></button>
         </div>
         {!archived && (
           <div className="flex gap-1.5 text-xs">
             {[["all", L("সব", "All")], ["unread", L("অপঠিত", "Unread")], ["groups", L("গ্রুপ", "Groups")]].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setFilter(k)}
-                className={`rounded-full px-3 py-1 ${filter === k ? "bg-emerald-100 font-semibold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-100" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>{label}</button>
+                className={`rounded-full px-3 py-1 ${filter === k ? "bg-brand-100 font-semibold text-brand-800 dark:bg-brand-900 dark:text-brand-100" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>{label}</button>
             ))}
           </div>
         )}
       </div>
       <PeopleResults q={q} onPick={pick} L={L} />
       {archived ? (
-        <button type="button" className="flex w-full items-center gap-2 px-4 py-2 text-sm font-semibold text-emerald-700" onClick={() => setArchived(false)}>
+        <button type="button" className="flex w-full items-center gap-2 px-4 py-2 text-sm font-semibold text-brand-700" onClick={() => setArchived(false)}>
           <FaChevronLeft /> {L("আর্কাইভ করা চ্যাট", "Archived chats")}
         </button>
       ) : archivedCount > 0 && (
         <button type="button" className="flex w-full items-center gap-3 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800" onClick={() => setArchived(true)}>
-          <FaArchive className="text-emerald-700" /> {L("আর্কাইভ", "Archived")} <span className="ms-auto text-xs">{num(archivedCount, lang)}</span>
+          <FaArchive className="text-brand-700" /> {L("আর্কাইভ", "Archived")} <span className="ms-auto text-xs">{num(archivedCount, lang)}</span>
         </button>
       )}
-      {!chats && <div className="py-10 text-center"><span className="loading loading-dots loading-md text-emerald-600" /></div>}
+      {!chats && <div className="py-10 text-center"><span className="loading loading-dots loading-md text-brand-600" /></div>}
       {chats && !list.length && !q && (
         <p className="px-6 py-10 text-center text-sm text-slate-500">{archived ? L("কোনো আর্কাইভ চ্যাট নেই।", "No archived chats.") : L("এখনো কোনো চ্যাট নেই। উপরে কারো আইডি বা নাম লিখে মেসেজ শুরু করুন।", "No chats yet. Search someone's ID or name above to start.")}</p>
       )}

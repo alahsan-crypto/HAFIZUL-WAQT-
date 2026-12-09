@@ -11,7 +11,7 @@ import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, ja
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60, chat_message: 24 * 60, chat_call: 1, ...HW_STALE_MINUTES };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60, chat_message: 24 * 60, chat_call: 1, portal_notice: 24 * 60, ...HW_STALE_MINUTES };
 /** Test sends reach the admin whatever their own reminder switches say. */
 export const TEST_KINDS = ["test", "rule_test", "hw_test"];
 /** Rule kinds that stop once the prayer is marked as prayed. */

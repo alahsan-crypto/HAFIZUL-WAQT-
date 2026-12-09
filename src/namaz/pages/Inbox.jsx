@@ -1,6 +1,9 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+
+/** Notification Center lives in the Message portal; old /namaz/inbox links redirect here. */
+export const NOTIFICATION_BASE = "/messages/notifications";
 import toast from "react-hot-toast";
 import { FaArrowLeft, FaCheckDouble, FaEnvelope, FaRegStar, FaStar, FaTrash, FaUndo } from "react-icons/fa";
 import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiCheckSquare, FiInbox, FiSearch, FiSpeaker, FiStar, FiTrash2, FiUsers, FiVolume2, FiMail } from "react-icons/fi";
@@ -12,6 +15,45 @@ import { INBOX_CATEGORIES, INBOX_FOLDERS, KIND_LABELS, VIA_LABELS, actionTarget,
 
 const DONE = ["on_time", "late", "qada", "jamaat"];
 const newestFirst = (list) => [...list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+/** Where one notification went: phone (push), Gmail, Notification Center, with delivery receipts. */
+function DeliveryStatus({ id, L, lang }) {
+  const { supabase } = useNamaz();
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let on = true;
+    supabase.rpc("notification_delivery", { _id: id }).then(({ data, error }) => { if (on) setRows(error ? [] : data || []); });
+    return () => { on = false; };
+  }, [supabase, id]);
+  if (!rows?.length) return null;
+  const CH = { push: L("ফোন (পুশ)", "Phone (push)"), email: "Gmail", in_app: L("নোটিফিকেশন সেন্টার", "Notification Center") };
+  const when = (t) => (t ? new Date(t).toLocaleTimeString(lang === "en" ? "en-GB" : "bn-BD", { hour: "numeric", minute: "2-digit" }) : "");
+  const label = (r) => {
+    if (r.channel === "push" && r.device_received_at) return [L("ফোনে পৌঁছেছে", "Reached the phone"), when(r.device_received_at), "ok"];
+    if (r.status === "sent") return [r.channel === "push" ? L("পাঠানো হয়েছে", "Sent") : L("পৌঁছেছে", "Delivered"), when(r.sent_at), "ok"];
+    if (["pending", "processing", "retry"].includes(r.status)) return [L("পাঠানো হচ্ছে", "Sending"), "", "wait"];
+    if (r.status === "skipped") return [L("পাঠানো হয়নি", "Not sent"), "", "off"];
+    if (r.status === "cancelled") return [L("বাতিল", "Cancelled"), "", "off"];
+    return [L("ব্যর্থ", "Failed"), "", "bad"];
+  };
+  const tone = { ok: "bg-primary/10 text-primary", wait: "bg-amber-50 text-amber-700", off: "bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300", bad: "bg-red-50 text-red-700" };
+  return (
+    <section className="rounded-xl border border-gray-100 p-3 text-sm dark:border-slate-700" aria-label={L("ডেলিভারি স্ট্যাটাস", "Delivery status")}>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">{L("ডেলিভারি স্ট্যাটাস", "Delivery status")}</p>
+      <ul className="space-y-1.5">
+        {rows.map((r) => {
+          const [text, at, t] = label(r);
+          return (
+            <li key={r.channel} className="flex items-center justify-between gap-2">
+              <span className="text-gray-700 dark:text-slate-200">{CH[r.channel] || r.channel}</span>
+              <span className={`rounded px-2 py-0.5 text-xs font-medium ${tone[t]}`} title={r.error || ""}>{text}{at ? ` · ${at}` : ""}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 /** One calm icon per kind of message (brand blue; important ones stand out). */
 function KindIcon({ n, size = "h-10 w-10" }) {
@@ -176,11 +218,12 @@ const Inbox = () => {
   const logo = site?.logo || "/namaz-icon-192.png";
   const memberId = profile?.member_id;
   const brandBar = (
-    <div className="flex items-center gap-3 rounded-2xl bg-primary px-4 py-3 text-white shadow-sm">
+    <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-brand-700 to-primary px-4 py-3 text-white shadow-sm">
+      <Link to="/messages" className="shrink-0 rounded-full p-2 hover:bg-white/15" aria-label={L("Message-এ ফিরুন", "Back to Message")} title={L("Message-এ ফিরুন", "Back to Message")}><FaArrowLeft aria-hidden /></Link>
       <img src={logo} alt="" className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-1" onError={(e) => { e.currentTarget.src = "/namaz-icon-192.png"; }} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-bold leading-tight">{siteName}</p>
-        <p className="truncate text-xs opacity-90">{L("নামাজের বার্তা · ইনবক্স", "Prayer messages · Inbox")}</p>
+        <p className="truncate text-xs opacity-90">{L("Message · নোটিফিকেশন সেন্টার", "Message · Notification Center")}</p>
       </div>
       {memberId && (
         <div className="shrink-0 rounded-lg bg-white/15 px-2.5 py-1 text-end">
@@ -209,7 +252,7 @@ const Inbox = () => {
       return (
         <div className="space-y-4 py-10 text-center">
           <p>{L("বার্তাটি পাওয়া যায়নি।", "Message not found.")}</p>
-          <Link to="/namaz/inbox" className="text-primary underline">{L("ইনবক্সে ফিরে যান", "Back to inbox")}</Link>
+          <Link to={NOTIFICATION_BASE} className="text-primary underline">{L("ইনবক্সে ফিরে যান", "Back to inbox")}</Link>
         </div>
       );
     }
@@ -221,16 +264,16 @@ const Inbox = () => {
     return (
       <article className="space-y-4">
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => navigate("/namaz/inbox")} className="me-auto inline-flex items-center gap-2 text-sm font-medium text-primary">
+          <button type="button" onClick={() => navigate(NOTIFICATION_BASE)} className="me-auto inline-flex items-center gap-2 text-sm font-medium text-primary">
             <FaArrowLeft aria-hidden /> {L("ইনবক্স", "Inbox")}
           </button>
           <button type="button" className={tool} title={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} aria-label={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} onClick={() => act([n.id], n.starred_at ? "unstar" : "star")}>
             {n.starred_at ? <FaStar className="text-primary" /> : <FaRegStar />}
           </button>
-          <button type="button" className={tool} title={L("অপঠিত করুন", "Mark unread")} aria-label={L("অপঠিত করুন", "Mark unread")} onClick={() => { act([n.id], "unread"); navigate("/namaz/inbox"); }}><FaEnvelope /></button>
+          <button type="button" className={tool} title={L("অপঠিত করুন", "Mark unread")} aria-label={L("অপঠিত করুন", "Mark unread")} onClick={() => { act([n.id], "unread"); navigate(NOTIFICATION_BASE); }}><FaEnvelope /></button>
           {n.deleted_at
             ? <button type="button" className={tool} title={L("ফিরিয়ে আনুন", "Restore")} aria-label={L("ফিরিয়ে আনুন", "Restore")} onClick={() => act([n.id], "restore")}><FaUndo /></button>
-            : <button type="button" className={tool} title={L("মুছে ফেলুন", "Delete")} aria-label={L("মুছে ফেলুন", "Delete")} onClick={() => { act([n.id], "delete"); navigate("/namaz/inbox"); }}><FaTrash /></button>}
+            : <button type="button" className={tool} title={L("মুছে ফেলুন", "Delete")} aria-label={L("মুছে ফেলুন", "Delete")} onClick={() => { act([n.id], "delete"); navigate(NOTIFICATION_BASE); }}><FaTrash /></button>}
         </div>
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center gap-3 bg-primary px-4 py-3 text-white">
@@ -248,6 +291,7 @@ const Inbox = () => {
               </div>
             </header>
             {n.body && <div className="whitespace-pre-line text-base leading-relaxed text-gray-800 dark:text-slate-100">{n.body}</div>}
+            <DeliveryStatus id={n.id} L={L} lang={lang} />
             {(actions.length > 0 || (prayer && n.meta?.date && !hasPrayedAction(n))) && (
               <div className="flex flex-wrap gap-2 pt-2">
                 {actions.map((a, i) => a.t.internal
@@ -261,7 +305,7 @@ const Inbox = () => {
             )}
           </div>
           <footer className="border-t border-gray-100 bg-gray-50 px-4 py-3 text-xs text-gray-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-            {siteName} · {L("এই বার্তাটি আপনার আইডির ইনবক্সে সংরক্ষিত।", "This message is kept in your ID's inbox.")}{" "}
+            {siteName} · {L("এই নোটিফিকেশন আপনার আইডির নোটিফিকেশন সেন্টারে সংরক্ষিত।", "This notification is kept in your ID's Notification Center.")}{" "}
             <Link to="/namaz/notifications" className="text-primary underline">{L("রিমাইন্ডার সেটিংস", "Reminder settings")}</Link>
           </footer>
         </div>
@@ -364,7 +408,7 @@ const Inbox = () => {
                       {n.starred_at ? <FaStar className="text-primary" /> : <FaRegStar className="text-gray-400" />}
                     </button>
                   </span>
-                  <Link to={`/namaz/inbox/${n.id}`} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-1 transition hover:bg-gray-50 dark:hover:bg-slate-800">
+                  <Link to={`${NOTIFICATION_BASE}/${n.id}`} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-1 transition hover:bg-gray-50 dark:hover:bg-slate-800">
                     <KindIcon n={n} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">

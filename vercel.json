@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/api?action=assetlinks"
+    },
+    {
       "source": "/.netlify/functions/api",
       "destination": "/api"
     },

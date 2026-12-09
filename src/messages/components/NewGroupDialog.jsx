@@ -20,7 +20,7 @@ export function PeoplePicker({ picked, setPicked, L, exclude = [] }) {
       {picked.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {picked.map((p) => (
-            <span key={p.user_id} className="flex items-center gap-1 rounded-full bg-emerald-100 py-0.5 pe-2 ps-0.5 text-xs text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">
+            <span key={p.user_id} className="flex items-center gap-1 rounded-full bg-brand-100 py-0.5 pe-2 ps-0.5 text-xs text-brand-900 dark:bg-brand-900 dark:text-brand-100">
               <Avatar name={p.full_name} path={p.avatar_url} size="h-5 w-5 text-[8px]" />{p.full_name || p.member_id}
               <button type="button" onClick={() => setPicked((l) => l.filter((x) => x.user_id !== p.user_id))} aria-label={L("সরান", "Remove")}><FaTimes /></button>
             </span>
@@ -67,7 +67,7 @@ export default function NewGroupDialog({ onClose, onCreated, L }) {
         <div><p className="mb-1 text-sm font-medium">{L("সদস্য যোগ করুন", "Add members")}</p><PeoplePicker picked={picked} setPicked={setPicked} L={L} /></div>
         <p className="text-xs text-slate-500">{L("যাঁরা শুধু কন্টাক্টদের গ্রুপে যোগ করতে দেন, তাঁরা আপনাকে কন্টাক্টে না রাখলে যোগ হবেন না; তাঁদের ইনভাইট লিংক পাঠান।",
           "People who only allow contacts to add them are skipped unless they saved you; send them the invite link.")}</p>
-        <button type="submit" className="btn w-full border-0 bg-emerald-600 text-white hover:bg-emerald-700" disabled={busy || !title.trim()}>
+        <button type="submit" className="btn w-full border-0 bg-brand-600 text-white hover:bg-brand-700" disabled={busy || !title.trim()}>
           {busy ? <span className="loading loading-spinner loading-sm" /> : L("গ্রুপ তৈরি করুন", "Create group")}
         </button>
       </form>

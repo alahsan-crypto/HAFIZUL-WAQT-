@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components, react/prop-types */
 import { Suspense, lazy } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useParams } from "react-router-dom";
 import { useNamaz } from "./context/NamazContext";
 import PortalLayout from "./components/PortalLayout";
 import { Spinner } from "./components/ui";
@@ -10,7 +10,6 @@ const Today = lazy(() => import("./pages/Today"));
 const Calendar = lazy(() => import("./pages/Calendar"));
 const Tracker = lazy(() => import("./pages/Tracker"));
 const Notifications = lazy(() => import("./pages/Notifications"));
-const Inbox = lazy(() => import("./pages/Inbox"));
 const JamaatRespond = lazy(() => import("./pages/JamaatRespond"));
 const RuleAction = lazy(() => import("./pages/RuleAction"));
 const Report = lazy(() => import("./pages/Report"));
@@ -24,6 +23,12 @@ const Register = auth("NamazRegister");
 const Forgot = auth("NamazForgotPassword");
 const Reset = auth("NamazResetPassword");
 const Profile = auth("NamazProfile");
+
+/** The bell inbox moved into the Message portal's Notification Center; old links (emails, pushes) still work. */
+function InboxMoved() {
+  const { id } = useParams();
+  return <Navigate to={`/messages/notifications${id ? `/${id}` : ""}`} replace />;
+}
 
 const S = ({ children }) => <Suspense fallback={<div className="py-16 text-center"><Spinner /></div>}>{children}</Suspense>;
 
@@ -53,8 +58,8 @@ export const namazRoute = {
     // Location now lives on the Reminders page (district + mosque); old links still work.
     { path: "settings", element: <Navigate to="/namaz/notifications" replace /> },
     { path: "notifications", element: <S><Notifications /></S> },
-    { path: "inbox", element: <S><Inbox /></S> },
-    { path: "inbox/:id", element: <S><Inbox /></S> },
+    { path: "inbox", element: <InboxMoved /> },
+    { path: "inbox/:id", element: <InboxMoved /> },
     { path: "respond", element: <S><JamaatRespond /></S> },
     { path: "action", element: <S><RuleAction /></S> },
     { path: "login", element: <S><Login /></S> },

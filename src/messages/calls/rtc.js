@@ -141,3 +141,44 @@ export async function getMedia(kind, facingMode = "user") {
     throw new Error(e?.name === "NotAllowedError" ? "blocked" : e?.name === "NotFoundError" ? "no-device" : (e?.message || "media"));
   }
 }
+
+/**
+ * Real TURN relay test (not a STUN check): two connections in this browser are forced to
+ * use relay candidates only (iceTransportPolicy "relay"), connect through the TURN server
+ * and exchange a message over a data channel. Succeeds only when the relay really carries
+ * traffic. Resolves { ok, relay, protocols, ms, error }.
+ */
+export async function testTurnRelay(iceServers, timeoutMs = 15000) {
+  const t0 = Date.now();
+  const cfg = { iceServers, iceTransportPolicy: "relay" };
+  let a, b;
+  const protocols = new Set();
+  try {
+    a = new RTCPeerConnection(cfg);
+    b = new RTCPeerConnection(cfg);
+    a.onicecandidate = (e) => {
+      if (!e.candidate) return;
+      const c = e.candidate.candidate || "";
+      if (/ typ relay/.test(c)) protocols.add((e.candidate.protocol || (c.includes(" tcp ") ? "tcp" : "udp")).toLowerCase());
+      b.addIceCandidate(e.candidate).catch(() => {});
+    };
+    b.onicecandidate = (e) => { if (e.candidate) a.addIceCandidate(e.candidate).catch(() => {}); };
+    const got = new Promise((resolve, reject) => {
+      b.ondatachannel = (ev) => { ev.channel.onmessage = (m) => (m.data === "hw-turn-ping" ? resolve() : null); };
+      setTimeout(() => reject(new Error("timeout")), timeoutMs);
+    });
+    const dc = a.createDataChannel("turn-test");
+    dc.onopen = () => dc.send("hw-turn-ping");
+    await a.setLocalDescription(await a.createOffer());
+    await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(await b.createAnswer());
+    await a.setRemoteDescription(b.localDescription);
+    await got;
+    return { ok: true, relay: true, protocols: [...protocols], ms: Date.now() - t0 };
+  } catch (e) {
+    return { ok: false, relay: protocols.size > 0, protocols: [...protocols], ms: Date.now() - t0, error: e?.message || String(e) };
+  } finally {
+    try { a?.close(); } catch { /* closed */ }
+    try { b?.close(); } catch { /* closed */ }
+  }
+}

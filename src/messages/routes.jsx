@@ -6,6 +6,7 @@
 //   /messages/join/:code   group invite link
 //   /messages/call/:id     opened by a call notification (?answer=1 / ?decline=1)
 //   /messages/support      admin support inbox (HAFIZUL WAQT official account)
+//   /messages/notifications[/:nid]  Notification Center (all portal notifications; replaces the bell)
 import { Suspense, lazy, useEffect } from "react";
 import { Navigate, Outlet, useParams, useSearchParams } from "react-router-dom";
 import { Spinner } from "../namaz/components/ui";
@@ -15,6 +16,7 @@ import { useCalls } from "./calls/CallProvider";
 const Messenger = lazy(() => import("./Messenger"));
 const JoinGroup = lazy(() => import("./JoinGroup"));
 const SupportInbox = lazy(() => import("./SupportInbox"));
+const NotificationCenter = lazy(() => import("./NotificationCenter"));
 
 function MessagesShell() {
   return (
@@ -46,6 +48,8 @@ export const messagesRoute = {
   children: [
     { index: true, element: <Messenger /> },
     { path: "support", element: <SupportInbox /> },
+    { path: "notifications", element: <NotificationCenter /> },
+    { path: "notifications/:id", element: <NotificationCenter /> },
     { path: "join/:code", element: <JoinGroup /> },
     { path: "call/:id", element: <CallLink /> },
     { path: ":id", element: <Messenger /> },

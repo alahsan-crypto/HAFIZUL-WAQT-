@@ -10,6 +10,7 @@ import { brandEmail, emailBrand } from "./emailBrand.js";
 import { healthLog, platformSettings } from "./server.ts";
 import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrainMessage, renderReportMessage, streaks } from "./brainCore.js";
 import { emailVerifiedMap } from "./scheduler.ts";
+import { makeReceipt } from "./receipt.js";
 import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderWaqtMessage, summarizeDay } from "./waqtCore.js";
 
 type Job = Record<string, any>;
@@ -191,6 +192,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     ...(tracked || []).map((t: any) => `${t.user_id}|${t.prayer_date}|${t.prayer}`),
   ]);
   const actionSecret = Deno.env.get("JAMAAT_ACTION_SECRET") || Deno.env.get("CRON_SECRET") || "";
+  const receiptFn = `${(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "")}/functions/v1/push-receipt`;
   const respondFn = `${(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "")}/functions/v1/jamaat-respond`;
 
   /** Signed one-tap answer links for a jamaat reminder (valid until 6h after the jamaat). */
@@ -434,7 +436,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       const openUrl = job.payload?.prayer ? `/namaz?${isAdhan ? "adhan" : "prayer"}=${job.payload.prayer}` : msg.link;
       const isAdhanRule = Boolean(job.payload?.adhan);
       const brainLoud = ["adhan", "urgent", "jamaat"].includes(job.payload?.stage) || ["brain_ask", "brain_missed"].includes(job.kind);
-      const payload = JSON.stringify(msg.hwPush ? msg.hwPush : msg.brainPush
+      const payloadObj: any = (msg.hwPush ? msg.hwPush : msg.brainPush
         ? {
           title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.tag || job.idempotency_key,
           brand: brand.siteName || "", step: job.kind === "brain_step" && Number(job.payload?.total) > 1 ? `${job.payload.step}/${job.payload.total}` : "",
@@ -486,6 +488,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
           // No mosque chosen: the adhan is called when the waqt begins.
           ? { title: msg.title, body: msg.body, url: `/namaz?adhan=${job.payload?.prayer}`, tag: job.idempotency_key, adhan: true, requireInteraction: true, vibrate: [800, 300, 800, 300, 800, 300, 1200] }
           : { title: msg.title, body: msg.body, url: msg.link, tag: job.idempotency_key });
+      // Delivery receipt: the service worker reports back when the phone shows it.
+      const payload = JSON.stringify({ ...payloadObj, receipt: await makeReceipt(job.id, actionSecret, receiptFn) });
       const logs: any[] = [];
       let anyOk = false, allGone = true;
       for (const s of devices) {

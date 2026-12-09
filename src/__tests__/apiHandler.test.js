@@ -78,3 +78,13 @@ describe("site settings API", () => {
     }
   });
 });
+
+describe("Android app links", () => {
+  it("serves assetlinks.json for the HAFIZUL WAQT APK", async () => {
+    const r = await call("assetlinks");
+    expect(r.status).toBe(200);
+    expect(r.body[0].target.package_name).toBe("org.alahsan.hafizulwaqt");
+    expect(r.body[0].target.sha256_cert_fingerprints[0]).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    expect(r.body[0].relation).toContain("delegate_permission/common.handle_all_urls");
+  });
+});

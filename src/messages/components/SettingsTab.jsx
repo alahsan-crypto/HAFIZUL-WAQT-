@@ -1,11 +1,12 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { FaBell, FaCheckCircle, FaHeadset, FaShieldAlt, FaUser } from "react-icons/fa";
+import { FaBell, FaCheckCircle, FaHeadset, FaNetworkWired, FaShieldAlt, FaUser } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useNamaz } from "../../namaz/context/NamazContext";
 import { currentSubscription, pushSupported, subscribePush } from "../../namaz/lib/push";
-import { rpc } from "../api";
+import { iceServers, rpc } from "../api";
+import { testTurnRelay } from "../calls/rtc";
 import { prettyId } from "../lib";
 import Avatar from "./Avatar";
 
@@ -27,7 +28,29 @@ function Choice({ label, value, options, onChange }) {
     </label>
   );
 }
-const H = ({ icon, children }) => <p className="flex items-center gap-2 px-4 pb-1 pt-4 text-xs font-semibold uppercase text-emerald-700 dark:text-emerald-400">{icon}{children}</p>;
+/** "Call connection test": asks the server for TURN and checks that the relay really carries data. */
+function TurnTest({ L }) {
+  const { supabase } = useNamaz();
+  const [state, setState] = useState(null);
+  const run = async () => {
+    setState({ busy: true });
+    const ice = await iceServers(supabase);
+    if (!ice.turn) { setState({ done: true, ok: false, noTurn: true }); return; }
+    const r = await testTurnRelay(ice.iceServers);
+    setState({ done: true, ...r, provider: ice.provider });
+  };
+  return (
+    <div className="mx-4 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800">
+      <p className="text-xs text-slate-600 dark:text-slate-300">{L("মোবাইল ডেটায় বা আলাদা নেটওয়ার্কে কল চালাতে TURN রিলে লাগে। এই পরীক্ষা শুধু রিলে দিয়ে ডেটা পাঠিয়ে দেখে রিলে সত্যিই কাজ করছে কি না।", "Calls over mobile data or different networks need a TURN relay. This test sends data through the relay only, to check it really works.")}</p>
+      <button type="button" className="btn btn-xs mt-2" disabled={state?.busy} onClick={run}>{state?.busy ? L("পরীক্ষা চলছে…", "Testing…") : L("কল সংযোগ পরীক্ষা করুন", "Test call connection")}</button>
+      {state?.done && state.ok && <p className="mt-2 flex items-center gap-2 text-brand-700 dark:text-brand-400"><FaCheckCircle /> {L("TURN রিলে কাজ করছে", "TURN relay works")} ({state.provider}, {state.protocols.join("/") || "relay"}, {state.ms} ms)</p>}
+      {state?.done && !state.ok && state.noTurn && <p className="mt-2 text-red-600">{L("সার্ভারে কোনো TURN সেট করা নেই (শুধু STUN)। মোবাইল ডেটায় কল সংযোগ নাও হতে পারে। অ্যাডমিনকে জানান।", "No TURN server is configured (STUN only). Calls over mobile data may fail. Tell the admin.")}</p>}
+      {state?.done && !state.ok && !state.noTurn && <p className="mt-2 text-red-600">{L("TURN রিলে দিয়ে সংযোগ হয়নি", "Could not connect through the TURN relay")} ({state.provider}: {state.error})</p>}
+    </div>
+  );
+}
+
+const H = ({ icon, children }) => <p className="flex items-center gap-2 px-4 pb-1 pt-4 text-xs font-semibold uppercase text-brand-700 dark:text-brand-400">{icon}{children}</p>;
 
 export default function SettingsTab({ settings, reload, L }) {
   const { supabase, user } = useNamaz();
@@ -55,7 +78,7 @@ export default function SettingsTab({ settings, reload, L }) {
   };
   const support = async () => { try { navigate(`/messages/${await rpc(supabase, "chat_open_user", { _user: null })}`); } catch (e) { toast.error(e.message); } };
 
-  if (!settings) return <div className="py-10 text-center"><span className="loading loading-dots loading-md text-emerald-600" /></div>;
+  if (!settings) return <div className="py-10 text-center"><span className="loading loading-dots loading-md text-brand-600" /></div>;
   return (
     <div className="pb-6">
       <div className="flex items-center gap-3 px-4 py-4">
@@ -73,13 +96,13 @@ export default function SettingsTab({ settings, reload, L }) {
         <label className="block text-sm">{L("আমার সম্পর্কে", "About")}
           <input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={200} placeholder={L("যেমন: আলহামদুলিল্লাহ, ব্যস্ত", "e.g. Alhamdulillah, busy")}
             className="input input-bordered input-sm mt-1 w-full bg-white dark:border-slate-600 dark:bg-slate-800" /></label>
-        {(username !== (settings.username || "") || about !== (settings.about || "")) && <button type="submit" className="btn btn-sm w-full border-0 bg-emerald-600 text-white">{L("সংরক্ষণ", "Save")}</button>}
+        {(username !== (settings.username || "") || about !== (settings.about || "")) && <button type="submit" className="btn btn-sm w-full border-0 bg-brand-600 text-white">{L("সংরক্ষণ", "Save")}</button>}
       </form>
 
       <H icon={<FaBell />}>{L("নোটিফিকেশন", "Notifications")}</H>
       <div className="mx-4 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800">
-        {push === "on" && <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><FaCheckCircle /> {L("এই ডিভাইসে পুশ নোটিফিকেশন চালু", "Push is on for this device")}</p>}
-        {push === "off" && <button type="button" className="btn btn-sm w-full border-0 bg-emerald-600 text-white" onClick={enablePush}>{L("এই ডিভাইসে নোটিফিকেশন চালু করুন", "Turn on notifications for this device")}</button>}
+        {push === "on" && <p className="flex items-center gap-2 text-brand-700 dark:text-brand-400"><FaCheckCircle /> {L("এই ডিভাইসে পুশ নোটিফিকেশন চালু", "Push is on for this device")}</p>}
+        {push === "off" && <button type="button" className="btn btn-sm w-full border-0 bg-brand-600 text-white" onClick={enablePush}>{L("এই ডিভাইসে নোটিফিকেশন চালু করুন", "Turn on notifications for this device")}</button>}
         {push === "blocked" && <p className="text-red-600">{L("ব্রাউজারে নোটিফিকেশন ব্লক করা। ঠিকানা বারের লক আইকন → Notifications → Allow করুন।", "Notifications are blocked. Address bar lock icon → Notifications → Allow.")}</p>}
         {push === "unsupported" && <p className="text-slate-600">{L("এই ব্রাউজারে পুশ নেই। iPhone-এ Share → Add to Home Screen দিয়ে অ্যাপ হিসেবে খুলুন।", "This browser has no push. On iPhone use Share → Add to Home Screen.")}</p>}
         {push === "on" && <button type="button" className="btn btn-xs mt-2" onClick={testPush}>{L("পরীক্ষামূলক নোটিফিকেশন পাঠান", "Send test notification")}</button>}
@@ -91,6 +114,9 @@ export default function SettingsTab({ settings, reload, L }) {
       <Toggle label={L("শব্দ", "Sound")} checked={settings.sound} onChange={(v) => save({ sound: v })} />
       <Toggle label={L("ভাইব্রেশন", "Vibration")} checked={settings.vibrate} onChange={(v) => save({ vibrate: v })} />
 
+      <H icon={<FaNetworkWired />}>{L("কল সংযোগ", "Call connection")}</H>
+      <TurnTest L={L} />
+
       <H icon={<FaShieldAlt />}>{L("গোপনীয়তা", "Privacy")}</H>
       <Choice label={L("লাস্ট সিন / অনলাইন কে দেখবে", "Who sees last seen / online")} value={settings.last_seen_visibility}
         options={[["everyone", L("সবাই", "Everyone")], ["contacts", L("আমার কন্টাক্ট", "My contacts")], ["nobody", L("কেউ না", "Nobody")]]} onChange={(v) => save({ last_seen_visibility: v })} />
@@ -100,7 +126,7 @@ export default function SettingsTab({ settings, reload, L }) {
       <Toggle label={L("নাম দিয়ে খুঁজে পাওয়া যাবে", "Findable by name")} hint={L("বন্ধ করলে শুধু পুরো আইডি বা ইউজারনেম দিয়ে খোঁজা যাবে", "Off: only by full ID or username")} checked={settings.discoverable_by_name} onChange={(v) => save({ discoverable_by_name: v })} />
 
       <H icon={<FaHeadset />}>{L("সাহায্য", "Help")}</H>
-      <button type="button" className="mx-4 btn btn-sm btn-outline w-[calc(100%-2rem)] border-emerald-600 text-emerald-700" onClick={support}>{L("HAFIZUL WAQT সাপোর্টে লিখুন", "Write to HAFIZUL WAQT support")}</button>
+      <button type="button" className="mx-4 btn btn-sm btn-outline w-[calc(100%-2rem)] border-brand-600 text-brand-700" onClick={support}>{L("HAFIZUL WAQT সাপোর্টে লিখুন", "Write to HAFIZUL WAQT support")}</button>
       <p className="px-4 pt-3 text-[11px] text-slate-500">{L("মেসেজ ও ফাইল শুধু চ্যাটের সদস্যরা দেখতে পারেন। পোর্টাল থেকে লগ-আউট করলে মেসেঞ্জারও বন্ধ হয়ে যায়।", "Only chat members can see messages and files. Logging out of the portal also ends Messenger access.")}</p>
     </div>
   );

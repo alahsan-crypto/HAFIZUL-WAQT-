@@ -35,11 +35,11 @@ function GroupMembers({ conv, info, reload, L, lang }) {
   return (
     <section className="border-t border-slate-100 py-2 dark:border-slate-800">
       <div className="flex items-center px-4 py-1"><p className="flex-1 text-xs font-semibold uppercase text-slate-500">{L(`${num(info.members.length, lang)} জন সদস্য`, `${info.members.length} members`)}</p>
-        {amAdmin && <button type="button" className="btn btn-ghost btn-xs gap-1 text-emerald-700" onClick={() => setAdding((v) => !v)}><FaUserPlus /> {L("যোগ করুন", "Add")}</button>}</div>
+        {amAdmin && <button type="button" className="btn btn-ghost btn-xs gap-1 text-brand-700" onClick={() => setAdding((v) => !v)}><FaUserPlus /> {L("যোগ করুন", "Add")}</button>}</div>
       {adding && (
         <div className="space-y-2 px-4 pb-3">
           <PeoplePicker picked={picked} setPicked={setPicked} L={L} exclude={info.members.map((m) => m.user_id)} />
-          <button type="button" className="btn btn-sm w-full border-0 bg-emerald-600 text-white" disabled={!picked.length} onClick={add}>{L("যোগ করুন", "Add members")}</button>
+          <button type="button" className="btn btn-sm w-full border-0 bg-brand-600 text-white" disabled={!picked.length} onClick={add}>{L("যোগ করুন", "Add members")}</button>
         </div>
       )}
       <ul>
@@ -50,7 +50,7 @@ function GroupMembers({ conv, info, reload, L, lang }) {
               <p className="truncate text-sm font-medium">{m.user_id === user.id ? L("আপনি", "You") : (m.full_name || m.member_id)}</p>
               <p className="truncate font-mono text-[11px] text-slate-500">{prettyId(m.member_id)}</p>
             </div>
-            {m.role !== "member" && <span className="badge badge-sm border-0 bg-emerald-100 text-emerald-800">{m.role === "owner" ? L("মালিক", "Owner") : L("অ্যাডমিন", "Admin")}</span>}
+            {m.role !== "member" && <span className="badge badge-sm border-0 bg-brand-100 text-brand-800">{m.role === "owner" ? L("মালিক", "Owner") : L("অ্যাডমিন", "Admin")}</span>}
             {amAdmin && m.user_id !== user.id && m.role !== "owner" && (
               <span className="flex gap-1">
                 <button type="button" className="btn btn-ghost btn-xs btn-circle" title={m.role === "admin" ? L("অ্যাডমিন সরান", "Remove admin") : L("অ্যাডমিন করুন", "Make admin")}
@@ -99,7 +99,7 @@ function GroupSettings({ conv, info, reload, L }) {
           <textarea value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={1000} rows={2} placeholder={L("গ্রুপের বিবরণ", "Group description")}
             className="textarea textarea-bordered w-full bg-white text-sm dark:border-slate-600 dark:bg-slate-800" />
           {(title !== (info.title || "") || desc !== (info.description || "")) && (
-            <button type="button" className="btn btn-sm w-full border-0 bg-emerald-600 text-white" onClick={() => save({ title, description: desc })}>{L("সংরক্ষণ", "Save")}</button>
+            <button type="button" className="btn btn-sm w-full border-0 bg-brand-600 text-white" onClick={() => save({ title, description: desc })}>{L("সংরক্ষণ", "Save")}</button>
           )}
         </>
       ) : info.description && <p className="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{info.description}</p>}
@@ -173,7 +173,7 @@ export default function ChatInfo({ conv, info, reload, onClose, L, lang }) {
         <h3 className="mt-3 text-xl font-bold">{name}</h3>
         {!isGroup && <p className="mt-0.5 font-mono text-sm tracking-wider text-slate-600 dark:text-slate-300">{prettyId(conv.other_member_id || profile?.member_id)}</p>}
         {profile?.username && <p className="text-sm text-slate-500">@{profile.username}</p>}
-        {seen && <p className="text-xs text-emerald-600">{seen}</p>}
+        {seen && <p className="text-xs text-brand-600">{seen}</p>}
         {profile?.about && <p className="mt-2 max-w-xs text-sm text-slate-600 dark:text-slate-300">{profile.about}</p>}
         {isGroup && info && <p className="text-sm text-slate-500">{L(`গ্রুপ · ${num(info.members.length, lang)} জন সদস্য`, `Group · ${info.members.length} members`)}</p>}
         {profile?.common_groups > 0 && <p className="mt-1 text-xs text-slate-500">{L(`${num(profile.common_groups, lang)}টি কমন গ্রুপ`, `${profile.common_groups} groups in common`)}</p>}

@@ -44,10 +44,10 @@ export default function CallScreen({ active, local, peers, members, me, muted, c
 
   if (small) {
     return (
-      <div className="fixed bottom-4 end-4 z-[999] flex items-center gap-3 rounded-2xl bg-emerald-900 p-3 text-white shadow-2xl">
+      <div className="fixed bottom-4 end-4 z-[999] flex items-center gap-3 rounded-2xl bg-brand-900 p-3 text-white shadow-2xl">
         {tiles.map((t) => <Media key={t.id} stream={t.stream} className="hidden" />)}
         <button type="button" onClick={() => setSmall(false)} className="flex items-center gap-2" aria-label={L("কল বড় করুন", "Expand call")}>
-          <FaExpand /><span className="max-w-[10rem] truncate text-sm font-semibold">{title}</span><span className="text-xs text-emerald-200">{status}</span>
+          <FaExpand /><span className="max-w-[10rem] truncate text-sm font-semibold">{title}</span><span className="text-xs text-brand-200">{status}</span>
         </button>
         <button type="button" onClick={onHangup} className="btn btn-circle btn-sm border-0 bg-red-600 text-white" aria-label={L("কল শেষ", "End call")}><FaPhoneSlash /></button>
       </div>
@@ -59,7 +59,7 @@ export default function CallScreen({ active, local, peers, members, me, muted, c
     <div className="fixed inset-0 z-[999] flex flex-col bg-slate-950 text-white" role="dialog" aria-modal="true" aria-label={L("কল চলছে", "Call in progress")}>
       <header className="flex items-center gap-3 p-4">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-widest text-emerald-300">Al Ahsan Messenger · {video ? L("ভিডিও কল", "Video call") : L("ভয়েস কল", "Voice call")}</p>
+          <p className="text-[11px] uppercase tracking-widest text-brand-300">HAFIZUL WAQT Message · {video ? L("ভিডিও কল", "Video call") : L("ভয়েস কল", "Voice call")}</p>
           <h2 className="truncate text-xl font-bold">{title}</h2>
           <p className="text-sm text-slate-300" aria-live="polite">{status}{tiles.length > 1 ? ` · ${tiles.length + 1} ${L("জন", "people")}` : ""}</p>
         </div>

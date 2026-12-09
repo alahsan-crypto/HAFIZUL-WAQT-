@@ -1,0 +1,9 @@
+# docker compose up -d   (on a VPS with a public IP; open UDP/TCP 3478, TCP 5349 and 443, UDP 49160-49200)
+services:
+  coturn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ./certs:/etc/coturn/certs:ro
