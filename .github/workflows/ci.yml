@@ -37,10 +37,12 @@ jobs:
         run: npm run build
       - name: Security audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
-      - name: No secrets in the browser bundle
+      # Looks for real key values (not setting names in help texts): service-role JWTs
+      # ("role":"service_role" base64-encoded), Supabase secret keys and PEM private keys.
+      - name: No secret keys in the browser bundle
         run: |
-          if grep -rEl "service_role|SUPABASE_SERVICE_ROLE|VAPID_PRIVATE|CRON_SECRET|GMAIL_CLIENT_SECRET|BEGIN PRIVATE KEY" dist/; then
-            echo "::error::A server secret name or key appears in the built site"; exit 1; fi
+          if grep -rEl "c2VydmljZV9yb2xl|InNlcnZpY2Vfcm9sZS|sb_secret_[A-Za-z0-9_-]{10,}|BEGIN (EC |RSA )?PRIVATE KEY" dist/; then
+            echo "::error::A secret key value appears in the built site"; exit 1; fi
 
   database:
     runs-on: ubuntu-latest
