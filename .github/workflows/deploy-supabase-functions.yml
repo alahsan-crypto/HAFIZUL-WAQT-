@@ -34,4 +34,4 @@ jobs:
       - name: Deploy one-tap answer functions (public, signed links)
         run: supabase functions deploy jamaat-respond rule-action activity-action --no-verify-jwt --project-ref "$PROJECT_REF" --yes
       - name: Deploy notification functions
-        run: supabase functions deploy notification-scheduler notification-dispatcher notification-test admin-notify --project-ref "$PROJECT_REF" --yes
+        run: supabase functions deploy notification-scheduler notification-dispatcher notification-test admin-notify messenger --project-ref "$PROJECT_REF" --yes

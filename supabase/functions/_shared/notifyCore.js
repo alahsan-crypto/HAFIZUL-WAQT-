@@ -11,7 +11,7 @@ import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, ja
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60, chat_message: 24 * 60, ...HW_STALE_MINUTES };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60, chat_message: 24 * 60, chat_call: 1, ...HW_STALE_MINUTES };
 /** Test sends reach the admin whatever their own reminder switches say. */
 export const TEST_KINDS = ["test", "rule_test", "hw_test"];
 /** Rule kinds that stop once the prayer is marked as prayed. */
@@ -264,7 +264,7 @@ export function skipReason(job, { prefs, global = {}, profile, emailVerified, ja
   // HAFIZUL WAQT: answered, moved, edited, paused or deleted activities stop their reminders.
   if (String(job.kind || "").startsWith("hw_") && hwReason) return hwReason;
   // Messenger: no ring for a chat that was already read, muted or left.
-  if (job.kind === "chat_message" && chatReason) return chatReason;
+  if ((job.kind === "chat_message" || job.kind === "chat_call") && chatReason) return chatReason;
   if (!TEST_KINDS.includes(job.kind) && !(job.payload?.test && String(job.kind).startsWith("brain_"))) {
     // The central brain decides again at send time (brain switched off, quiet hours, sleep/sick mode).
     if (String(job.kind || "").startsWith("brain_") && brainReason) return brainReason;
@@ -384,7 +384,7 @@ export const INBOX_VIA = { push: "push", email: "gmail", in_app: "in_app" };
 export function inboxKey(job) {
   if (!job?.user_id) return null;
   // Chat messages live in /messages, not in the notification inbox.
-  if (job.kind === "chat_message") return null;
+  if (job.kind === "chat_message" || job.kind === "chat_call") return null;
   const p = job.payload || {};
   if (p.dedupe) return `${job.user_id}:${p.dedupe}`;
   const k = String(job.idempotency_key || "");
@@ -441,13 +441,41 @@ export function chatSkipReason(job, member) {
   return null;
 }
 
-/** Messenger push text: sender as title, newest text as body ("৩টি নতুন মেসেজ" when several). */
+/** Messenger: why a waiting incoming-call ring should not go out (answered, declined, ended). */
+export function callSkipReason(job, participant, call) {
+  if (!call || !["ringing", "active"].includes(call.status)) return "কল শেষ";
+  if (!participant || participant.status !== "ringing") return "কল ধরা/প্রত্যাখ্যান করা হয়েছে";
+  const started = job.payload?.sent_at ? new Date(job.payload.sent_at).getTime() : null;
+  if (started && Date.now() - started > 60_000) return "কল অনেক পুরনো";
+  return null;
+}
+
+/**
+ * Messenger push text: sender as title, newest text as body ("৩টি নতুন মেসেজ" when several).
+ * In a group the group name is the title and the body starts with the sender's name.
+ */
 export function renderChatMessage(payload = {}) {
   const en = payload.language === "en";
   const count = Number(payload.count) || 1;
   const name = String(payload.sender_name || payload.sender_member_id || "HAFIZUL WAQT").slice(0, 80);
+  const group = payload.group_title ? String(payload.group_title).slice(0, 80) : "";
   const more = count > 1 ? (en ? ` (${count} new messages)` : ` (${String(count).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d])}টি নতুন মেসেজ)`) : "";
-  const body = String(payload.preview || "").slice(0, 160) || (en ? "New message" : "নতুন মেসেজ");
+  const text = String(payload.preview || "").slice(0, 160) || (en ? "New message" : "নতুন মেসেজ");
+  const body = group ? `${name}: ${text}` : text;
   const link = payload.conversation_id ? `/messages/${payload.conversation_id}` : "/messages";
-  return { title: `${name}${more}`, body, link, subject: name, text: body };
+  const title = `${group || name}${more}`;
+  return { title, body, link, subject: title, text: body };
+}
+
+/** Messenger incoming call notification. */
+export function renderChatCall(payload = {}) {
+  const en = payload.language === "en";
+  const video = payload.kind === "video";
+  const name = String(payload.sender_name || "HAFIZUL WAQT").slice(0, 80);
+  const group = payload.group_title ? String(payload.group_title).slice(0, 80) : "";
+  const what = en ? (video ? "Incoming video call" : "Incoming voice call") : (video ? "ভিডিও কল আসছে" : "ভয়েস কল আসছে");
+  const title = group ? `${group} · ${what}` : `${name} · ${what}`;
+  const body = group ? (en ? `${name} started a group call` : `${name} গ্রুপ কল শুরু করেছেন`) : (en ? "Tap to answer" : "ধরতে ট্যাপ করুন");
+  const link = payload.call_id ? `/messages/call/${payload.call_id}` : "/messages";
+  return { title, body, link, subject: title, text: body };
 }
