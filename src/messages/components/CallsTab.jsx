@@ -21,7 +21,7 @@ export default function CallsTab({ onOpen, lang, L }) {
     return () => { alive = false; supabase.removeChannel(ch); };
   }, [supabase, user.id]);
 
-  if (!rows) return <div className="py-10 text-center"><span className="loading loading-dots loading-md text-emerald-600" /></div>;
+  if (!rows) return <div className="py-10 text-center"><span className="loading loading-dots loading-md text-brand-600" /></div>;
   if (!rows.length) return <p className="px-6 py-10 text-center text-sm text-slate-500">{L("এখনো কোনো কল নেই। কোনো চ্যাট খুলে উপরের ফোন বা ভিডিও আইকনে চাপুন।", "No calls yet. Open a chat and tap the phone or video icon.")}</p>;
   return (
     <ul>
@@ -35,12 +35,12 @@ export default function CallsTab({ onOpen, lang, L }) {
               <span className="min-w-0">
                 <span className={`flex items-center gap-1 truncate font-semibold ${missed ? "text-red-600" : ""}`}>{title}{c.is_group && <FaUsers className="text-xs text-slate-400" />}</span>
                 <span className="flex items-center gap-1 text-xs text-slate-500">
-                  {c.outgoing ? <FaArrowUp className="text-emerald-600" /> : <FaArrowDown className={missed ? "text-red-600" : "text-emerald-600"} />}
+                  {c.outgoing ? <FaArrowUp className="text-brand-600" /> : <FaArrowDown className={missed ? "text-red-600" : "text-brand-600"} />}
                   {c.kind === "video" ? <FaVideo /> : <FaPhoneAlt />} {callLabel(c, lang)} · {messageTime(c.started_at, lang)}
                 </span>
               </span>
             </button>
-            <button type="button" className="btn btn-ghost btn-sm btn-circle text-emerald-700" onClick={() => calls.startCall(c.conversation_id, c.kind, { title, avatar: c.avatar })}
+            <button type="button" className="btn btn-ghost btn-sm btn-circle text-brand-700" onClick={() => calls.startCall(c.conversation_id, c.kind, { title, avatar: c.avatar })}
               aria-label={c.kind === "video" ? L("ভিডিও কল", "Video call") : L("ভয়েস কল", "Voice call")}>{c.kind === "video" ? <FaVideo /> : <FaPhoneAlt />}</button>
           </li>
         );

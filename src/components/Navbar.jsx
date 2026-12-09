@@ -4,7 +4,6 @@ import { AuthContext, isAdminUser } from "../context/AuthProvider";
 import { useBranding } from "../context/BrandingContext";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { FOUNDATION_URL } from "../../shared/siteContent.js";
-import InboxBell from "../namaz/components/InboxBell";
 import MessagesButton from "../messages/MessagesButton";
 import { PRAYER_MENU, ROUTINE_MENU } from "../waqt/menu";
 
@@ -163,9 +162,8 @@ const Navbar = () => {
         <p className="normal-case text-sm font-semibold mr-3 hidden md:block text-gray-700">
           {firstName}
         </p>
-        {/* Chats (/messages) and the notification bell: right next to the profile photo, on every page. */}
+        {/* Message portal (/messages): chats, calls and the Notification Center (no separate bell). */}
         {user && user?.email && <MessagesButton />}
-        {user && user?.email && <InboxBell />}
         {user && user?.email ? (
           <div className="dropdown dropdown-end">
             <div
@@ -194,10 +192,10 @@ const Navbar = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/messages">মেসেজ</Link>
+                <Link to="/messages">Message (মেসেজ ও কল)</Link>
               </li>
               <li>
-                <Link to="/namaz/inbox">নোটিফিকেশন</Link>
+                <Link to="/messages/notifications">নোটিফিকেশন সেন্টার</Link>
               </li>
               {isAdminUser(user) && (
                 <>

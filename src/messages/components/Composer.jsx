@@ -83,10 +83,10 @@ export default function Composer({ disabled, disabledText, reply, editing, onCan
   return (
     <div className="border-t border-slate-200 bg-slate-50 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 dark:border-slate-700 dark:bg-slate-900">
       {(reply || editing) && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-xl border-s-4 border-emerald-500 bg-white px-3 py-1.5 text-sm dark:bg-slate-800">
-          {editing ? <FaPen className="text-emerald-600" /> : <FaReply className="text-emerald-600" />}
+        <div className="mb-1.5 flex items-center gap-2 rounded-xl border-s-4 border-brand-500 bg-white px-3 py-1.5 text-sm dark:bg-slate-800">
+          {editing ? <FaPen className="text-brand-600" /> : <FaReply className="text-brand-600" />}
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{editing ? L("মেসেজ এডিট করছেন", "Editing message") : `${L("উত্তর দিচ্ছেন", "Replying to")} ${reply.senderName || ""}`}</p>
+            <p className="text-xs font-semibold text-brand-700 dark:text-brand-400">{editing ? L("মেসেজ এডিট করছেন", "Editing message") : `${L("উত্তর দিচ্ছেন", "Replying to")} ${reply.senderName || ""}`}</p>
             <p className="truncate text-xs text-slate-500">{(editing || reply).preview}</p>
           </div>
           <button type="button" className="btn btn-ghost btn-xs btn-circle" onClick={() => { onCancel(); if (editing) setText(""); }} aria-label={L("বাতিল", "Cancel")}><FaTimes /></button>
@@ -97,7 +97,7 @@ export default function Composer({ disabled, disabledText, reply, editing, onCan
           <button type="button" className="btn btn-ghost btn-circle text-red-600" onClick={() => stopRec(false)} aria-label={L("বাতিল", "Discard")}><FaTrash /></button>
           <span className="flex flex-1 items-center gap-2 text-sm"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
             {L("রেকর্ড হচ্ছে", "Recording")} {formatDuration(secs, lang)}</span>
-          <button type="button" className="btn btn-circle border-0 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => stopRec(true)} aria-label={L("ভয়েস মেসেজ পাঠান", "Send voice message")}><FaPaperPlane /></button>
+          <button type="button" className="btn btn-circle border-0 bg-brand-600 text-white hover:bg-brand-700" onClick={() => stopRec(true)} aria-label={L("ভয়েস মেসেজ পাঠান", "Send voice message")}><FaPaperPlane /></button>
         </div>
       ) : (
         <form onSubmit={submit} className="flex items-end gap-1.5">
@@ -114,12 +114,12 @@ export default function Composer({ disabled, disabledText, reply, editing, onCan
           <textarea id="chat-text" ref={taRef} rows={1} value={text} maxLength={4000} onChange={(e) => change(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); submit(); } if (e.key === "Escape") onCancel(); }}
             placeholder={L("মেসেজ লিখুন…", "Type a message…")}
-            className="max-h-36 min-h-[2.6rem] flex-1 resize-none rounded-3xl border border-slate-200 bg-white px-4 py-2 text-[15px] leading-snug outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-800"
+            className="max-h-36 min-h-[2.6rem] flex-1 resize-none rounded-3xl border border-slate-200 bg-white px-4 py-2 text-[15px] leading-snug outline-none focus:border-brand-500 dark:border-slate-600 dark:bg-slate-800"
             style={{ height: `${Math.min(144, 42 + (text.split("\n").length - 1) * 20)}px` }} />
           {text.trim() || editing ? (
-            <button type="submit" className="btn btn-circle mb-0.5 border-0 bg-emerald-600 text-white hover:bg-emerald-700" aria-label={editing ? L("সংরক্ষণ", "Save") : L("পাঠান", "Send")}><FaPaperPlane /></button>
+            <button type="submit" className="btn btn-circle mb-0.5 border-0 bg-brand-600 text-white hover:bg-brand-700" aria-label={editing ? L("সংরক্ষণ", "Save") : L("পাঠান", "Send")}><FaPaperPlane /></button>
           ) : (
-            <button type="button" className="btn btn-circle mb-0.5 border-0 bg-emerald-600 text-white hover:bg-emerald-700" onClick={startRec} aria-label={L("ভয়েস মেসেজ রেকর্ড করুন", "Record voice message")}><FaMicrophone /></button>
+            <button type="button" className="btn btn-circle mb-0.5 border-0 bg-brand-600 text-white hover:bg-brand-700" onClick={startRec} aria-label={L("ভয়েস মেসেজ রেকর্ড করুন", "Record voice message")}><FaMicrophone /></button>
           )}
         </form>
       )}

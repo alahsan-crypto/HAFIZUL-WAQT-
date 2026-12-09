@@ -143,7 +143,7 @@ export default function Thread({ conv, settings, onChanged, chats, L, lang }) {
   const toBottom = () => { const el = scroller.current; if (el) { el.scrollTop = el.scrollHeight; stick.current = true; } };
   const jump = (mid) => {
     const el = document.getElementById(`msg-${mid}`);
-    if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("ring-2", "ring-emerald-400"); setTimeout(() => el.classList.remove("ring-2", "ring-emerald-400"), 1500); }
+    if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("ring-2", "ring-brand-400"); setTimeout(() => el.classList.remove("ring-2", "ring-brand-400"), 1500); }
     else toast(L("মেসেজটি অনেক পুরনো, উপরে স্ক্রল করুন", "That message is older; scroll up"));
   };
 
@@ -248,21 +248,21 @@ export default function Thread({ conv, settings, onChanged, chats, L, lang }) {
             <Avatar name={name} path={conv.avatar} online={online} verified={isSystem} />
             <span className="min-w-0">
               <span className="block truncate font-semibold">{name}</span>
-              <span className={`block truncate text-xs ${typingNames.length || online ? "text-emerald-600" : "text-slate-500"}`}>{subtitle}</span>
+              <span className={`block truncate text-xs ${typingNames.length || online ? "text-brand-600" : "text-slate-500"}`}>{subtitle}</span>
             </span>
           </button>
           {!isSystem && !conv.blocked && (
             <>
-              <button type="button" className="btn btn-ghost btn-circle btn-sm text-emerald-700 dark:text-emerald-400" onClick={() => call("video")} aria-label={L("ভিডিও কল", "Video call")} title={L("ভিডিও কল", "Video call")}><FaVideo /></button>
-              <button type="button" className="btn btn-ghost btn-circle btn-sm text-emerald-700 dark:text-emerald-400" onClick={() => call("audio")} aria-label={L("ভয়েস কল", "Voice call")} title={L("ভয়েস কল", "Voice call")}><FaPhoneAlt /></button>
+              <button type="button" className="btn btn-ghost btn-circle btn-sm text-brand-700 dark:text-brand-400" onClick={() => call("video")} aria-label={L("ভিডিও কল", "Video call")} title={L("ভিডিও কল", "Video call")}><FaVideo /></button>
+              <button type="button" className="btn btn-ghost btn-circle btn-sm text-brand-700 dark:text-brand-400" onClick={() => call("audio")} aria-label={L("ভয়েস কল", "Voice call")} title={L("ভয়েস কল", "Voice call")}><FaPhoneAlt /></button>
             </>
           )}
           <button type="button" className="btn btn-ghost btn-circle btn-sm" onClick={() => setShowInfo((v) => !v)} aria-label={L("চ্যাটের তথ্য", "Chat info")}><FaInfoCircle /></button>
         </header>
         <div ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label={L("মেসেজ", "Messages")}
           className="min-h-0 flex-1 overflow-y-auto bg-[#efeae2] px-3 py-3 dark:bg-slate-950"
-          style={{ backgroundImage: "radial-gradient(rgba(16,185,129,0.07) 1px, transparent 1px)", backgroundSize: "18px 18px" }}>
-          {!messages && <div className="py-10 text-center"><span className="loading loading-dots loading-md text-emerald-600" /></div>}
+          style={{ backgroundImage: "radial-gradient(rgba(74,144,226,0.07) 1px, transparent 1px)", backgroundSize: "18px 18px" }}>
+          {!messages && <div className="py-10 text-center"><span className="loading loading-dots loading-md text-brand-600" /></div>}
           {hasMore && <p className="py-2 text-center text-xs text-slate-500">{L("পুরনো মেসেজ লোড হচ্ছে…", "Loading older messages…")}</p>}
           {messages && !messages.length && (
             <div className="mx-auto mt-6 max-w-sm rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900 shadow-sm dark:bg-slate-800 dark:text-amber-200">

@@ -19,16 +19,16 @@ export default function JoinGroup() {
   const join = async () => { try { navigate(`/messages/${await rpc(supabase, "chat_group_join", { _code: code })}`, { replace: true }); } catch (e) { toast.error(e.message); } };
   return (
     <div className="mx-auto max-w-sm py-16 text-center">
-      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 text-3xl text-emerald-700"><FaUsers /></div>
+      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-brand-100 text-3xl text-brand-700"><FaUsers /></div>
       {err && <><p className="mt-4 font-semibold">{err}</p><Link to="/messages" className="btn btn-ghost btn-sm mt-3">{L("মেসেঞ্জারে যান", "Go to Messenger")}</Link></>}
-      {!err && !g && <span className="loading loading-dots loading-md mt-6 text-emerald-600" />}
+      {!err && !g && <span className="loading loading-dots loading-md mt-6 text-brand-600" />}
       {g && (
         <>
           <h1 className="mt-4 text-2xl font-bold">{g.title}</h1>
           <p className="text-sm text-slate-500">{L(`${num(g.member_count, lang)} জন সদস্য`, `${g.member_count} members`)}</p>
           {g.description && <p className="mt-2 text-sm">{g.description}</p>}
-          {g.is_member ? <Link to={`/messages/${g.id}`} className="btn mt-6 border-0 bg-emerald-600 text-white">{L("গ্রুপ খুলুন", "Open group")}</Link>
-            : <button type="button" className="btn mt-6 border-0 bg-emerald-600 text-white" onClick={join}>{L("গ্রুপে যোগ দিন", "Join group")}</button>}
+          {g.is_member ? <Link to={`/messages/${g.id}`} className="btn mt-6 border-0 bg-brand-600 text-white">{L("গ্রুপ খুলুন", "Open group")}</Link>
+            : <button type="button" className="btn mt-6 border-0 bg-brand-600 text-white" onClick={join}>{L("গ্রুপে যোগ দিন", "Join group")}</button>}
         </>
       )}
     </div>

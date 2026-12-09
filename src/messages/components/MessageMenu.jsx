@@ -61,7 +61,7 @@ function Forward({ m, chats, cid, onDone, L, lang }) {
         ))}
       </ul>
       <p className="text-xs text-slate-500">{L("একবারে সর্বোচ্চ ৫টি চ্যাট।", "Up to 5 chats at once.")}</p>
-      <button type="button" className="btn w-full border-0 bg-emerald-600 text-white hover:bg-emerald-700" disabled={!picked.length || busy} onClick={go}>
+      <button type="button" className="btn w-full border-0 bg-brand-600 text-white hover:bg-brand-700" disabled={!picked.length || busy} onClick={go}>
         {busy ? <span className="loading loading-spinner loading-sm" /> : L("ফরোয়ার্ড", "Forward")}
       </button>
     </div>

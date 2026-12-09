@@ -21,7 +21,12 @@ self.addEventListener("push", (event) => {
   const tellWindows = self.clients.matchAll({ type: "window", includeUncontrolled: true })
     .then((all) => all.forEach((c) => c.postMessage({ type: call ? "call-push" : chat ? "chat-push" : waqt ? "hw-push" : "namaz-push", module: data.module || "namaz", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
     .catch(() => {});
-  event.waitUntil(Promise.all([tellWindows, self.registration.showNotification(title, {
+  // Delivery receipt (signed by the server): tells the Notification Center it reached this phone.
+  const r = data.receipt;
+  const receipt = r && r.url && r.j && r.s
+    ? fetch(r.url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ j: r.j, s: r.s }), keepalive: true }).catch(() => {})
+    : Promise.resolve();
+  event.waitUntil(Promise.all([tellWindows, receipt, self.registration.showNotification(title, {
     // Brand line (and "২/৫" for repeated reminders) under the message text.
     body: [data.body || "", [data.brand, typeof data.step === "string" ? toBn(data.step) : ""].filter(Boolean).join(" · ")].filter(Boolean).join("\n"),
     icon: "/namaz-icon-192.png",
