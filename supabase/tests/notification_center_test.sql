@@ -17,9 +17,10 @@ insert into auth.users (id, email, raw_user_meta_data) values
 on conflict do nothing;
 insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000e9', 'super_admin') on conflict do nothing;
 
--- ---------- default: notifications are not copied into the official chat (no double copy) ----------
+-- ---------- default: every notification is a message from the official account (20261215000100) ----------
 do $$ begin
-  assert (select value->>'engine_delivery' from public.platform_settings where key = 'messenger') = 'off', 'copy to chat off by default';
+  assert (select value->>'engine_delivery' from public.platform_settings where key = 'messenger') = 'mirror', 'official chat delivery on by default';
+  assert (select (value->>'official_messenger_delivery')::boolean from public.platform_settings where key = 'messenger'), 'official delivery flag';
   assert (select (value->>'notification_center_migrated')::boolean from public.platform_settings where key = 'messenger'), 'migration flag';
   raise notice 'PASS default delivery mode';
 end $$;

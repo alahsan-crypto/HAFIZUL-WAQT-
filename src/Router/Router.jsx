@@ -1,9 +1,6 @@
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
-import AboutUs from "../Pages/AboutUs";
-import Contact from "../Pages/Contact";
-import Home from "../Pages/Home";
 import NotFound from "../Pages/NotFound";
 import AdminRoute from "./AdminRoute";
 import { namazRoute } from "../namaz/routes";
@@ -13,6 +10,10 @@ import { NamazProvider } from "../namaz/context/NamazContext";
 
 // The site content editor is only for the admin; load it on demand.
 const AdminSettings = lazy(() => import("../Pages/AdminSettings"));
+// Public pages (sliders, FAQ) load on demand so the portal starts faster.
+const Home = lazy(() => import("../Pages/Home"));
+const AboutUs = lazy(() => import("../Pages/AboutUs"));
+const Contact = lazy(() => import("../Pages/Contact"));
 
 const Loading = () => (
   <div className="flex min-h-[40vh] items-center justify-center">
@@ -30,9 +31,9 @@ const router = createBrowserRouter(
       element: <NamazProvider><MainLayout /></NamazProvider>,
       errorElement: <NotFound />,
       children: [
-        { path: "/", element: <Home /> },
-        { path: "about", element: <AboutUs /> },
-        { path: "contact", element: <Contact /> },
+        { path: "/", element: <Suspense fallback={<Loading />}><Home /></Suspense> },
+        { path: "about", element: <Suspense fallback={<Loading />}><AboutUs /></Suspense> },
+        { path: "contact", element: <Suspense fallback={<Loading />}><Contact /></Suspense> },
         {
           path: "admin",
           element: (

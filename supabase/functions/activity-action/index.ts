@@ -5,6 +5,7 @@
 // answer, so no login is needed and nobody can answer for someone else.
 import { adminClient, corsHeaders, json } from "../_shared/server.ts";
 import { hwActionReply, verifyActivityToken } from "../_shared/waqtCore.js";
+import { recordOfficialAnswer } from "../_shared/officialChat.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -30,5 +31,7 @@ Deno.serve(async (req) => {
   const { data: occ } = await db.from("hw_occurrences").select("id,activity_id,status").eq("id", fields.o).maybeSingle();
   const { data: act } = occ ? await db.from("hw_activities").select("title").eq("id", occ.activity_id).maybeSingle() : { data: null };
   const reply = hwActionReply(fields.a, lang, act?.title || "");
+  // Also kept in the user's chat with HAFIZUL WAQT (the answer is already saved above).
+  await recordOfficialAnswer(db, fields.u, fields.a, `hw:${fields.o}:${fields.a}`, lang, { occurrence_id: fields.o, activity: act?.title || null });
   return json({ ok: true, action: fields.a, status: occ?.status || null, ...reply });
 });

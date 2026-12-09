@@ -8,6 +8,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import { adminClient, corsHeaders, env, json } from "../_shared/server.ts";
 import { JAMAAT_RESPONSES, RESPONSE_TRACKER_STATUS, verifyJamaatToken } from "../_shared/jamaatCore.js";
 import { PRAYERS } from "../_shared/prayerCore.js";
+import { recordOfficialAnswer } from "../_shared/officialChat.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -48,5 +49,6 @@ Deno.serve(async (req) => {
       { onConflict: "user_id,prayer_date,prayer" },
     );
   }
+  await recordOfficialAnswer(db, userId, response, `jamaat:${date}:${prayer}:${response}`, "bn", { date, prayer });
   return json({ ok: true, date, prayer, response, tracked: status });
 });

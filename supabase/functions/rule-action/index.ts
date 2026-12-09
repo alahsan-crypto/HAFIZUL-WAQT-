@@ -13,6 +13,7 @@ import { adminClient, corsHeaders, enqueue, json } from "../_shared/server.ts";
 import { RESPONSE_TRACKER_STATUS } from "../_shared/jamaatCore.js";
 import { BD_TZ, DEFAULT_SNOOZE_MINUTES, followupTimes, verifyRuleToken } from "../_shared/ruleCore.js";
 import { ATT_ACTION_TO_RESPONSE } from "../_shared/attendanceCore.js";
+import { recordOfficialAnswer } from "../_shared/officialChat.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -24,6 +25,12 @@ Deno.serve(async (req) => {
   const db = adminClient();
   const now = new Date();
   const { u: userId, d: date, p: prayer, a: action } = fields;
+  // Successful answers are also kept in the user's chat with HAFIZUL WAQT (best effort, after saving).
+  // One chat reply per signed link (its expiry makes it unique): tapping the same button twice adds nothing.
+  const done = async (body: Record<string, unknown>) => {
+    await recordOfficialAnswer(db, userId, action, `rule:${date}:${prayer}:${action}:${fields.r}:${fields.e}`, "bn", { date, prayer });
+    return json(body);
+  };
 
   // হাজিরা: নামাজ পড়েছি / পড়িনি / কাজা আদায় করেছি → saved, tracker written, reply (শুকরিয়া/নসিহত) queued.
   const attResponse = (ATT_ACTION_TO_RESPONSE as Record<string, string>)[action];
@@ -38,7 +45,7 @@ Deno.serve(async (req) => {
       not_prayed: "আপনার হাজিরা \"নামাজ পড়িনি\" হিসেবে সংরক্ষিত হয়েছে। ওয়াক্ত থাকতে আদায় করে নিন; আপনার জিমেইলে একটি নসিহত পাঠানো হচ্ছে।",
       qada: "আপনার হাজিরা \"কাজা আদায় করেছি\" হিসেবে সংরক্ষিত হয়েছে। আল্লাহ কবুল করুন।",
     }[attResponse];
-    return json({ ok: true, action, response: attResponse, date, prayer, ...(data || {}), message });
+    return await done({ ok: true, action, response: attResponse, date, prayer, ...(data || {}), message });
   }
 
   if (action === "unsubscribe") {
@@ -46,7 +53,7 @@ Deno.serve(async (req) => {
     if (error) return json({ ok: false, error: "ইমেইল বন্ধ করা যায়নি, পরে আবার চেষ্টা করুন।" }, 500);
     await db.from("notification_jobs").update({ status: "cancelled", last_error: "ব্যবহারকারী ইমেইল বন্ধ করেছেন" })
       .eq("user_id", userId).eq("channel", "email").in("status", ["pending", "retry"]);
-    return json({ ok: true, action, message: "আপনার রিমাইন্ডার ইমেইল বন্ধ করা হয়েছে। চাইলে নোটিফিকেশন সেটিংস থেকে আবার চালু করতে পারবেন।" });
+    return await done({ ok: true, action, message: "আপনার রিমাইন্ডার ইমেইল বন্ধ করা হয়েছে। চাইলে নোটিফিকেশন সেটিংস থেকে আবার চালু করতে পারবেন।" });
   }
 
   if (action === "prayed") {
@@ -57,7 +64,7 @@ Deno.serve(async (req) => {
     const { data: stopped } = await db.from("notification_jobs").update({ status: "cancelled", last_error: "নামাজ পড়া হয়েছে বলে চিহ্নিত" })
       .eq("user_id", userId).in("status", ["pending", "retry"]).in("kind", ["rule_reminder", "rule_snooze", "rule_followup", "nasihat"])
       .eq("payload->>date", date).eq("payload->>prayer", prayer).or("payload->>prayer_key.is.null,payload->>prayer_key.neq.iftar").select("id");
-    return json({ ok: true, action, date, prayer, tracked: status, stopped: stopped?.length || 0, message: "আলহামদুলিল্লাহ! আপনার প্রোফাইলের ট্র্যাকারে নামাজটি পড়া হয়েছে বলে লেখা হয়েছে। এই ওয়াক্তের বাকি রিমাইন্ডার আর যাবে না।" });
+    return await done({ ok: true, action, date, prayer, tracked: status, stopped: stopped?.length || 0, message: "আলহামদুলিল্লাহ! আপনার প্রোফাইলের ট্র্যাকারে নামাজটি পড়া হয়েছে বলে লেখা হয়েছে। এই ওয়াক্তের বাকি রিমাইন্ডার আর যাবে না।" });
   }
 
   const { data: rule } = fields.r !== "-" ? await db.from("notification_rules").select("*").eq("id", fields.r).maybeSingle() : { data: null };
@@ -68,7 +75,7 @@ Deno.serve(async (req) => {
     const { data: stopped } = await db.from("notification_jobs").update({ status: "cancelled", last_error: "ইফতার করেছেন বলে চিহ্নিত" })
       .eq("user_id", userId).in("status", ["pending", "retry"]).in("kind", stopKinds)
       .eq("payload->>date", date).eq("payload->>prayer_key", rule.prayer).select("id");
-    return json({ ok: true, action, stopped: stopped?.length || 0, message: "আলহামদুলিল্লাহ! আল্লাহ আপনার রোজা ও ইফতার কবুল করুন। আজ ইফতারের বাকি মেসেজ আর যাবে না।" });
+    return await done({ ok: true, action, stopped: stopped?.length || 0, message: "আলহামদুলিল্লাহ! আল্লাহ আপনার রোজা ও ইফতার কবুল করুন। আজ ইফতারের বাকি মেসেজ আর যাবে না।" });
   }
 
   if (action === "later") {
@@ -85,7 +92,7 @@ Deno.serve(async (req) => {
     const base = last?.[0]?.payload || { prayer, prayer_key: rule.prayer, rule_type: rule.rule_type, date, timezone: BD_TZ, language: "bn" };
     const { adhan: _a, adhan_url: _u, dedupe: _d, ...rest } = base;
     if (!section?.followup_enabled) {
-      return json({ ok: true, action, queued: 0, message: "ঠিক আছে, ওয়াক্ত থাকতে পড়ে নিতে ভুলবেন না। পড়ার পর ট্র্যাকারে চিহ্ন দিন।" });
+      return await done({ ok: true, action, queued: 0, message: "ঠিক আছে, ওয়াক্ত থাকতে পড়ে নিতে ভুলবেন না। পড়ার পর ট্র্যাকারে চিহ্ন দিন।" });
     }
     // Never open-ended: without a known waqt end (old rows), stop within 90 minutes.
     const waqtEnd = base.waqt_end || new Date(now.getTime() + 90 * 60000).toISOString();
@@ -97,7 +104,7 @@ Deno.serve(async (req) => {
       payload: { ...rest, waqt_end: waqtEnd, rule_id: rule.id, version: rule.version, followup: true, step: k + 1, total: times.length, tag: `rule:${date}:${rule.prayer}` },
     })));
     const label = new Intl.NumberFormat("bn-BD").format(times.length);
-    return json({ ok: true, action, queued, message: times.length
+    return await done({ ok: true, action, queued, message: times.length
       ? `ঠিক আছে, ওয়াক্ত শেষ হওয়ার আগে আরও ${label} বার মনে করিয়ে দেব ইনশাআল্লাহ। পড়ে নিলে “পড়েছি” চাপুন।`
       : "ঠিক আছে, ওয়াক্ত প্রায় শেষ; এখনই পড়ে নিন।" });
   }
@@ -121,5 +128,5 @@ Deno.serve(async (req) => {
     payload: { ...rest, rule_id: rule.id, version: rule.version, snoozed: true, tag: `rule:${date}:${prayer}` },
   }]);
   const label = new Intl.NumberFormat("bn-BD").format(minutes);
-  return json({ ok: true, action: "snooze", minutes, at: at.toISOString(), message: `ঠিক আছে, ${label} মিনিট পরে আবার মনে করিয়ে দেব ইনশাআল্লাহ।` });
+  return await done({ ok: true, action: "snooze", minutes, at: at.toISOString(), message: `ঠিক আছে, ${label} মিনিট পরে আবার মনে করিয়ে দেব ইনশাআল্লাহ।` });
 });

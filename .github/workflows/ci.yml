@@ -1,0 +1,106 @@
+# Checks every pull request and every push to main. Nothing is deployed from here.
+#   web      - lint, unit tests, production build, dependency audit (production packages)
+#   database - every migration applied twice on Postgres 17 (default and strict grants) + RLS,
+#              engine, Messenger and official-account tests
+#   edge     - TypeScript check of every Supabase Edge Function (Deno)
+#   android  - compiles the Android app (debug build, no signing secrets needed)
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-fund
+      - name: Lint
+        run: npx eslint . --max-warnings 50
+      - name: Unit tests
+        run: npx vitest run
+      - name: Production build
+        run: npm run build
+      - name: Security audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+      - name: No secrets in the browser bundle
+        run: |
+          if grep -rEl "service_role|SUPABASE_SERVICE_ROLE|VAPID_PRIVATE|CRON_SECRET|GMAIL_CLIENT_SECRET|BEGIN PRIVATE KEY" dist/; then
+            echo "::error::A server secret name or key appears in the built site"; exit 1; fi
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Postgres client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client > /dev/null
+      - name: Migrations + database tests
+        run: bash supabase/tests/run_db_tests.sh
+
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Edge Functions
+        working-directory: supabase/functions
+        run: |
+          status=0
+          for f in */index.ts; do
+            echo "::group::$f"; deno check --config deno.json "$f" || status=1; echo "::endgroup::"
+          done
+          exit $status
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Android SDK
+        run: |
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile (debug)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

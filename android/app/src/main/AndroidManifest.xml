@@ -13,6 +13,7 @@
     </queries>
 
     <application
+        android:name=".HwApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -61,6 +62,21 @@
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" />
 
+        <!-- Notification sounds: one Android channel per kind of message (prayer, routine, official,
+             personal messages, calls, alerts). Opened from the portal's Settings link. -->
+        <activity
+            android:name=".NotificationSoundsActivity"
+            android:exported="true"
+            android:label="@string/soundsTitle"
+            android:theme="@android:style/Theme.DeviceDefault.Light">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hafizulwaqt" android:host="notification-sounds" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"
             android:configChanges="orientation|screenSize"
@@ -76,7 +92,7 @@
 
         <!-- Notification delegation: Web Push from the portal appears as this app's notifications. -->
         <service
-            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
+            android:name=".HwDelegationService"
             android:enabled="true"
             android:exported="true">
             <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/ic_notification" />
