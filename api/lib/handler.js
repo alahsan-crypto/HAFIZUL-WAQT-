@@ -178,6 +178,17 @@ export async function handleApiRequest(req, res) {
       return send({ configured: Boolean(supabaseUrl && supabaseAnonKey), supabaseUrl, supabaseAnonKey });
     }
 
+    // Android app (Trusted Web Activity) ownership proof, served at /.well-known/assetlinks.json.
+    // ANDROID_CERT_SHA256 (optional, comma separated) overrides the APK signing fingerprint below;
+    // a mismatch does not break the app, Android then shows a small address bar at the top.
+    if (action === "assetlinks" && method === "GET") {
+      const pkg = (process.env.ANDROID_PACKAGE || "org.alahsan.hafizulwaqt").trim();
+      // Default: fingerprint of the release key used by the "Android APK" workflow (public, not a secret).
+      const prints = (process.env.ANDROID_CERT_SHA256 || "F5:A9:78:D9:87:C2:CC:D3:CE:E6:C8:02:9A:09:76:83:FC:40:AC:C8:A9:E7:3C:E8:F0:AE:CD:BC:88:73:53:24").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x));
+      const body = prints.length ? [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: pkg, sha256_cert_fingerprints: prints } }] : [];
+      return send(body, 200, { "Cache-Control": "public, max-age=300" });
+    }
+
     if (action === "public-settings" && method === "GET") {
       const data = useSupabase ? await dbGetSetting("settings") : null;
       return send(sanitizeSiteSettings(data), 200, NO_CACHE);

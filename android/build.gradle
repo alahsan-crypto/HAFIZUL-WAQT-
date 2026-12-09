@@ -1,0 +1,6 @@
+// HAFIZUL WAQT Android app: a Trusted Web Activity (TWA) around https://hafizul-waqt.vercel.app.
+// The whole portal (prayers, routine, Message portal, calls) runs inside the app, and Web Push
+// is delegated to Android notifications, so they arrive while the app is in the background or closed.
+plugins {
+    id "com.android.application" version "8.5.2" apply false
+}

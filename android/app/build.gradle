@@ -1,0 +1,60 @@
+plugins { id "com.android.application" }
+
+// Host and start page of the web portal (override with -PtwaHost=... for staging).
+def twaHost = project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
+def startPath = project.findProperty("twaStartPath") ?: "/namaz?source=android"
+// versionCode / versionName come from CI (GitHub run number / tag); local builds use 1 / 1.0.0.
+def vCode = (project.findProperty("versionCode") ?: System.getenv("APP_VERSION_CODE") ?: "1").toString().toInteger()
+def vName = (project.findProperty("versionName") ?: System.getenv("APP_VERSION_NAME") ?: "1.0.0").toString()
+
+android {
+    namespace "org.alahsan.hafizulwaqt"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "org.alahsan.hafizulwaqt"
+        minSdk 23
+        targetSdk 35
+        versionCode vCode
+        versionName vName
+        manifestPlaceholders = [
+            hostName        : twaHost,
+            defaultUrl      : "https://${twaHost}${startPath}",
+            launcherName    : "HAFIZUL WAQT",
+        ]
+        // Digital Asset Links: this app may open https://<host> full screen (verified by /.well-known/assetlinks.json).
+        resValue "string", "assetStatements", "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twaHost}\\\"}}]"
+        resValue "string", "providerAuthority", "org.alahsan.hafizulwaqt.fileprovider"
+    }
+
+    signingConfigs {
+        release {
+            // Release key from CI secrets (ANDROID_KEYSTORE_BASE64 etc.); never committed.
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            signingConfig = (ks && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { resValues true }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+    implementation "androidx.core:core:1.13.1"
+}

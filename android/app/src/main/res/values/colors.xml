@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- HAFIZUL WAQT brand (shared/brand.js): blue #4A90E2, dark blue #1E5FAF, white. -->
+    <color name="brand">#4A90E2</color>
+    <color name="brandDark">#1E5FAF</color>
+    <color name="white">#FFFFFF</color>
+</resources>
