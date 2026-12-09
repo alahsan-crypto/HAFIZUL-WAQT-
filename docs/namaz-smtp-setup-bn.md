@@ -7,7 +7,7 @@
 3. Supabase Dashboard → আপনার প্রজেক্ট → **Authentication → Emails → SMTP Settings** → **Enable Custom SMTP** চালু করুন।
 4. পূরণ করুন:
    - Sender email: আপনার Gmail ঠিকানা (যেমন GMAIL_SENDER-এ যেটা আছে)
-   - Sender name: `আল আহসান নামাজ পোর্টাল`
+   - Sender name: `HAFIZUL WAQT`
    - Host: `smtp.gmail.com`
    - Port: `465`
    - Username: একই Gmail ঠিকানা
@@ -16,8 +16,8 @@
 5. **Save** চাপুন।
 6. **Authentication → Rate Limits** → "Rate limit for sending emails" অন্তত `30` প্রতি ঘণ্টা করুন।
 7. **Authentication → URL Configuration**:
-   - Site URL: `https://alahsanonation-nu.vercel.app`
-   - Redirect URLs-এ যোগ করুন: `https://alahsanonation-nu.vercel.app/**`
+   - Site URL: `https://hafizul-waqt.vercel.app`
+   - Redirect URLs-এ যোগ করুন: `https://hafizul-waqt.vercel.app/**`
 8. (ঐচ্ছিক) **Authentication → Emails → Templates**-এ "Confirm signup" ও "Reset password" টেমপ্লেটের লেখা বাংলায় করুন।
 9. পরীক্ষা: নতুন একটি ইমেইল দিয়ে রেজিস্টার করুন অথবা "পাসওয়ার্ড ভুলে গেছি" চাপুন। Inbox ও Spam দুটোই দেখুন।
 

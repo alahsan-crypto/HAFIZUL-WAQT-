@@ -1,6 +1,6 @@
-# Al Ahsan Namaz Portal — setup, deployment and test report
+# HAFIZUL WAQT — setup, deployment and test report
 
-The whole site is now the Al-Ahsan Namaz Portal (the old donation system was removed in
+The whole site is now the HAFIZUL WAQT (the old donation system was removed in
 Dec 2026; old donation addresses redirect to the portal). The portal pages live under
 **`/namaz`**, the public site (`/`, `/about`, `/contact`) and the content admin (`/admin`)
 sit around it. Two colours only: brand blue and white (light/dark).

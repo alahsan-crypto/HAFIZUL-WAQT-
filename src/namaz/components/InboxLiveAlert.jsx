@@ -55,9 +55,9 @@ const InboxLiveAlert = () => {
       try {
         if (!("Notification" in window) || Notification.permission !== "granted") return;
         if (await currentSubscription()) return;
-        const reg = await navigator.serviceWorker?.getRegistration("/namaz");
+        const reg = await navigator.serviceWorker?.getRegistration("/");
         const opts = { body: row.body || "", icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png", tag: `inbox-${row.id}`, data: { url: `/namaz/inbox/${row.id}` }, silent: false };
-        if (reg) await reg.showNotification(row.title || "Al Ahsan", opts); else new Notification(row.title || "Al Ahsan", opts);
+        if (reg) await reg.showNotification(row.title || "HAFIZUL WAQT", opts); else new Notification(row.title || "HAFIZUL WAQT", opts);
       } catch { /* ignore */ }
     };
     const ch = supabase.channel(`inbox-live-${user.id}`)

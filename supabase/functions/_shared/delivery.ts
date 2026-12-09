@@ -1,7 +1,7 @@
 // Delivery: claims due jobs and sends them through in-app / email (Gmail) / Web Push.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import webpush from "npm:web-push@3.6.7";
-import { INBOX_VIA, PRAYED_STOPS_KINDS, inboxActions, inboxKey, inboxMeta, processJob } from "./notifyCore.js";
+import { INBOX_VIA, PRAYED_STOPS_KINDS, chatSkipReason, inboxActions, inboxKey, inboxMeta, processJob, renderChatMessage } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
 import { RULE_KINDS, dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions, sectionEnabled } from "./ruleCore.js";
 import { gmailConfigured, sendGmail } from "./gmail.ts";
@@ -133,6 +133,16 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     if (act && act.user_id !== job.user_id) return "activity belongs to another user";
     return hwSkipReason(job, { activity: act, occurrence: hwOcc.get(p.occurrence_id) || null, hasFeedback: hwFb.has(p.occurrence_id) });
   };
+  // Messenger: the recipient's membership (read up to / muted) for each waiting chat ring.
+  const chatJobs = jobs.filter((j) => j.kind === "chat_message" && j.payload?.conversation_id);
+  const chatMembers = new Map<string, any>();
+  if (chatJobs.length) {
+    const { data: rows } = await db.from("chat_members").select("conversation_id,user_id,last_read_at,muted")
+      .in("conversation_id", [...new Set(chatJobs.map((j) => j.payload.conversation_id))]);
+    for (const r of rows || []) chatMembers.set(`${(r as any).conversation_id}|${(r as any).user_id}`, r);
+  }
+  const chatReason = (job: Job) => job.kind === "chat_message"
+    ? chatSkipReason(job, chatMembers.get(`${job.payload?.conversation_id}|${job.user_id}`) || null) : null;
   const activityActionFn = `${(Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "")}/functions/v1/activity-action`;
   const ruleFor = (job: Job) => job.kind === "rule_test" ? (job.payload?.rule_snapshot || null) : (rulesById.get(job.payload?.rule_id) || null);
   // Gmail daily limit (Bangladesh day): emails already sent today.
@@ -283,6 +293,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     return msg;
   };
   const render = async (job: Job) => {
+    if (job.kind === "chat_message") return renderChatMessage(job.payload || {});
     if (HW_KINDS.includes(job.kind)) return await renderHw(job);
     if (BRAIN_KINDS.includes(job.kind)) return await renderBrain(job);
     if (job.kind === "attendance") {
@@ -409,6 +420,9 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
           vibrate: job.payload?.adhan ? [800, 300, 800, 300, 800, 300, 1200] : brainLoud ? [400, 200, 400, 200, 700] : [300, 150, 300],
           actions: msg.brainPush.actions, respond_url: ruleActionFn, respond_map: msg.brainPush.respond,
         }
+        : job.kind === "chat_message"
+        // One notification per chat (newer messages replace it), opening the conversation.
+        ? { title: msg.title, body: msg.body, url: msg.link, tag: `chat:${job.payload?.conversation_id || job.id}`, module: "chat", vibrate: [200, 100, 200] }
         : job.kind === "brain_report"
         ? { title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.dedupe || job.idempotency_key, brand: brand.siteName || "" }
         : job.kind === "attendance" && msg.att
@@ -444,7 +458,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       let anyOk = false, allGone = true;
       for (const s of devices) {
         try {
-          const r = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 1800, urgency: "high" });
+          const r = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: job.kind === "chat_message" ? 86400 : 1800, urgency: "high" });
           anyOk = true; allGone = false;
           logs.push({ status: "sent", provider: "webpush", provider_status: r.statusCode, provider_response: { device: s.device_label } });
           await db.from("push_subscriptions").update({ last_success_at: new Date().toISOString(), failure_count: 0 }).eq("id", s.id);
@@ -493,6 +507,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         attended: (job.kind === "attendance" || BRAIN_KINDS.includes(job.kind)) && attended.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`),
         brainReason: brainReason(job),
         hwReason: hwReason(job),
+        chatReason: chatReason(job),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);

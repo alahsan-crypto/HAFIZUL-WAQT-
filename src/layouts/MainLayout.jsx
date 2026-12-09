@@ -6,7 +6,7 @@ import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
 import InboxLiveAlert from "../namaz/components/InboxLiveAlert";
 import { useNamaz } from "../namaz/context/NamazContext";
-import { currentSubscription, pushSupported, registerServiceWorker, subscribePush } from "../namaz/lib/push";
+import { currentSubscription, pushSupported, pushWasMoved, registerServiceWorker, subscribePush } from "../namaz/lib/push";
 
 const MainLayout = () => {
   const { pathname } = useLocation();
@@ -14,11 +14,12 @@ const MainLayout = () => {
 
   // Installable PWA + keep this device's push subscription fresh on every page, so
   // messages ring and pop up even when the site is closed (browsers rotate subscriptions).
+  // Also repairs devices subscribed with an old VAPID key or on the old /namaz worker.
   useEffect(() => {
     if (!pushSupported()) return;
     registerServiceWorker().then(async () => {
       if (!user || !supabase || Notification.permission !== "granted") return;
-      if (await currentSubscription()) await subscribePush(supabase, user.id);
+      if ((await currentSubscription()) || pushWasMoved()) await subscribePush(supabase, user.id);
     }).catch(() => {});
   }, [user, supabase]);
 

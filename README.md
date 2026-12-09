@@ -1,11 +1,11 @@
-# আল-আহসান নামাজ পোর্টাল (Al-Ahsan Namaz Portal)
+# HAFIZUL WAQT (হাফিজুল ওয়াক্ত)
 
-**লাইভ সাইট:** https://alahsanonation-nu.vercel.app
+**লাইভ সাইট:** https://hafizul-waqt.vercel.app
 **ফাউন্ডেশনের মূল সাইট:** https://alahsanfoundation.site (মেনুর “আমাদের ফাউন্ডেশন” এখানে নিয়ে যায়)
 
-আল আহসান ফাউন্ডেশন বাংলাদেশ-এর একটি ইসলামিক ওয়েব অ্যাপ: প্রতিদিনের ৫ ওয়াক্ত নামাজের সঠিক সময়, মসজিদভিত্তিক জামাতের ক্যালেন্ডার, ব্যক্তিগত নামাজ ট্র্যাকার, সাপ্তাহিক/মাসিক রিপোর্ট, এবং পুশ/ইমেইল রিমাইন্ডার। আগের অনুদান (donation/campaign) ব্যবস্থা পুরোপুরি সরানো হয়েছে; পুরোনো ঠিকানাগুলো (`/donate`, `/campaigns`, `/login` …) নিজে থেকেই নামাজ পোর্টালে চলে যায়।
+আল আহসান ফাউন্ডেশন বাংলাদেশ-এর একটি ইসলামিক ওয়েব অ্যাপ: প্রতিদিনের ৫ ওয়াক্ত নামাজের সঠিক সময়, মসজিদভিত্তিক জামাতের ক্যালেন্ডার, ব্যক্তিগত নামাজ ট্র্যাকার, সাপ্তাহিক/মাসিক রিপোর্ট, এবং পুশ/ইমেইল রিমাইন্ডার। আগের অনুদান (donation/campaign) ব্যবস্থা পুরোপুরি সরানো হয়েছে; পুরোনো ঠিকানাগুলো (`/donate`, `/campaigns`, `/login` …) নিজে থেকেই HAFIZUL WAQT-এ চলে যায়।
 
-> পুরোনো ঠিকানা `https://alahsanonation-yg9f.vercel.app` আর চালু নেই। কোডে কোথাও সেটি নেই; সব লিংক এখন `https://alahsanonation-nu.vercel.app` ব্যবহার করে (`shared/siteContent.js` → `SITE_URL`)।
+> পুরোনো ঠিকানা `https://alahsanonation-yg9f.vercel.app` আর চালু নেই। কোডে কোথাও সেটি নেই; সব লিংক এখন `https://hafizul-waqt.vercel.app` ব্যবহার করে (`shared/siteContent.js` → `SITE_URL`)।
 
 ---
 
@@ -28,7 +28,7 @@
 ### সবার জন্য (লগইন ছাড়া)
 | ঠিকানা | কী আছে |
 |---|---|
-| `/` | হোম: হিরো স্লাইডার (ফাউন্ডেশনের নাম + “আল-আহসান নামাজ পোর্টাল”), পরিচিতি ও মসজিদের ছবি, বৈশিষ্ট্য, বিভাগসমূহ, অভিজ্ঞতা, FAQ |
+| `/` | হোম: হিরো স্লাইডার (ফাউন্ডেশনের নাম + “HAFIZUL WAQT”), পরিচিতি ও মসজিদের ছবি, বৈশিষ্ট্য, বিভাগসমূহ, অভিজ্ঞতা, FAQ |
 | `/namaz` | আজকের ৫ ওয়াক্ত, পরের নামাজের কাউন্টডাউন, হিজরি তারিখ, সাহরি/ইফতার |
 | `/namaz/calendar` | মাসিক সময়সূচি (প্রিন্ট করা যায়) |
 | `/namaz/jamaat` | মসজিদভিত্তিক জামাতের মাসিক ক্যালেন্ডার |
@@ -48,7 +48,7 @@
 | ঠিকানা | কী আছে |
 |---|---|
 | `/admin` | **সাইটের লেখা ও ছবি**: নাম, থিম রং, হিরো স্লাইড, পরিচিতি ও ছবি, মেনুর লেখা, নির্বাহী কমিটি (যোগ/মুছা/ছবি), রিভিউ ও FAQ (যোগ/মুছা), যোগাযোগ ও সোশ্যাল লিংক, **যোগাযোগের বার্তা (ইনবক্স)** |
-| `/namaz/admin/*` | **নামাজ পোর্টাল কনসোল**: ওয়াক্ত, মসজিদ ও জামাত ক্যালেন্ডার, হাজিরা, নোটিফিকেশন ইঞ্জিন, ঘোষণা, রমজান, ব্যবহারকারী, রিপোর্ট |
+| `/namaz/admin/*` | **HAFIZUL WAQT কনসোল**: ওয়াক্ত, মসজিদ ও জামাত ক্যালেন্ডার, হাজিরা, নোটিফিকেশন ইঞ্জিন, ঘোষণা, রমজান, ব্যবহারকারী, রিপোর্ট |
 
 ---
 
@@ -71,14 +71,14 @@ src/
   components/             Navbar, Footer, BannerSlider, About, HowItWorks, TestimonialSlider, Faqs
   components/admin/       ContactMessages (যোগাযোগের বার্তার ইনবক্স)
   context/                AuthProvider (Supabase লগইন), BrandingContext (সাইটের লেখা)
-  namaz/                  নামাজ পোর্টালের পেজ, অ্যাডমিন, লাইব্রেরি, টেস্ট
+  namaz/                  HAFIZUL WAQT-এর পেজ, অ্যাডমিন, লাইব্রেরি, টেস্ট
   Router/                 রাউট ও পুরোনো ঠিকানার রিডাইরেক্ট
 supabase/
   migrations/             ডাটাবেস মাইগ্রেশন (ক্রম অনুযায়ী চালাতে হবে)
   functions/              Edge Functions (নোটিফিকেশন, ইমেইল, এক-ট্যাপ উত্তর)
   tests/                  RLS/ডাটাবেস টেস্ট
   schema.sql              পুরোনো (legacy) site_settings টেবিল; নতুন ইনস্টলে প্রথমে একবার চালান
-docs/                     বিস্তারিত গাইড (নামাজ পোর্টাল, SMTP, অ্যাডমিন)
+docs/                     বিস্তারিত গাইড (HAFIZUL WAQT, SMTP, অ্যাডমিন)
 ```
 
 ---
@@ -135,7 +135,7 @@ Edge Functions-এর গোপন মান (Gmail, VAPID, CRON ইত্যা
 
 ### সহজ উপায় (GitHub Actions, ফোন থেকেও চলে)
 1. রিপোজিটরির **Settings → Secrets and variables → Actions**-এ দুটি secret যোগ করুন: `SUPABASE_ACCESS_TOKEN` (supabase.com → Account → Access Tokens) এবং `SUPABASE_PROJECT_REF`।
-2. **Actions → “Setup Namaz backend” → Run workflow** চালান। `site_url` হিসেবে `https://alahsanonation-nu.vercel.app` দিন।
+2. **Actions → “Setup HAFIZUL WAQT backend” → Run workflow** চালান। `site_url` হিসেবে `https://hafizul-waqt.vercel.app` দিন।
    এটি সব মাইগ্রেশন চালায়, প্রয়োজনীয় গোপন মান তৈরি করে, এবং আবার চালালেও ক্ষতি নেই।
 3. **Actions → “Deploy Supabase functions”** চালিয়ে Edge Functions ডিপ্লয় করুন।
 
@@ -143,8 +143,8 @@ Edge Functions-এর গোপন মান (Gmail, VAPID, CRON ইত্যা
 1. Supabase-এ নতুন প্রজেক্ট খুলুন।
 2. SQL Editor-এ প্রথমে `supabase/schema.sql` (একবার, শুধু নতুন প্রজেক্টে), তারপর `supabase/migrations/` ফোল্ডারের সব ফাইল **নামের ক্রমে** চালান। অথবা Supabase CLI দিয়ে: `supabase link --project-ref <ref>` তারপর `supabase db push`।
 3. **Authentication → URL Configuration:**
-   - Site URL: `https://alahsanonation-nu.vercel.app`
-   - Redirect URLs: `https://alahsanonation-nu.vercel.app/**` এবং লোকালে কাজ করলে `http://localhost:5173/**`
+   - Site URL: `https://hafizul-waqt.vercel.app`
+   - Redirect URLs: `https://hafizul-waqt.vercel.app/**` এবং লোকালে কাজ করলে `http://localhost:5173/**`
 4. **Authentication → Providers → Google** চালু করুন (Google Cloud Console-এ OAuth client তৈরি করে)।
 
 ### এই সংস্করণের নতুন মাইগ্রেশন (লাইভ ডাটাবেসে অবশ্যই চালাতে হবে)
@@ -170,7 +170,7 @@ Edge Functions-এর গোপন মান (Gmail, VAPID, CRON ইত্যা
 ## ৬. অ্যাডমিন: কে, কোথায়, কীভাবে
 
 - অ্যাডমিন হলেন ডাটাবেসের **super admin** (Gmail অ্যাকাউন্ট)। কে super admin তা মাইগ্রেশন `20261203001000_namaz_super_admin_only_gmail.sql` ঠিক করে; Vercel-এ `SUPER_ADMIN_EMAIL` দিলে সেই ইমেইলও সাইটের লেখা সংরক্ষণ করতে পারে।
-- `/namaz/login`-এ Google দিয়ে লগইন করুন → উপরের ডানে নিজের ছবিতে চাপুন → **সাইট অ্যাডমিন** (`/admin`) বা **নামাজ পোর্টাল অ্যাডমিন** (`/namaz/admin`)।
+- `/namaz/login`-এ Google দিয়ে লগইন করুন → উপরের ডানে নিজের ছবিতে চাপুন → **সাইট অ্যাডমিন** (`/admin`) বা **HAFIZUL WAQT অ্যাডমিন** (`/namaz/admin`)।
 - `/admin`-এ যেকোনো ট্যাবে পরিবর্তন করে **সংরক্ষণ করুন** চাপুন। সংরক্ষণ সফল হলে সার্ভার যা জমা রেখেছে ঠিক সেটাই ফর্মে ফিরে আসে, আর সব দর্শক সাথে সাথে দেখতে পান। ব্যর্থ হলে আসল কারণ (যেমন সেশন শেষ, অনুমতি নেই, ডাটাবেস কনফিগার নেই) লেখা দেখায়।
 - ছবি: লিংক (https://…) দিন অথবা আপলোড করুন। আপলোড করা ছবি ব্রাউজারেই ছোট করা হয় (সর্বোচ্চ ১৬০০px), যাতে সংরক্ষণ দ্রুত হয়। অনেক বড় বা অনেকগুলো ছবি হলে লিংক ব্যবহার করা ভালো।
 - “যোগাযোগের বার্তা” ট্যাবে পাঠানো বার্তা দেখুন, পঠিত/অপঠিত করুন, ইমেইলে উত্তর দিন, মুছুন।
@@ -217,7 +217,20 @@ PGHOST=/tmp PGPORT=5432 PGUSER=postgres npm run test:db
 
 ## ১০. আরও ডকুমেন্টেশন
 
-- [`docs/NAMAZ_PORTAL.md`](docs/NAMAZ_PORTAL.md): নামাজ পোর্টালের আর্কিটেকচার, নোটিফিকেশন ইঞ্জিন, Edge Functions, ক্রন
+- [`docs/NAMAZ_PORTAL.md`](docs/NAMAZ_PORTAL.md): HAFIZUL WAQT-এর আর্কিটেকচার, নোটিফিকেশন ইঞ্জিন, Edge Functions, ক্রন
 - [`docs/namaz-admin-waqt-bn.md`](docs/namaz-admin-waqt-bn.md): ওয়াক্তভিত্তিক অ্যাডমিন গাইড
 - [`docs/namaz-smtp-setup-bn.md`](docs/namaz-smtp-setup-bn.md): Gmail/SMTP দিয়ে ইমেইল পাঠানো
 - [`SUPABASE_SETUP.md`](SUPABASE_SETUP.md): সংক্ষিপ্ত Supabase চেকলিস্ট
+
+---
+
+## মেসেজ (HAFIZUL WAQT Messenger) — `/messages`
+
+- প্রত্যেক ব্যবহারকারীর একটা স্থায়ী **HAFIZUL WAQT আইডি** আছে (`HW-000123`)। পুরোনো `AA-000123` আইডিগুলো একই নম্বরে `HW-` হয়ে গেছে; কেউ পুরোনো আইডি বা শুধু নম্বর লিখলেও সঠিক মানুষ পাওয়া যায়।
+- `/messages`-এ কারো আইডি লিখে WhatsApp-এর মতো চ্যাট করা যায়। নিজের আইডি কপি/শেয়ার করা যায়; `https://hafizul-waqt.vercel.app/messages?to=HW-000123` লিংক খুললে সরাসরি সেই চ্যাট খোলে।
+- মেসেজ সার্ভারে (Supabase) জমা থাকে, সাথে সাথে দেখায় (Realtime), আর অ্যাপ বন্ধ থাকলে Web Push যায় (`notification_jobs`, kind `chat_message`)। একটা চ্যাটের কয়েকটা মেসেজ একটা নোটিফিকেশনে আসে; পড়া হয়ে গেলে বা মিউট করলে আর বাজে না।
+- পড়া হয়েছে (✓✓), মেসেজ মুছে ফেলা, মিউট, ব্লক, আর মিনিটে ৩০টার বেশি মেসেজ না (স্প্যাম ঠেকাতে)।
+- নিরাপত্তা: শুধু চ্যাটের সদস্যরাই মেসেজ পড়তে পারে (RLS); লেখা হয় শুধু `chat_*` ফাংশন দিয়ে। আইডি দিয়ে খুঁজলে শুধু নাম ও আইডি দেখায়, ইমেইল কখনো না।
+- পুরো সাইট এখন একটাই ইনস্টলযোগ্য অ্যাপ (PWA scope `/`): নামাজ, রুটিন আর মেসেজ। পুরোনো `/namaz` service worker নিজে থেকেই সরে যায় এবং ডিভাইস নতুন করে সাবস্ক্রাইব হয়।
+- Do Not Disturb বা Battery saver ফোনের নিয়ন্ত্রণে; ওয়েবসাইট সেগুলো এড়াতে পারে না। তাই মেসেজ কখনো হারায় না: অ্যাপ খুললেই সব দেখা যায়, আর `/messages` পেজে ফোনের সেটিংস ঠিক করার নির্দেশনা আছে।
+- টেস্ট: `supabase/tests/chat_test.sql` (`bash supabase/tests/run_db_tests.sh`)।

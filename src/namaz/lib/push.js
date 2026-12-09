@@ -1,7 +1,13 @@
 // Browser push (Web Push + service worker) helpers.
 // Public half of the Web Push (VAPID) key pair; not a secret. VITE_VAPID_PUBLIC_KEY overrides it.
-export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || "BLrP4REFBmkiZRAC16STt246s4BXtoSwcknn3llSTUjvbZN94QOyOtv55YXvWtHN866QATFIClrxtzQeHcfyb20";
+// It must be the same key as the VAPID_PUBLIC_KEY secret in Supabase, otherwise every push fails
+// with 403 "VAPID credentials ... do not correspond". The fallback is the live HAFIZUL WAQT key.
+export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || "BIYk7XWn30E2eJBVR3cqj9sTG1yPxhYvKPTTMOId6Eiv7HsIfeVrvaMdt7KHd918jnpE1cTWf8wX7bYnsjnLmSY";
 export const SW_URL = "/namaz-sw.js";
+// The whole site is one installable app (prayer, routine, messages), so the worker covers "/".
+export const SW_SCOPE = "/";
+const OLD_SCOPE_PATH = "/namaz";
+let movedFromOldScope = false;
 
 export const pushSupported = () =>
   typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -13,15 +19,39 @@ export function urlBase64ToUint8Array(base64String) {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
 }
 
+/** True once: this device had push on the old /namaz worker, which was just retired. */
+export const pushWasMoved = () => movedFromOldScope;
+
 export async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return null;
-  return navigator.serviceWorker.register(SW_URL, { scope: "/namaz" });
+  const reg = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
+  // Earlier versions installed the worker for /namaz only. Retire it (and its push
+  // subscription) so a message never rings twice; the caller subscribes again on "/".
+  try {
+    for (const r of await navigator.serviceWorker.getRegistrations()) {
+      if (r === reg || !new URL(r.scope).pathname.startsWith(OLD_SCOPE_PATH)) continue;
+      const old = await r.pushManager.getSubscription().catch(() => null);
+      if (old) { movedFromOldScope = true; await old.unsubscribe().catch(() => {}); }
+      await r.unregister().catch(() => {});
+    }
+  } catch { /* getRegistrations not available: nothing to move */ }
+  return reg;
 }
 
 export async function currentSubscription() {
   if (!pushSupported()) return null;
-  const reg = await navigator.serviceWorker.getRegistration("/namaz");
-  return reg ? reg.pushManager.getSubscription() : null;
+  const reg = await navigator.serviceWorker.getRegistration(SW_SCOPE);
+  if (!reg || new URL(reg.scope).pathname !== SW_SCOPE) return null;
+  return reg.pushManager.getSubscription();
+}
+
+/** Was this subscription made with the current VAPID key? (Unknown counts as yes.) */
+export function sameServerKey(sub, key = VAPID_PUBLIC_KEY) {
+  const have = sub?.options?.applicationServerKey;
+  if (!have || !key) return true;
+  const a = new Uint8Array(have);
+  const b = urlBase64ToUint8Array(key);
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 function deviceLabel() {
@@ -40,8 +70,12 @@ export async function subscribePush(supabase, userId) {
   const reg = await registerServiceWorker();
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
+  // Made with an older key: the push service would reject every message (403). Replace it.
+  let staleEndpoint = null;
+  if (sub && !sameServerKey(sub)) { staleEndpoint = sub.endpoint; await sub.unsubscribe().catch(() => {}); sub = null; }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
   const json = sub.toJSON();
+  if (staleEndpoint && staleEndpoint !== json.endpoint) await supabase.from("push_subscriptions").delete().eq("endpoint", staleEndpoint);
   const { error } = await supabase.from("push_subscriptions").upsert({
     user_id: userId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth,
     user_agent: navigator.userAgent.slice(0, 300), device_label: deviceLabel(), is_active: true, failure_count: 0,
@@ -55,4 +89,25 @@ export async function unsubscribePush(supabase) {
   if (!sub) return;
   await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
   await sub.unsubscribe();
+}
+
+// ---- Install as an app (PWA) ----
+// Chrome/Edge/Android fire "beforeinstallprompt" once, early; keep it so any page can offer "Install".
+let deferredInstall = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (e) => { deferredInstall = e; window.dispatchEvent(new Event("hw-install-ready")); });
+  window.addEventListener("appinstalled", () => { deferredInstall = null; window.dispatchEvent(new Event("hw-install-ready")); });
+}
+export const canInstall = () => Boolean(deferredInstall);
+export const isStandalone = () =>
+  typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true);
+export const isIos = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+export async function promptInstall() {
+  if (!deferredInstall) return false;
+  const e = deferredInstall;
+  deferredInstall = null;
+  e.prompt();
+  const choice = await e.userChoice.catch(() => null);
+  window.dispatchEvent(new Event("hw-install-ready"));
+  return choice?.outcome === "accepted";
 }

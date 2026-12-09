@@ -22,7 +22,7 @@ const blank = (prayer = "dhuhr") => ({
   prayer, timing: "jamaat", fixed_time: "", offset_minutes: 20, repeat_count: 1, repeat_interval_minutes: 15,
   weekdays: [0, 1, 2, 3, 4, 5, 6], channels: ["push", "email"], is_active: true,
   title: "হাজিরা: {{prayer}} নামাজ",
-  body: "আসসালামু আলাইকুম, আমি নামাজ পোর্টাল থেকে বলছি। আজকের {{prayer}} জামাত ({{time}}) হয়ে গেছে। আপনি কি নামাজ পড়েছেন? নিচে উত্তর দিন।",
+  body: "আসসালামু আলাইকুম, আমি HAFIZUL WAQT থেকে বলছি। আজকের {{prayer}} জামাত ({{time}}) হয়ে গেছে। আপনি কি নামাজ পড়েছেন? নিচে উত্তর দিন।",
   email_subject: "হাজিরা: আজকের {{prayer}} নামাজ পড়েছেন?",
 });
 

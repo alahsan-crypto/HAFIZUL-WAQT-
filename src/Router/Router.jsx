@@ -8,6 +8,7 @@ import NotFound from "../Pages/NotFound";
 import AdminRoute from "./AdminRoute";
 import { namazRoute } from "../namaz/routes";
 import { routineRoute } from "../waqt/routes";
+import { messagesRoute } from "../messages/routes";
 import { NamazProvider } from "../namaz/context/NamazContext";
 
 // The site content editor is only for the admin; load it on demand.
@@ -57,6 +58,7 @@ const router = createBrowserRouter(
         redirect("qibla", "/namaz/jamaat"),
         namazRoute,
         routineRoute,
+        messagesRoute,
         redirect("app", "/routine"),
         redirect("app/*", "/routine"),
         { path: "*", element: <NotFound embedded /> },

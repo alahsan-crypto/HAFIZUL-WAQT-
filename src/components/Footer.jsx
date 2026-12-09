@@ -29,7 +29,7 @@ const Footer = () => {
 
         {/* Navigation Links */}
         <div className="space-y-3">
-          <p className="text-base font-bold text-white uppercase tracking-wider">{contact.quickLinksTitle || "নামাজ পোর্টাল"}</p>
+          <p className="text-base font-bold text-white uppercase tracking-wider">{contact.quickLinksTitle || "HAFIZUL WAQT"}</p>
           <ul className="space-y-2 flex flex-col text-sm text-gray-100">
             <li><NavLink to="/namaz" className="hover:underline">আজকের নামাজের সময়</NavLink></li>
             <li><NavLink to="/namaz/calendar" className="hover:underline">মাসিক নামাজের ক্যালেন্ডার</NavLink></li>

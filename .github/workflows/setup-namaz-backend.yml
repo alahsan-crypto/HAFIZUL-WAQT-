@@ -1,5 +1,5 @@
 # One-click backend setup for HAFIZUL WAQT (24-hour schedule engine + prayer module), runnable from a phone:
-# Actions → "Setup Namaz backend" → Run workflow.
+# Actions → "Setup HAFIZUL WAQT backend" → Run workflow.
 # Applies the database migrations, creates the cron/link/push secrets that are
 # still missing (values are generated here and never printed), and fills the
 # Vault entries the cron jobs need. Safe to run again.

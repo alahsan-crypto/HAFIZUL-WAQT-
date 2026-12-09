@@ -5,6 +5,7 @@ import { useBranding } from "../context/BrandingContext";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { FOUNDATION_URL } from "../../shared/siteContent.js";
 import InboxBell from "../namaz/components/InboxBell";
+import MessagesButton from "../messages/MessagesButton";
 import { PRAYER_MENU, ROUTINE_MENU } from "../waqt/menu";
 
 const Navbar = () => {
@@ -46,6 +47,11 @@ const Navbar = () => {
       <li>
         <NavLink to="/" end className={({ isActive }) => (isActive ? activeStyle : "")}>
           {settings.navHomeText || "হোম"}
+        </NavLink>
+      </li>
+      <li>
+        <NavLink to="/messages" className={({ isActive }) => (isActive ? activeStyle : "")}>
+          {settings.navMessagesText || "মেসেজ"}
         </NavLink>
       </li>
     </>
@@ -157,7 +163,8 @@ const Navbar = () => {
         <p className="normal-case text-sm font-semibold mr-3 hidden md:block text-gray-700">
           {firstName}
         </p>
-        {/* Message bell: right next to the profile photo, on every page. */}
+        {/* Chats (/messages) and the notification bell: right next to the profile photo, on every page. */}
+        {user && user?.email && <MessagesButton />}
         {user && user?.email && <InboxBell />}
         {user && user?.email ? (
           <div className="dropdown dropdown-end">
@@ -187,12 +194,15 @@ const Navbar = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/namaz/inbox">ইনবক্স</Link>
+                <Link to="/messages">মেসেজ</Link>
+              </li>
+              <li>
+                <Link to="/namaz/inbox">নোটিফিকেশন</Link>
               </li>
               {isAdminUser(user) && (
                 <>
                   <li><Link to="/admin">সাইট অ্যাডমিন</Link></li>
-                  <li><Link to="/namaz/admin">নামাজ পোর্টাল অ্যাডমিন</Link></li>
+                  <li><Link to="/namaz/admin">HAFIZUL WAQT অ্যাডমিন</Link></li>
                 </>
               )}
               <li className="border-t border-gray-100 mt-1 pt-1">

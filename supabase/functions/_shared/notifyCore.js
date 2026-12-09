@@ -11,7 +11,7 @@ import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, ja
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60, ...HW_STALE_MINUTES };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60, chat_message: 24 * 60, ...HW_STALE_MINUTES };
 /** Test sends reach the admin whatever their own reminder switches say. */
 export const TEST_KINDS = ["test", "rule_test", "hw_test"];
 /** Rule kinds that stop once the prayer is marked as prayed. */
@@ -256,13 +256,15 @@ export function planAnnouncementJobs(announcement, users, global = {}, now = new
 }
 
 /** Reason to skip a claimed job at send time, or null to send it. */
-export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, schedule = null, attended = false, brainReason = null, hwReason = null, now = new Date() }) {
+export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, schedule = null, attended = false, brainReason = null, hwReason = null, chatReason = null, now = new Date() }) {
   if (global.paused) return "notifications paused by administrator";
   if (profile && profile.is_active === false) return "user deactivated";
   if (!prefs) return "no preferences";
   if (prefs.admin_paused) return "user paused by administrator";
   // HAFIZUL WAQT: answered, moved, edited, paused or deleted activities stop their reminders.
   if (String(job.kind || "").startsWith("hw_") && hwReason) return hwReason;
+  // Messenger: no ring for a chat that was already read, muted or left.
+  if (job.kind === "chat_message" && chatReason) return chatReason;
   if (!TEST_KINDS.includes(job.kind) && !(job.payload?.test && String(job.kind).startsWith("brain_"))) {
     // The central brain decides again at send time (brain switched off, quiet hours, sleep/sick mode).
     if (String(job.kind || "").startsWith("brain_") && brainReason) return brainReason;
@@ -381,6 +383,8 @@ export const INBOX_VIA = { push: "push", email: "gmail", in_app: "in_app" };
  */
 export function inboxKey(job) {
   if (!job?.user_id) return null;
+  // Chat messages live in /messages, not in the notification inbox.
+  if (job.kind === "chat_message") return null;
   const p = job.payload || {};
   if (p.dedupe) return `${job.user_id}:${p.dedupe}`;
   const k = String(job.idempotency_key || "");
@@ -426,4 +430,24 @@ export function inboxActions(list = [], siteUrl = "") {
     out.push({ label, url: url.slice(0, 2000), ...(a.kind ? { kind: String(a.kind) } : {}) });
   }
   return out;
+}
+
+/** Messenger: why a waiting chat ring should not go out (read, muted, no longer a member). */
+export function chatSkipReason(job, member) {
+  if (!member) return "চ্যাটের সদস্য নন";
+  if (member.muted) return "চ্যাট মিউট করা";
+  const sent = job.payload?.sent_at ? new Date(job.payload.sent_at).getTime() : null;
+  if (sent && member.last_read_at && new Date(member.last_read_at).getTime() >= sent) return "মেসেজ পড়া হয়েছে";
+  return null;
+}
+
+/** Messenger push text: sender as title, newest text as body ("৩টি নতুন মেসেজ" when several). */
+export function renderChatMessage(payload = {}) {
+  const en = payload.language === "en";
+  const count = Number(payload.count) || 1;
+  const name = String(payload.sender_name || payload.sender_member_id || "HAFIZUL WAQT").slice(0, 80);
+  const more = count > 1 ? (en ? ` (${count} new messages)` : ` (${String(count).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d])}টি নতুন মেসেজ)`) : "";
+  const body = String(payload.preview || "").slice(0, 160) || (en ? "New message" : "নতুন মেসেজ");
+  const link = payload.conversation_id ? `/messages/${payload.conversation_id}` : "/messages";
+  return { title: `${name}${more}`, body, link, subject: name, text: body };
 }

@@ -124,7 +124,7 @@ const PrayerAlert = () => {
     if (!alert.forced && "Notification" in window && Notification.permission === "granted") {
       currentSubscription().then(async (sub) => {
         if (sub) return; // the server push already reaches this device
-        const reg = await navigator.serviceWorker?.getRegistration("/namaz");
+        const reg = await navigator.serviceWorker?.getRegistration("/");
         reg?.showNotification(title(alert), {
           body: body(alert), icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png",
           tag: `jamaat:${today}:${alert.prayer}`, renotify: true, requireInteraction: true,

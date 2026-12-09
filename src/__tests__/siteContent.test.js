@@ -3,7 +3,7 @@ import { DEFAULT_BRANDING, FOUNDATION_URL, SITE_URL, sanitizeSiteSettings } from
 
 describe("site content sanitizer", () => {
   it("uses the live site and the foundation website", () => {
-    expect(SITE_URL).toBe("https://alahsanonation-nu.vercel.app");
+    expect(SITE_URL).toBe("https://hafizul-waqt.vercel.app");
     expect(FOUNDATION_URL).toBe("https://alahsanfoundation.site");
   });
 
