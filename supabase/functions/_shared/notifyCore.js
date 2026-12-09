@@ -293,7 +293,9 @@ export function skipReason(job, { prefs, global = {}, profile, emailVerified, ja
     if (job.kind === "nasihat" && prayed) return "prayer already marked as done";
     if (job.channel === "email" && job.kind !== "welcome" && (!prefs.email_enabled || !prefs.email_consent_at)) return "email disabled or no consent";
     if (job.channel === "push" && (!prefs.push_enabled || !prefs.push_consent_at)) return "push disabled or no consent";
-    if (job.channel === "in_app" && !prefs.in_app_enabled) return "in-app disabled";
+    // Reminders with the per-reminder "Messenger" switch on (and AI calls) always reach the user's
+    // chat with the official HAFIZUL WAQT account, whatever the general inbox switch says.
+    if (job.channel === "in_app" && !prefs.in_app_enabled && !job.payload?.messenger && job.kind !== "hw_call") return "in-app disabled";
   }
   if (job.channel === "email" && !emailVerified) return "email not verified";
   if (global[job.channel] === false) return `${job.channel} channel disabled by administrator`;
@@ -385,6 +387,8 @@ export function inboxKey(job) {
   if (!job?.user_id) return null;
   // Chat messages live in /messages, not in the notification inbox.
   if (job.kind === "chat_message" || job.kind === "chat_call") return null;
+  // AI voice calls write their own notices (ringing / missed / summary) into the official chat.
+  if (job.kind === "hw_call") return null;
   const p = job.payload || {};
   if (p.dedupe) return `${job.user_id}:${p.dedupe}`;
   const k = String(job.idempotency_key || "");

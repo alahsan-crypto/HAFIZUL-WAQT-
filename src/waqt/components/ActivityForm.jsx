@@ -2,7 +2,8 @@
 // Create / edit one activity: what, when, how often, how to remind, what to ask.
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { FaArrowDown, FaArrowUp, FaBell, FaClock, FaPlus, FaQuestionCircle, FaRedo, FaTrash } from "react-icons/fa";
+import { nativeCallSync } from "../../aicall/api";
+import { FaArrowDown, FaArrowUp, FaBell, FaClock, FaPhone, FaPlus, FaQuestionCircle, FaRedo, FaTrash } from "react-icons/fa";
 import {
   CATEGORIES, PRIORITIES, QUESTION_PRESETS, QUESTION_TYPES, REPEATS, WEEKDAYS, beforeOffsets, durationBetween, endTime,
   fmtClock, fmtDuration, normalizeQuestions, numL, reminderPlan, repeatsOn, addDays, validateActivity, localDate, endsNextDay,
@@ -110,6 +111,8 @@ export default function ActivityForm({ initial, onSave, onCancel, onDelete, savi
     e.preventDefault();
     if (Object.keys(errors).length) { setShowErr(true); toast.error(Object.values(errors)[0]); return; }
     onSave({ ...f, questions: normalizeQuestions(f.questions) });
+    // Android app with native calls: pick up the (changed) AI call right away.
+    if (f.voice_call || initial?.voice_call) setTimeout(nativeCallSync, 2500);
   };
   const E = (k) => (showErr ? errors[k] : null);
   const kindLabel = { hw_before: L("আগাম রিমাইন্ডার", "Advance reminder"), hw_start: L("শুরু — হাজিরা", "Start — check-in"), hw_start_followup: L("শুরু না হলে আবার", "Follow-up if not started"), hw_end: L("শেষ — রিপোর্ট চাওয়া", "End — report request"), hw_end_followup: L("রিপোর্ট না দিলে আবার", "Report follow-up") };
@@ -239,6 +242,14 @@ export default function ActivityForm({ initial, onSave, onCancel, onDelete, savi
         <div className="grid gap-x-6 sm:grid-cols-2">
           <Toggle checked={f.sound} onChange={(v) => set({ sound: v })} label={L("শব্দ", "Sound")} description={L("ডিভাইস অনুমতি দিলে", "Where the device allows")} />
           <Toggle checked={f.vibrate} onChange={(v) => set({ vibrate: v })} label={L("ভাইব্রেশন", "Vibration")} description={L("অ্যান্ড্রয়েডে", "On Android")} />
+        </div>
+        <div className="grid gap-x-6 rounded-xl border border-brand-100 bg-brand-50/40 p-3 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800/40">
+          <Toggle checked={f.messenger_enabled !== false} onChange={(v) => set({ messenger_enabled: v })}
+            label={L("মেসেঞ্জার নোটিফিকেশন", "Messenger notifications")}
+            description={L("প্রতিটি রিমাইন্ডার HAFIZUL WAQT (09000000000) চ্যাটে মেসেজ হিসেবে আসবে", "Every reminder arrives as a message from HAFIZUL WAQT (09000000000)")} />
+          <Toggle checked={f.voice_call === true} onChange={(v) => set({ voice_call: v })}
+            label={<span className="inline-flex items-center gap-1"><FaPhone className="text-primary" />{L("AI ইন্টারঅ্যাকটিভ ভয়েস কল", "AI interactive voice call")}</span>}
+            description={L("শুরুর ১ মিনিট আগে AI কল করবে; কথা বলে উত্তর দিন (ডিফল্ট: বন্ধ)", "The AI calls 1 minute before the start; answer by voice (default: off)")} />
         </div>
       </Section>
 

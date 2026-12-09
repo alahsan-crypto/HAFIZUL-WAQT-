@@ -14,6 +14,8 @@ const AdminSettings = lazy(() => import("../Pages/AdminSettings"));
 const Home = lazy(() => import("../Pages/Home"));
 const AboutUs = lazy(() => import("../Pages/AboutUs"));
 const Contact = lazy(() => import("../Pages/Contact"));
+// HAFIZUL WAQT AI voice call screen (opened by the incoming-call watcher or the call notification).
+const AiCallScreen = lazy(() => import("../aicall/AiCallScreen"));
 
 const Loading = () => (
   <div className="flex min-h-[40vh] items-center justify-center">
@@ -60,6 +62,7 @@ const router = createBrowserRouter(
         namazRoute,
         routineRoute,
         messagesRoute,
+        { path: "call/ai/:id", element: <Suspense fallback={<Loading />}><AiCallScreen /></Suspense> },
         redirect("app", "/routine"),
         redirect("app/*", "/routine"),
         { path: "*", element: <NotFound embedded /> },

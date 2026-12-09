@@ -3,4 +3,5 @@
 // is delegated to Android notifications, so they arrive while the app is in the background or closed.
 plugins {
     id "com.android.application" version "8.5.2" apply false
+    id "org.jetbrains.kotlin.android" version "1.9.24" apply false
 }
