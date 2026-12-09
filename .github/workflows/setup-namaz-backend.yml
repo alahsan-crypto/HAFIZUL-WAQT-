@@ -43,6 +43,8 @@ jobs:
         env:
           SITE_URL_IN: ${{ inputs.site_url }}
           VAPID_SUBJECT_IN: ${{ inputs.vapid_subject }}
+          METERED_DOMAIN: ${{ secrets.METERED_DOMAIN }}
+          METERED_API_KEY: ${{ secrets.METERED_API_KEY }}
         run: |
           set -euo pipefail
           curl -sS --fail-with-body "$API/secrets" -H "Authorization: Bearer $TOKEN" | jq -r '.[].name' > /tmp/have.txt
@@ -54,6 +56,12 @@ jobs:
           echo "CRON=$CRON" >> "$GITHUB_ENV"
           has JAMAAT_ACTION_SECRET || { J=$(openssl rand -hex 32); echo "::add-mask::$J"; add JAMAAT_ACTION_SECRET "$J"; }
           has SITE_URL || add SITE_URL "${SITE_URL_IN%/}"
+          # Secure Notification API key (server-to-server). Generated once, never printed;
+          # rotate it in Supabase → Edge Functions → Secrets and give the new value to the calling server.
+          has NOTIFY_API_SECRET || { NK=$(openssl rand -hex 32); echo "::add-mask::$NK"; add NOTIFY_API_SECRET "$NK"; }
+          # Optional free TURN relay (Metered Open Relay) for calls: copied from GitHub secrets when present.
+          if [ -n "${METERED_DOMAIN:-}" ]; then add METERED_DOMAIN "$METERED_DOMAIN"; fi
+          if [ -n "${METERED_API_KEY:-}" ]; then echo "::add-mask::$METERED_API_KEY"; add METERED_API_KEY "$METERED_API_KEY"; fi
           if ! has VAPID_PRIVATE_KEY; then
             npx --yes web-push generate-vapid-keys --json > /tmp/vapid.json
             PRIV=$(jq -r .privateKey /tmp/vapid.json); PUB=$(jq -r .publicKey /tmp/vapid.json)

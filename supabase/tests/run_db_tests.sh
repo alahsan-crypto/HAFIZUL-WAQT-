@@ -37,4 +37,5 @@ for mode in default strict; do
   run_suite "$mode" supabase/tests/hw_engine_test.sql
   run_suite "$mode" supabase/tests/chat_test.sql
   run_suite "$mode" supabase/tests/messenger_test.sql
+  run_suite "$mode" supabase/tests/notification_center_test.sql
 done

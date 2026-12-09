@@ -30,3 +30,12 @@ verify_jwt = false
 # Al Ahsan Messenger: TURN/STUN servers for calls and instant chat/call push (signed-in users).
 [functions.messenger]
 verify_jwt = true
+
+# Secure Notification API (server-to-server): authenticates with the x-notify-key header
+# (NOTIFY_API_SECRET), not a user JWT.
+[functions.notify-api]
+verify_jwt = false
+
+# Push delivery receipts from the service worker: public, every receipt is HMAC-signed per job.
+[functions.push-receipt]
+verify_jwt = false
