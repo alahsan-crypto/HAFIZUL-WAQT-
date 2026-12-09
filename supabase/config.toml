@@ -39,3 +39,8 @@ verify_jwt = false
 # Push delivery receipts from the service worker: public, every receipt is HMAC-signed per job.
 [functions.push-receipt]
 verify_jwt = false
+
+# HAFIZUL WAQT AI voice calls: signed-in users (JWT checked inside) and linked Android phones
+# (device id + secret, stored hashed), so the gateway JWT check is off.
+[functions.voice-call]
+verify_jwt = false

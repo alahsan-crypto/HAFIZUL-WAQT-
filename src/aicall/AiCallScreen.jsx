@@ -1,0 +1,197 @@
+/* eslint-disable react/prop-types */
+// HAFIZUL WAQT AI interactive voice call screen (/call/ai/:id).
+// Opened by the incoming-call watcher (portal open), by the call push (?answer=1 / ?decline=1),
+// or from the official chat. Answer -> real two-way voice conversation with the AI (Gemini Live).
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FaMicrophone, FaMicrophoneSlash, FaPhone, FaPhoneSlash, FaRobot } from "react-icons/fa";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNamazOptional } from "../namaz/context/NamazContext";
+import { startRingtone } from "../messages/calls/rtc";
+import { voiceCall } from "./api";
+import { LiveCall } from "./liveCall";
+
+const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+export default function AiCallScreen() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const ctx = useNamazOptional();
+  const supabase = ctx?.supabase;
+  const user = ctx?.user;
+  const en = ctx?.lang === "en";
+  const L = useCallback((bn, e) => (en ? e : bn), [en]);
+  const [call, setCall] = useState(null);
+  const [phase, setPhase] = useState("loading"); // loading | ringing | connecting | talking | saving | ended | over | error
+  const [error, setError] = useState("");
+  const [transcript, setTranscript] = useState([]);
+  const [muted, setMuted] = useState(false);
+  const [secs, setSecs] = useState(0);
+  const [result, setResult] = useState(null);
+  const live = useRef(null);
+  const ring = useRef(null);
+  const started = useRef(false);
+
+  const stopRing = () => { ring.current?.(); ring.current = null; };
+
+  const load = useCallback(async () => {
+    const r = await voiceCall(supabase, "status", { call_id: id });
+    if (!r.ok) { setError(r.error || "not found"); setPhase("error"); return null; }
+    setCall(r.call);
+    return r.call;
+  }, [supabase, id]);
+
+  const finish = useCallback(async ({ reason, outcome, transcript: tr }) => {
+    setPhase("saving");
+    const r = await voiceCall(supabase, "finish", { call_id: id, reason, outcome, transcript: tr });
+    setResult(r?.ok ? r.call : null);
+    const fresh = await load();
+    if (fresh) setResult(fresh);
+    setPhase("ended");
+  }, [supabase, id, load]);
+
+  const answer = useCallback(async () => {
+    if (started.current) return;
+    started.current = true;
+    stopRing();
+    setPhase("connecting");
+    const r = await voiceCall(supabase, "answer", { call_id: id });
+    if (!r.ok) { setError(r.error || L("কল ধরা যায়নি", "Could not answer")); setPhase("error"); await load(); return; }
+    const lc = new LiveCall({
+      session: r.session, maxSeconds: r.max_seconds || 300,
+      onState: (s) => { if (s === "talking") setPhase("talking"); },
+      onTranscript: (t) => setTranscript(t),
+      onFinish: finish,
+    });
+    live.current = lc;
+    try {
+      await lc.start();
+    } catch (e) {
+      lc.closed = true;
+      for (const t of lc.stream?.getTracks() || []) t.stop();
+      const msg = e?.name === "NotAllowedError" ? L("মাইক্রোফোনের অনুমতি দিন, তারপর আবার চেষ্টা করুন।", "Allow the microphone and try again.") : (e?.message || String(e));
+      await voiceCall(supabase, "fail", { call_id: id, error: msg });
+      setError(msg); setPhase("error");
+    }
+  }, [supabase, id, L, finish, load]);
+
+  const decline = useCallback(async () => {
+    stopRing();
+    await voiceCall(supabase, "decline", { call_id: id });
+    await load();
+    setPhase("over");
+  }, [supabase, id, load]);
+
+  // First load: ringing -> show Answer/Decline (or act on the notification button).
+  useEffect(() => {
+    if (!supabase || !user || !id) return;
+    let alive = true;
+    (async () => {
+      const c = await load();
+      if (!alive || !c) return;
+      if (c.status === "ringing") {
+        if (params.get("decline") === "1") { decline(); return; }
+        if (params.get("answer") === "1") { answer(); return; }
+        setPhase("ringing");
+        ring.current = startRingtone();
+      } else {
+        setResult(c);
+        setPhase("over");
+      }
+    })();
+    return () => { alive = false; stopRing(); };
+  }, [supabase, user, id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ringing ends after 60 s (the server marks it missed).
+  useEffect(() => {
+    if (phase !== "ringing" || !call?.ring_expires_at) return;
+    const left = new Date(call.ring_expires_at).getTime() - Date.now();
+    const t = setTimeout(async () => { stopRing(); await load(); setPhase("over"); }, Math.max(0, left) + 1500);
+    return () => clearTimeout(t);
+  }, [phase, call?.ring_expires_at, load]);
+
+  useEffect(() => {
+    if (phase !== "talking") return;
+    const t = setInterval(() => setSecs((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  useEffect(() => () => { live.current?.hangup("page closed"); }, []);
+
+  const statusText = {
+    completed: L("কল শেষ হয়েছে", "Call finished"), declined: L("কলটি কেটে দেওয়া হয়েছে", "Call declined"),
+    missed: L("মিসড কল", "Missed call"), cancelled: L("কলটি আর প্রয়োজন নেই", "Call no longer needed"),
+    expired: L("সময় পেরিয়ে গেছে", "Call time has passed"), failed: L("কল সংযোগ করা যায়নি", "Call could not connect"),
+    scheduled: L("কলটি এখনো আসেনি", "This call has not started yet"), answered: L("অন্য ডিভাইসে কথা চলছে", "Answered on another device"),
+  };
+  const shown = result || call;
+
+  if (!user) return <div className="p-10 text-center">{L("আগে লগইন করুন।", "Please sign in first.")}</div>;
+  return (
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur" role="dialog" aria-modal="true" aria-label={L("AI ভয়েস কল", "AI voice call")}>
+      <div className="flex max-h-full w-full max-w-sm flex-col rounded-3xl bg-gradient-to-b from-brand-800 to-brand-950 p-6 text-center text-white shadow-2xl">
+        <p className="text-xs uppercase tracking-widest text-brand-200">{L("অফিসিয়াল সিস্টেম অ্যাকাউন্ট", "Official system account")}</p>
+        <div className="mt-5 flex justify-center">
+          <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-white/10 text-4xl">
+            {(phase === "ringing" || phase === "talking") && <span className="absolute inset-0 animate-ping rounded-full bg-brand-400/30" />}
+            <FaRobot />
+          </span>
+        </div>
+        <h2 className="mt-4 text-2xl font-bold">HAFIZUL WAQT</h2>
+        <p className="font-mono text-sm text-brand-200">09000000000</p>
+        {shown?.title && <p className="mt-2 text-brand-50">{shown.title}</p>}
+
+        {phase === "loading" && <p className="mt-6 text-brand-100">{L("লোড হচ্ছে…", "Loading…")}</p>}
+        {phase === "ringing" && (
+          <>
+            <p className="mt-2 text-brand-100">{L("AI ভয়েস কল আসছে — কাজ ১ মিনিট পর শুরু", "AI voice call — your task starts in 1 minute")}</p>
+            <div className="mt-8 flex items-center justify-around">
+              <button type="button" onClick={decline} className="flex flex-col items-center gap-2" aria-label={L("কেটে দিন", "Decline")}>
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-2xl shadow-lg hover:bg-red-500"><FaPhoneSlash /></span>
+                <span className="text-sm">{L("কেটে দিন", "Decline")}</span>
+              </button>
+              <button type="button" onClick={answer} autoFocus className="flex flex-col items-center gap-2" aria-label={L("ধরুন", "Answer")}>
+                <span className="flex h-16 w-16 animate-bounce items-center justify-center rounded-full bg-green-500 text-2xl shadow-lg hover:bg-green-400"><FaPhone /></span>
+                <span className="text-sm">{L("ধরুন", "Answer")}</span>
+              </button>
+            </div>
+          </>
+        )}
+        {phase === "connecting" && <p className="mt-6 text-brand-100">{L("সংযোগ হচ্ছে…", "Connecting…")}</p>}
+        {phase === "talking" && (
+          <>
+            <p className="mt-2 font-mono text-brand-100">{fmt(secs)}</p>
+            <div className="mt-4 max-h-48 overflow-y-auto rounded-xl bg-black/20 p-3 text-left text-sm" aria-live="polite">
+              {transcript.length === 0 && <p className="text-brand-200">{L("AI কথা বলছে…", "The AI is speaking…")}</p>}
+              {transcript.slice(-8).map((t, i) => (
+                <p key={i} className={t.role === "user" ? "text-right text-green-200" : "text-brand-50"}>{t.text}</p>
+              ))}
+            </div>
+            <div className="mt-6 flex items-center justify-around">
+              <button type="button" onClick={() => { const m = !muted; setMuted(m); live.current?.setMuted(m); }} className="flex flex-col items-center gap-2" aria-pressed={muted}>
+                <span className={`flex h-14 w-14 items-center justify-center rounded-full text-xl ${muted ? "bg-white text-brand-900" : "bg-white/15"}`}>{muted ? <FaMicrophoneSlash /> : <FaMicrophone />}</span>
+                <span className="text-xs">{muted ? L("মাইক বন্ধ", "Muted") : L("মাইক", "Mic")}</span>
+              </button>
+              <button type="button" onClick={() => live.current?.hangup("user ended")} className="flex flex-col items-center gap-2" aria-label={L("কল শেষ করুন", "End call")}>
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-2xl shadow-lg hover:bg-red-500"><FaPhoneSlash /></span>
+                <span className="text-sm">{L("শেষ করুন", "End")}</span>
+              </button>
+            </div>
+          </>
+        )}
+        {phase === "saving" && <p className="mt-6 text-brand-100">{L("কথোপকথন সংরক্ষণ হচ্ছে…", "Saving the conversation…")}</p>}
+        {(phase === "ended" || phase === "over" || phase === "error") && (
+          <>
+            <p className="mt-4 font-semibold">{phase === "error" ? L("সমস্যা হয়েছে", "Something went wrong") : statusText[shown?.status] || L("কল শেষ", "Call ended")}</p>
+            {error && <p className="mt-2 text-sm text-red-200">{error}</p>}
+            {shown?.summary && <p className="mt-3 rounded-xl bg-black/20 p-3 text-left text-sm">{shown.summary}</p>}
+            <div className="mt-6 flex justify-center gap-3">
+              <Link to="/messages" className="rounded-full bg-white/15 px-4 py-2 text-sm hover:bg-white/25">{L("HAFIZUL WAQT চ্যাট", "HAFIZUL WAQT chat")}</Link>
+              <button type="button" onClick={() => navigate("/routine")} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-brand-900">{L("ঠিক আছে", "OK")}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

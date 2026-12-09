@@ -34,6 +34,6 @@ jobs:
       - name: Deploy one-tap answer functions (public, signed links)
         run: supabase functions deploy jamaat-respond rule-action activity-action --no-verify-jwt --project-ref "$PROJECT_REF" --yes
       - name: Deploy Secure Notification API and push receipts (own authentication)
-        run: supabase functions deploy notify-api push-receipt --no-verify-jwt --project-ref "$PROJECT_REF" --yes
+        run: supabase functions deploy notify-api push-receipt voice-call --no-verify-jwt --project-ref "$PROJECT_REF" --yes
       - name: Deploy notification functions
         run: supabase functions deploy notification-scheduler notification-dispatcher notification-test admin-notify messenger --project-ref "$PROJECT_REF" --yes

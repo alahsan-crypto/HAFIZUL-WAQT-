@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { useWaqt } from "../context/WaqtContext";
 import { useL } from "../lib/useL";
 import { Button, Card, Field, PageHeader, Toggle, inputCls, usePageTitle } from "../components/kit";
+import AiCallSettings from "../../aicall/AiCallSettings";
 
 const TIMEZONES = (() => {
   try { return Intl.supportedValuesOf("timeZone"); } catch { return ["Asia/Dhaka", "Asia/Kolkata", "Asia/Karachi", "Asia/Riyadh", "Asia/Dubai", "Europe/London", "America/New_York", "UTC"]; }
@@ -57,6 +58,7 @@ export default function Settings() {
     <div className="space-y-5">
       <PageHeader icon={<FaCog />} title={L("রুটিনের সেটিংস", "Routine settings")} />
       <DayPrefs />
+      <AiCallSettings />
       <p className="text-sm text-gray-600 dark:text-slate-300">{L("নাম, ভাষা ও পাসওয়ার্ড বদলাতে ", "To change your name, language or password, open ")}<Link to="/namaz/profile" className="font-medium text-primary hover:underline">{L("প্রোফাইল", "Profile")}</Link>{L(" খুলুন।", ".")}</p>
     </div>
   );

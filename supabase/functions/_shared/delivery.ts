@@ -11,7 +11,7 @@ import { healthLog, platformSettings } from "./server.ts";
 import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrainMessage, renderReportMessage, streaks } from "./brainCore.js";
 import { emailVerifiedMap } from "./scheduler.ts";
 import { makeReceipt } from "./receipt.js";
-import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderWaqtMessage, summarizeDay } from "./waqtCore.js";
+import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay } from "./waqtCore.js";
 
 type Job = Record<string, any>;
 
@@ -325,6 +325,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     return msg;
   };
   const render = async (job: Job) => {
+    if (job.kind === "hw_call") return renderAiCall(job.payload || {});
     if (job.kind === "chat_message") return renderChatMessage(job.payload || {});
     if (job.kind === "chat_call") return renderChatCall(job.payload || {});
     if (HW_KINDS.includes(job.kind)) return await renderHw(job);
@@ -532,6 +533,54 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       return anyOk ? { ok: true, provider: "webpush", logs } : { ok: false, provider: "webpush", permanent: allGone, error: allGone ? "all devices unsubscribed" : "push failed", logs };
     },
   };
+
+  // AI interactive voice call (one minute before a reminder with the AI call switch on): the
+  // dispatcher starts the ring once (hw_voice_ring locks the call row; a linked Android phone that
+  // rings at the same moment gets the same call, never a second one). The phone app shows the
+  // native incoming-call screen itself; without a linked phone the browser/PWA gets a call push.
+  const ringAiCall = async (job: Job, ctx: any) => {
+    const p = job.payload || {};
+    if (!p.call_id) return { ok: false, permanent: true, provider: "aicall", error: "call id missing" };
+    const { data: r, error } = await db.rpc("hw_voice_ring", { _call: p.call_id, _source: "dispatcher" });
+    if (error) return { ok: false, provider: "aicall", error: `ring failed: ${error.message}`.slice(0, 500) };
+    if (!r?.ring) return { ok: false, skipped: true, provider: "aicall", error: `AI call not rung: ${r?.reason || "unknown"}` };
+    const logs: any[] = [{ status: "sent", provider: "aicall", provider_response: { ringing: true, already: Boolean(r.already) } }];
+    if (r.already) return { ok: true, provider: "aicall", logs };
+    // A linked phone that synced in the last 20 minutes has this call on its exact alarm and rings
+    // natively; otherwise (phone off for a while, app not linked) the Web Push call is sent as well.
+    const since = new Date(Date.now() - 20 * 60000).toISOString();
+    const { data: phones } = await db.from("hw_call_devices").select("id").eq("user_id", job.user_id).is("revoked_at", null).gte("last_seen_at", since).limit(1);
+    const prefs = ctx?.prefs || {};
+    const subs = ctx?.pushSubs || [];
+    if (phones?.length || !pushReady || !prefs.push_enabled || !prefs.push_consent_at || !subs.length) {
+      logs[0].provider_response.web_push = phones?.length ? "native phone linked (recent sync)" : "no web push device";
+      return { ok: true, provider: "aicall", logs };
+    }
+    const lang = p.language === "en" ? "en" : "bn";
+    const payload = JSON.stringify({
+      module: "aicall", ai_call_id: p.call_id, category: "calls", sender: "HAFIZUL WAQT",
+      title: lang === "en" ? "📞 HAFIZUL WAQT · 09000000000" : "📞 HAFIZUL WAQT · ০৯০০০০০০০০০",
+      body: lang === "en" ? `AI call: "${p.title}" starts in one minute. Tap to answer.` : `AI কল: "${p.title}" এক মিনিট পর শুরু। ধরতে চাপুন।`,
+      url: `/call/ai/${p.call_id}`, tag: `aicall:${p.call_id}`, requireInteraction: true,
+      vibrate: [800, 400, 800, 400, 800, 400, 800],
+      actions: lang === "en" ? [{ action: "aicall-answer", title: "Answer" }, { action: "aicall-decline", title: "Decline" }]
+        : [{ action: "aicall-answer", title: "ধরুন" }, { action: "aicall-decline", title: "কেটে দিন" }],
+      sent_at: new Date().toISOString(),
+    });
+    for (const s of subs) {
+      try {
+        const res = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60, urgency: "high" });
+        logs.push({ status: "sent", provider: "webpush", provider_status: res.statusCode, provider_response: { device: s.device_label, aicall: true } });
+      } catch (e: any) {
+        logs.push({ status: "failed", provider: "webpush", provider_status: e?.statusCode || null, error: String(e?.body || e?.message || e).slice(0, 500), provider_response: { device: s.device_label, aicall: true } });
+      }
+    }
+    return { ok: true, provider: "aicall", logs };
+  };
+  {
+    const inApp = send.in_app;
+    send.in_app = async (job: Job, msg: any, ctx: any) => job.kind === "hw_call" ? await ringAiCall(job, ctx) : await inApp(job, msg, ctx);
+  }
 
   // Push and Gmail messages are saved first (bell inbox -> official HAFIZUL WAQT chat through
   // the chat_mirror_inbox trigger), then sent. If the message cannot be saved the job is retried,

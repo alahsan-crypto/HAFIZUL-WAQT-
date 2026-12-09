@@ -6,6 +6,7 @@ import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
 import { CallProvider } from "../messages/calls/CallProvider";
 import InboxLiveAlert from "../namaz/components/InboxLiveAlert";
+import AiCallWatcher from "../aicall/AiCallWatcher";
 import { useNamaz } from "../namaz/context/NamazContext";
 import { currentSubscription, pushSupported, pushWasMoved, registerServiceWorker, subscribePush } from "../namaz/lib/push";
 
@@ -55,6 +56,7 @@ const MainLayout = () => {
             </div>
           </main>
           <InboxLiveAlert />
+          <AiCallWatcher />
         </div>
       ) : (
         <div className="min-h-screen flex flex-col bg-slate-50">
@@ -69,6 +71,7 @@ const MainLayout = () => {
           <Footer />
           {/* New message on any page: pops up at the top with a sound (adhan for adhan time). */}
           <InboxLiveAlert />
+          <AiCallWatcher />
         </div>
       )}
     </CallProvider>

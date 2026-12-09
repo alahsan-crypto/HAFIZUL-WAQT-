@@ -1,6 +1,7 @@
 # Builds the HAFIZUL WAQT Android app (APK) from android/ (Trusted Web Activity around the live portal,
 # with prayer, routine, Message portal, calls and Android push notifications).
 #   - Every push to main that touches android/ or this file: APK as a workflow artifact.
+#   - Pull requests that touch android/: the same APK artifact, for testing before merge.
 #   - A tag like v1.2.0, or "Run workflow" with "Publish a GitHub Release": versioned APK on GitHub Releases.
 # Signing: repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS.
 # Keep the same key forever: Android only installs updates signed with the key of the installed app.
@@ -21,6 +22,12 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+  # Pull requests that change the Android app: the APK is attached to the run as an artifact
+  # (for testing on a phone before merge; no GitHub Release is published from a PR).
+  pull_request:
     paths:
       - "android/**"
       - ".github/workflows/android-apk.yml"

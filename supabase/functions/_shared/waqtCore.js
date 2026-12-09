@@ -8,11 +8,13 @@
 export const HW_BRAND = "HAFIZUL WAQT";
 export const HW_BRAND_AR = "حَافِظُ الْوَقْتِ";
 
-export const HW_KINDS = ["hw_before", "hw_start", "hw_start_followup", "hw_snooze", "hw_end", "hw_end_followup", "hw_summary", "hw_test"];
+export const HW_KINDS = ["hw_before", "hw_start", "hw_start_followup", "hw_snooze", "hw_end", "hw_end_followup", "hw_summary", "hw_test", "hw_call"];
 
 /** A reminder older than this (minutes) is skipped instead of arriving late. */
 export const HW_STALE_MINUTES = {
   hw_before: 4, hw_start: 15, hw_start_followup: 10, hw_snooze: 10, hw_end: 60, hw_end_followup: 90, hw_summary: 6 * 60, hw_test: 30,
+  // AI voice call: rung at start - 1 min; after 2 minutes it would only arrive after the start.
+  hw_call: 2,
 };
 
 /** Push button → what it does. */
@@ -212,6 +214,7 @@ export function hwSkipReason(job, { activity = null, occurrence = null, hasFeedb
   switch (job.kind) {
     case "hw_before":
     case "hw_start":
+    case "hw_call":
       if (moved) return "activity moved to a new time";
       if (occurrence.start_response) return "user already answered";
       if (occurrence.status !== "scheduled") return "activity no longer waiting";
@@ -234,6 +237,17 @@ export function hwSkipReason(job, { activity = null, occurrence = null, hasFeedb
     default:
       return null;
   }
+}
+
+/** AI voice call job (hw_call): the text kept in the dispatcher log. The chat notices come from the database. */
+export function renderAiCall(p = {}) {
+  const lang = p.language === "en" ? "en" : "bn";
+  const title = String(p.title || "").slice(0, 200);
+  return {
+    title: "📞 HAFIZUL WAQT",
+    body: lang === "en" ? `AI call: "${title}" starts in one minute.` : `AI কল: "${title}" এক মিনিট পর শুরু।`,
+    link: p.call_id ? `/call/ai/${p.call_id}` : "/routine",
+  };
 }
 
 // ---------- signed one-tap answers (push buttons, email links) ----------

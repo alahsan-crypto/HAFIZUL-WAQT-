@@ -1,8 +1,13 @@
-plugins { id "com.android.application" }
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+}
 
 // Host and start page of the web portal (override with -PtwaHost=... for staging).
 def twaHost = project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
 def startPath = project.findProperty("twaStartPath") ?: "/namaz?source=android"
+// AI voice calls: the voice-call Edge Function of the same Supabase project the portal uses.
+def voiceApi = project.findProperty("hwVoiceApi") ?: "https://gjzqigkreguggzcdaxyk.supabase.co/functions/v1/voice-call"
 // versionCode / versionName come from CI (GitHub run number / tag); local builds use 1 / 1.0.0.
 def vCode = (project.findProperty("versionCode") ?: System.getenv("APP_VERSION_CODE") ?: "1").toString().toInteger()
 def vName = (project.findProperty("versionName") ?: System.getenv("APP_VERSION_NAME") ?: "1.0.0").toString()
@@ -25,6 +30,8 @@ android {
         // Digital Asset Links: this app may open https://<host> full screen (verified by /.well-known/assetlinks.json).
         resValue "string", "assetStatements", "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twaHost}\\\"}}]"
         resValue "string", "providerAuthority", "org.alahsan.hafizulwaqt.fileprovider"
+        buildConfigField "String", "HW_VOICE_API", "\"${voiceApi}\""
+        buildConfigField "String", "TWA_HOST", "\"${twaHost}\""
     }
 
     signingConfigs {
@@ -51,10 +58,16 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    buildFeatures { resValues true }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { resValues true; buildConfig true }
 }
 
 dependencies {
     implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
     implementation "androidx.core:core:1.13.1"
+    // Native AI voice calls: Core-Telecom (self-managed VoIP call), WorkManager (call sync),
+    // OkHttp WebSocket (Gemini Live two-way audio).
+    implementation "androidx.core:core-telecom:1.0.0"
+    implementation "androidx.work:work-runtime:2.9.1"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
 }
