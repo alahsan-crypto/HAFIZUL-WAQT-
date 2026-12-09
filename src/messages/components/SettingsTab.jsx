@@ -10,6 +10,16 @@ import { testTurnRelay } from "../calls/rtc";
 import { prettyId } from "../lib";
 import Avatar from "./Avatar";
 
+// Opened inside the HAFIZUL WAQT Android app (Trusted Web Activity): start URL carries ?source=android,
+// remembered for the session; the referrer is the app's package.
+function isAndroidApp() {
+  if (typeof window === "undefined") return false;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "android") sessionStorage.setItem("hw-android", "1");
+    return sessionStorage.getItem("hw-android") === "1" || document.referrer.startsWith("android-app://org.alahsan.hafizulwaqt");
+  } catch { return false; }
+}
+
 function Toggle({ label, hint, checked, onChange }) {
   return (
     <label className="flex items-center gap-3 px-4 py-2.5">
@@ -111,7 +121,16 @@ export default function SettingsTab({ settings, reload, L }) {
       <Toggle label={L("গ্রুপের নোটিফিকেশন", "Group notifications")} checked={settings.notify_groups} onChange={(v) => save({ notify_groups: v })} />
       <Toggle label={L("কলের নোটিফিকেশন", "Call notifications")} checked={settings.notify_calls} onChange={(v) => save({ notify_calls: v })} />
       <Toggle label={L("মেসেজের লেখা দেখান", "Show message text")} hint={L("বন্ধ করলে শুধু “নতুন মেসেজ” দেখাবে", "Off: shows only “New message”")} checked={settings.previews} onChange={(v) => save({ previews: v })} />
-      <Toggle label={L("শব্দ", "Sound")} checked={settings.sound} onChange={(v) => save({ sound: v })} />
+      <Toggle label={L("মেসেজের শব্দ", "Message sound")} checked={settings.sound} onChange={(v) => save({ sound: v })} />
+      <p className="px-4 pt-3 text-xs font-semibold text-slate-500">{L("নোটিফিকেশনের শব্দ (আলাদা আলাদা)", "Notification sounds (separate)")}</p>
+      <Toggle label={L("নামাজের রিমাইন্ডারের শব্দ", "Prayer reminder sound")} checked={settings.sound_prayer !== false} onChange={(v) => save({ sound_prayer: v })} />
+      <Toggle label={L("রুটিন ও রিমাইন্ডারের শব্দ", "Routine & reminder sound")} checked={settings.sound_routine !== false} onChange={(v) => save({ sound_routine: v })} />
+      <Toggle label={L("HAFIZUL WAQT অফিসিয়াল মেসেজের শব্দ", "HAFIZUL WAQT official message sound")} checked={settings.sound_system !== false} onChange={(v) => save({ sound_system: v })} />
+      {isAndroidApp() && (
+        <a href="hafizulwaqt://notification-sounds" className="mx-4 mt-2 btn btn-sm btn-outline w-[calc(100%-2rem)] border-brand-600 text-brand-700">
+          {L("অ্যান্ড্রয়েডে রিংটোন / সাউন্ড বেছে নিন", "Choose ringtones on Android")}
+        </a>
+      )}
       <Toggle label={L("ভাইব্রেশন", "Vibration")} checked={settings.vibrate} onChange={(v) => save({ vibrate: v })} />
 
       <H icon={<FaNetworkWired />}>{L("কল সংযোগ", "Call connection")}</H>

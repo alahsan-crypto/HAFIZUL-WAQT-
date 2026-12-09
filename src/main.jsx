@@ -7,6 +7,12 @@ import { BrandingProvider } from "./context/BrandingContext";
 import "./index.css";
 import router from "./Router/Router.jsx";
 
+// Remember for this session that the portal runs inside the Android app (start URL ?source=android),
+// so Settings can offer the Android ringtone picker.
+try {
+  if (new URLSearchParams(window.location.search).get("source") === "android") sessionStorage.setItem("hw-android", "1");
+} catch { /* storage blocked */ }
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrandingProvider>

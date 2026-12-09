@@ -2,4 +2,15 @@
 <resources>
     <string name="appName">HAFIZUL WAQT</string>
     <string name="launcherName">HAFIZUL WAQT</string>
+    <string name="channelPrayer">নামাজের রিমাইন্ডার</string>
+    <string name="channelRoutine">রুটিন ও রিমাইন্ডার</string>
+    <string name="channelSystem">HAFIZUL WAQT অফিসিয়াল মেসেজ</string>
+    <string name="channelAlert">জরুরি সতর্কবার্তা</string>
+    <string name="channelMessages">ব্যক্তিগত মেসেজ</string>
+    <string name="channelCalls">ভয়েস / ভিডিও কল</string>
+    <string name="channelSilent">নীরব নোটিফিকেশন</string>
+    <string name="soundsTitle">নোটিফিকেশনের শব্দ</string>
+    <string name="soundsHint">প্রতিটি ধরনের জন্য আলাদা শব্দ। একটিতে ট্যাপ করে রিংটোন বদলান, বন্ধ করুন বা Do Not Disturb-এর নিয়ম ঠিক করুন।</string>
+    <string name="batterySettings">ব্যাটারি অপটিমাইজেশন (ব্যাকগ্রাউন্ডে নোটিফিকেশনের জন্য)</string>
+    <string name="soundsShortcut">নোটিফিকেশনের শব্দ</string>
 </resources>

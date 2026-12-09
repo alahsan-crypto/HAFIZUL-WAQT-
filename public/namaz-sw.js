@@ -13,7 +13,9 @@ const toBn = (s) => String(s || "").replace(/\d/g, (d) => "০১২৩৪৫৬
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-  const title = data.title || "HAFIZUL WAQT";
+  // Official account messages show the sender (HAFIZUL WAQT) in front of the title.
+  const rawTitle = data.title || "HAFIZUL WAQT";
+  const title = data.sender && !String(rawTitle).startsWith(data.sender) ? `${data.sender} · ${rawTitle}` : rawTitle;
   const waqt = data.module === "waqt";
   const chat = data.module === "chat";
   const call = data.module === "call";
@@ -35,10 +37,13 @@ self.addEventListener("push", (event) => {
     renotify: Boolean(data.tag),
     requireInteraction: Boolean(data.requireInteraction),
     vibrate: Array.isArray(data.vibrate) ? data.vibrate : undefined,
-    silent: false,
+    // The user's per-category sound switch (Messenger > Settings > Notification sounds).
+    silent: Boolean(data.silent),
+    timestamp: data.sent_at ? new Date(data.sent_at).getTime() || undefined : undefined,
     actions: Array.isArray(data.actions) ? data.actions.slice(0, 2) : undefined,
     data: {
       url: data.url || "/namaz", respond: data.respond || null, call_id: data.call_id || null,
+      category: data.category || null, conversation_id: data.conversation_id || null, message_id: data.message_id || null,
       // Admin-rule messages: button links ("আজান শুনুন", custom links) and one-tap answers ("পড়েছি", "পরে মনে করান").
       links: data.links || null, respond_url: data.respond_url || null, respond_map: data.respond_map || null,
     },
@@ -121,5 +126,16 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(openUrl(data.url));
 });
 
-// When the browser rotates the subscription, the portal re-subscribes on next visit.
-self.addEventListener("pushsubscriptionchange", () => {});
+// When the browser rotates the subscription: subscribe again right away with the same server key
+// (so the phone keeps receiving), and the portal stores the new endpoint on its next start
+// (MainLayout re-saves the current subscription). The old endpoint answers 410 and is retired.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const key = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
+  if (!key) return;
+  event.waitUntil(
+    self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+      .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+      .then((all) => all.forEach((c) => c.postMessage({ type: "push-resubscribed" })))
+      .catch(() => {}),
+  );
+});

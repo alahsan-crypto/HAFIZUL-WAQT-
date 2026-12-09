@@ -1,7 +1,7 @@
 // Delivery: claims due jobs and sends them through in-app / email (Gmail) / Web Push.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import webpush from "npm:web-push@3.6.7";
-import { INBOX_VIA, PRAYED_STOPS_KINDS, callSkipReason, chatSkipReason, inboxActions, inboxKey, inboxMeta, processJob, renderChatCall, renderChatMessage } from "./notifyCore.js";
+import { INBOX_VIA, OFFICIAL_SENDER, PRAYED_STOPS_KINDS, callSkipReason, categoryTag, chatSkipReason, inboxActions, inboxKey, inboxMeta, officialLink, processJob, pushCategory, renderChatCall, renderChatMessage, soundOn } from "./notifyCore.js";
 import { signJamaatToken } from "./jamaatCore.js";
 import { RULE_KINDS, dhakaDayBounds, emailLimit, makeRuleToken, renderRuleMessage, ruleOpenUrl, rulePushActions, sectionEnabled } from "./ruleCore.js";
 import { gmailConfigured, sendGmail } from "./gmail.ts";
@@ -60,11 +60,19 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     db.from("notification_templates").select("*"), db.from("email_templates").select("*"),
   ]);
   const userIds = [...new Set(jobs.map((j) => j.user_id).filter(Boolean))];
-  const [{ data: prefsRows }, { data: profiles }, { data: subs }] = await Promise.all([
+  const [{ data: prefsRows }, { data: profiles }, { data: subs }, { data: chatSettingsRows }, { data: soundRows }] = await Promise.all([
     db.from("notification_preferences").select("*").in("user_id", userIds),
     db.from("profiles").select("id,email,is_active").in("id", userIds),
     db.from("push_subscriptions").select("*").in("user_id", userIds).eq("is_active", true),
+    // Per-category sound switches (Messenger > Settings). Missing row = all sounds on.
+    db.from("chat_settings").select("user_id,sound").in("user_id", userIds),
+    db.from("chat_sound_settings").select("user_id,sound_prayer,sound_routine,sound_system").in("user_id", userIds),
   ]);
+  const chatSettingsFor = (uid: string) => {
+    const base = (chatSettingsRows || []).find((r: any) => r.user_id === uid);
+    const cat = (soundRows || []).find((r: any) => r.user_id === uid);
+    return base || cat ? { ...(base || {}), ...(cat || {}) } : null;
+  };
   // Jamaat reminders, nasihat and rule reminders: the user's switch, and which prayers are already marked done.
   const jamaatJobs = jobs.filter((j) => j.kind === "jamaat_reminder" || PRAYED_STOPS_KINDS.includes(j.kind));
   const jamaatUsers = [...new Set(jamaatJobs.map((j) => j.user_id))];
@@ -381,7 +389,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
   };
   const toInbox = async (job: Job, msg: any, channel: string, delivered: boolean) => {
     const key = inboxKey(job);
-    if (!key || !msg) return { error: null };
+    if (!key || !msg) return { data: null, error: null };
     return await db.rpc("inbox_record", {
       _user: job.user_id, _key: key, _kind: job.kind, _title: msg.title || msg.subject || "", _body: msg.body || msg.text || "",
       _link: msg.link || null, _via: delivered ? (INBOX_VIA as any)[channel] || null : null, _job: job.id || null,
@@ -488,6 +496,21 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
           // No mosque chosen: the adhan is called when the waqt begins.
           ? { title: msg.title, body: msg.body, url: `/namaz?adhan=${job.payload?.prayer}`, tag: job.idempotency_key, adhan: true, requireInteraction: true, vibrate: [800, 300, 800, 300, 800, 300, 1200] }
           : { title: msg.title, body: msg.body, url: msg.link, tag: job.idempotency_key });
+      // Official account: sender name, category channel (Android sound), user's sound switch,
+      // and a tap that opens the message in the user's chat with HAFIZUL WAQT.
+      const category = pushCategory(job);
+      payloadObj.category = category;
+      payloadObj.silent = !soundOn(category, chatSettingsFor(job.user_id));
+      payloadObj.tag = categoryTag(category, payloadObj.tag || job.idempotency_key || job.id, payloadObj.silent);
+      payloadObj.sent_at = job.scheduled_at || new Date().toISOString();
+      if (category !== "messages" && category !== "calls") {
+        payloadObj.sender = OFFICIAL_SENDER;
+        if (ctx.officialLink?.conversation_id) {
+          payloadObj.url = officialLink(payloadObj, ctx.officialLink);
+          payloadObj.conversation_id = ctx.officialLink.conversation_id;
+          payloadObj.message_id = ctx.officialLink.message_id || null;
+        }
+      }
       // Delivery receipt: the service worker reports back when the phone shows it.
       const payload = JSON.stringify({ ...payloadObj, receipt: await makeReceipt(job.id, actionSecret, receiptFn) });
       const logs: any[] = [];
@@ -510,15 +533,36 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     },
   };
 
-  // Push and Gmail messages are kept in the bell inbox too (never lost if a phone is offline).
+  // Push and Gmail messages are saved first (bell inbox -> official HAFIZUL WAQT chat through
+  // the chat_mirror_inbox trigger), then sent. If the message cannot be saved the job is retried,
+  // so nothing is reported as delivered without a stored message; a failed push never loses it.
   for (const ch of ["push", "email"]) {
     const original = send[ch];
     send[ch] = async (job: Job, msg: any, ctx: any) => {
-      const result = await original(job, msg, ctx);
-      try {
-        const { error } = await toInbox(job, msg, ch, Boolean(result?.ok));
-        if (error) console.warn("inbox_record failed", error.message);
-      } catch (e) { console.warn("inbox_record failed", String((e as Error)?.message || e)); }
+      let inboxId: string | null = null;
+      if (inboxKey(job)) {
+        try {
+          const { data, error } = await toInbox(job, msg, ch, false);
+          if (error) return { ok: false, provider: ch === "push" ? "webpush" : "gmail", error: `message not saved: ${error.message}`.slice(0, 500) };
+          inboxId = (data as any) || null;
+        } catch (e) {
+          return { ok: false, provider: ch === "push" ? "webpush" : "gmail", error: `message not saved: ${String((e as Error)?.message || e)}`.slice(0, 500) };
+        }
+      }
+      let link: any = null;
+      if (inboxId && ch === "push") {
+        try {
+          const { data } = await db.rpc("chat_system_link", { _inbox: inboxId });
+          link = Array.isArray(data) ? data[0] || null : data || null;
+        } catch { /* deep link is optional; the message itself is stored */ }
+      }
+      const result = await original(job, msg, { ...ctx, officialLink: link });
+      if (result?.ok && inboxId) {
+        try {
+          const { error } = await toInbox(job, msg, ch, true);
+          if (error) console.warn("inbox_record (via) failed", error.message);
+        } catch (e) { console.warn("inbox_record (via) failed", String((e as Error)?.message || e)); }
+      }
       return result;
     };
   }

@@ -479,3 +479,73 @@ export function renderChatCall(payload = {}) {
   const link = payload.call_id ? `/messages/call/${payload.call_id}` : "/messages";
   return { title, body, link, subject: title, text: body };
 }
+
+// ---------- Official account delivery: category, sound, deep link ----------
+/** Display name of the official HAFIZUL WAQT system account (Customer ID 09000000000). */
+export const OFFICIAL_SENDER = "HAFIZUL WAQT";
+export const OFFICIAL_MEMBER_ID = "09000000000";
+export const PUSH_CATEGORIES = ["prayer", "routine", "system", "alert", "messages", "calls"];
+
+const PRAYER_KINDS = new Set(["prayer_reminder", "jamaat_reminder", "nasihat", "prayed_thanks", "jumuah", "sehri", "iftar", "attendance", "attendance_reply"]);
+
+/**
+ * Which notification channel (and sound) a job belongs to. The Android app routes each
+ * category to its own notification channel with its own sound; the web portal uses it
+ * for the per-category sound switches.
+ */
+export function pushCategory(job = {}) {
+  const kind = String(job.kind || "");
+  const p = job.payload || {};
+  if (kind === "chat_call") return "calls";
+  if (kind === "chat_message") return "messages";
+  if (p.important || kind === "security_alert" || p.stage === "urgent") return "alert";
+  if (kind.startsWith("hw_")) return "routine";
+  if (PRAYER_KINDS.has(kind) || kind.startsWith("brain_") || p.prayer || p.prayer_key) return "prayer";
+  if (kind.startsWith("rule_")) return p.prayer || p.prayer_key ? "prayer" : "system";
+  return "system";
+}
+
+/** Notification tag with the category in front ("hw-prayer:<tag>", "hw-prayer-s:<tag>" when silent); the Android app picks the sound channel from it. */
+export function categoryTag(category, tag, silent = false) {
+  const t = String(tag || "").replace(/^hw-[a-z]+(-s)?:/, "");
+  return `hw-${PUSH_CATEGORIES.includes(category) ? category : "system"}${silent ? "-s" : ""}:${t}`.slice(0, 200);
+}
+
+/** Whether the user wants sound for this category (Messenger > Settings > Notification sounds). */
+export function soundOn(category, settings) {
+  if (!settings) return true;
+  if (category === "prayer") return settings.sound_prayer !== false;
+  if (category === "routine") return settings.sound_routine !== false;
+  if (category === "messages" || category === "calls") return settings.sound !== false;
+  return settings.sound_system !== false; // official / system / alert
+}
+
+/**
+ * Where tapping an official-account notification goes: the message in the user's chat with
+ * HAFIZUL WAQT. Calls, chats and the adhan pop-up keep their own links.
+ */
+export function officialLink(payload = {}, link) {
+  if (!link?.conversation_id) return payload.url || "/messages";
+  if (payload.module === "chat" || payload.module === "call" || payload.call_id || payload.adhan) return payload.url;
+  return `/messages/${link.conversation_id}${link.message_id ? `?m=${link.message_id}` : ""}`;
+}
+
+/** Text of a one-tap notification answer as it appears in the official chat. */
+const ANSWER_TEXT = {
+  bn: {
+    done: "✅ সম্পন্ন হয়েছে", not_done: "❌ এখনো হয়নি", started: "▶️ শুরু করেছি", not_started: "⏸️ এখনো শুরু করিনি",
+    later: "⏰ পরে করব", snooze: "⏰ পরে মনে করান", skip: "⏭️ আজ বাদ", prayed: "🤲 নামাজ পড়েছি",
+    att_prayed: "🤲 নামাজ পড়েছি", att_not_prayed: "নামাজ পড়িনি", att_qada: "কাজা আদায় করেছি",
+    going: "🕌 নামাজে যাচ্ছি", preparing: "প্রস্তুত হচ্ছি", unsubscribe: "রিমাইন্ডার ইমেইল বন্ধ করেছি",
+  },
+  en: {
+    done: "✅ Done", not_done: "❌ Not yet", started: "▶️ Started", not_started: "⏸️ Not started yet",
+    later: "⏰ I'll do it later", snooze: "⏰ Remind me later", skip: "⏭️ Skip today", prayed: "🤲 I prayed",
+    att_prayed: "🤲 I prayed", att_not_prayed: "I did not pray", att_qada: "I made up the prayer (qada)",
+    going: "🕌 Going to pray", preparing: "Getting ready", unsubscribe: "Turned reminder emails off",
+  },
+};
+export function answerText(action, lang = "bn") {
+  const t = ANSWER_TEXT[lang === "en" ? "en" : "bn"];
+  return t[String(action || "")] || "";
+}
