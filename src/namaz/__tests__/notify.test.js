@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as adhan from "adhan";
 import {
-  backoffMinutes, enabledChannels, nextJobState, planAnnouncementJobs, planJobsForUser, processJob, renderJob, skipReason,
+  backoffMinutes, chatSkipReason, enabledChannels, inboxKey, nextJobState, planAnnouncementJobs, planJobsForUser, processJob, renderChatMessage, renderJob, skipReason,
 } from "../../../supabase/functions/_shared/notifyCore.js";
 
 const dhaka = { label: "ঢাকা", latitude: 23.8103, longitude: 90.4125, timezone: "Asia/Dhaka" };
@@ -126,5 +126,27 @@ describe("renderJob", () => {
     const bn = renderJob({ ...job, payload: { ...job.payload, language: "bn", prayer_label: "ফজর" } }, { templates });
     expect(bn.title).toBe("ফজর নামাজের সময় হয়ে আসছে");
     expect(bn.body).toContain("১৫");
+  });
+});
+
+describe("messenger rings (chat_message)", () => {
+  const job = { id: "j1", user_id: "u2", channel: "push", kind: "chat_message", scheduled_at: new Date().toISOString(), idempotency_key: "u2:push:chat:m1",
+    payload: { conversation_id: "c1", message_id: "m1", sender_name: "Chat A", preview: "আসসালামু আলাইকুম", sent_at: "2026-12-01T10:00:00Z", count: 3 } };
+  it("skips a chat that was read, muted or left", () => {
+    expect(chatSkipReason(job, null)).toBeTruthy();
+    expect(chatSkipReason(job, { muted: true })).toBeTruthy();
+    expect(chatSkipReason(job, { muted: false, last_read_at: "2026-12-01T10:00:01Z" })).toBeTruthy();
+    expect(chatSkipReason(job, { muted: false, last_read_at: "2026-12-01T09:00:00Z" })).toBeNull();
+    const prefs = { push_enabled: true, push_consent_at: "2026-01-01" };
+    expect(skipReason(job, { prefs, chatReason: "মেসেজ পড়া হয়েছে" })).toBe("মেসেজ পড়া হয়েছে");
+    expect(skipReason(job, { prefs })).toBeNull();
+  });
+  it("renders sender, count and the conversation link; stays out of the bell inbox", () => {
+    const msg = renderChatMessage(job.payload);
+    expect(msg.title).toBe("Chat A (৩টি নতুন মেসেজ)");
+    expect(msg.body).toBe("আসসালামু আলাইকুম");
+    expect(msg.link).toBe("/messages/c1");
+    expect(renderChatMessage({ ...job.payload, language: "en", count: 1 }).title).toBe("Chat A");
+    expect(inboxKey(job)).toBeNull();
   });
 });

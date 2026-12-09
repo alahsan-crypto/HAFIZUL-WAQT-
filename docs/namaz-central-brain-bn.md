@@ -24,5 +24,5 @@
 
 ## চালু করা
 1. main-এ merge হলে Edge Functions নিজে deploy হয়, Vercel ফ্রন্টএন্ড deploy করে।
-2. migration `20261208000100_namaz_central_brain.sql`: Actions → "Setup Namaz backend" চালালে লাইভে প্রয়োগ হয় (সব migration আবার চালানো নিরাপদ)।
+2. migration `20261208000100_namaz_central_brain.sql`: Actions → "Setup HAFIZUL WAQT backend" চালালে লাইভে প্রয়োগ হয় (সব migration আবার চালানো নিরাপদ)।
 3. অ্যাডমিন → কেন্দ্রীয় ব্রেইন → "আমাকে নমুনা পাঠাও" দিয়ে পরীক্ষা করুন।

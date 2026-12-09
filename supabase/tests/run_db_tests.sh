@@ -35,4 +35,5 @@ for mode in default strict; do
   echo "== $mode grants: migrations applied and re-run for idempotency"
   run_suite "$mode" supabase/tests/rls_test.sql
   run_suite "$mode" supabase/tests/hw_engine_test.sql
+  run_suite "$mode" supabase/tests/chat_test.sql
 done

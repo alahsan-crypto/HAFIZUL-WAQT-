@@ -18,7 +18,7 @@ const tabs = [
   ["faqs", "৮. সাধারণ জিজ্ঞাসা (FAQ)"],
   ["contact", "৯. যোগাযোগ ও সোশ্যাল লিংক"],
   ["messages", "১০. যোগাযোগের বার্তা"],
-  ["namazAdmin", "১১. নামাজ পোর্টাল কনসোল"],
+  ["namazAdmin", "১১. HAFIZUL WAQT কনসোল"],
 ];
 
 const nextId = (list) => (list.length ? Math.max(...list.map((x) => Number(x.id) || 0)) : 0) + 1;
@@ -116,7 +116,7 @@ const AdminSettings = () => {
               to="/namaz/admin"
               className="btn btn-sm bg-primary hover:bg-blue-600 text-white border-none gap-2"
             >
-              <FaUserShield /> নামাজ পোর্টাল কনসোল
+              <FaUserShield /> HAFIZUL WAQT কনসোল
             </Link>
             <Link
               to="/"
@@ -1056,9 +1056,9 @@ const AdminSettings = () => {
         {/* Tab 11: Namaz Admin Quick Console */}
         {section === "namazAdmin" && (
           <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6">
-            <h2 className="text-xl font-bold text-gray-900">১১. নামাজ পোর্টাল নিয়ন্ত্রণ ও টুলস</h2>
+            <h2 className="text-xl font-bold text-gray-900">১১. HAFIZUL WAQT নিয়ন্ত্রণ ও টুলস</h2>
             <p className="text-gray-600 text-sm">
-              নামাজ পোর্টালের সম্পূর্ণ ডেডিকেটেড অ্যাডমিন কনসোল থেকে ঘোষণা, পুশ নোটিফিকেশন, সিস্টেম অডিট ও সময়সূচির সেটিংস পরিচালনা করুন।
+              HAFIZUL WAQT-এর সম্পূর্ণ ডেডিকেটেড অ্যাডমিন কনসোল থেকে ঘোষণা, পুশ নোটিফিকেশন, সিস্টেম অডিট ও সময়সূচির সেটিংস পরিচালনা করুন।
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">

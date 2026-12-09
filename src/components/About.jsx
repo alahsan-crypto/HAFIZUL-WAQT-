@@ -16,7 +16,7 @@ const About = () => {
   const rawTitle = settings.overviewTitle;
   const title =
     !rawTitle || isPunctuationOnly(rawTitle)
-      ? about.missionTitle || "আল আহসান ফাউন্ডেশন ও নামাজ পোর্টাল পরিচিতি"
+      ? about.missionTitle || "আল আহসান ফাউন্ডেশন ও HAFIZUL WAQT পরিচিতি"
       : rawTitle;
 
   // 2. Button text & link

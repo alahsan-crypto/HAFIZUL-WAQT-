@@ -219,7 +219,7 @@ const Contact = () => {
 
       {/* Call to Action */}
       <section className="bg-primary text-white py-10 rounded-2xl container mx-auto px-4 text-center my-8 shadow-sm">
-        <h2 className="text-3xl font-semibold">{contact.ctaTitle || "আজই নামাজ পোর্টালে যুক্ত হোন"}</h2>
+        <h2 className="text-3xl font-semibold">{contact.ctaTitle || "আজই HAFIZUL WAQT-এ যুক্ত হোন"}</h2>
         <p className="mt-2 text-lg text-blue-100">
           {contact.ctaSubtitle || "সময়মতো নামাজ আদায় ও ইবাদতের ধারাবাহিকতা রক্ষা করতে আমাদের বিভিন্ন সেবা ব্যবহার করুন।"}
         </p>
@@ -227,7 +227,7 @@ const Contact = () => {
           to={contact.ctaButtonLink || "/namaz"}
           className="btn mt-4 px-6 py-3 bg-white text-primary rounded-lg shadow hover:bg-gray-100 font-semibold"
         >
-          {contact.ctaButtonText || "নামাজ পোর্টাল দেখুন"}
+          {contact.ctaButtonText || "HAFIZUL WAQT খুলুন"}
         </Link>
       </section>
     </div>

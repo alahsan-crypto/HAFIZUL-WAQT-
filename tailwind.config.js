@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
-  // Dark mode is scoped to the Namaz Portal container only.
+  // Dark mode is scoped to the HAFIZUL WAQT container only.
   darkMode: ["selector", ".namaz-dark"],
   theme: {
     extend: {

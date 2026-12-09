@@ -1,6 +1,7 @@
-/* HAFIZUL WAQT service worker: Web Push + notification clicks. Scope: /namaz
+/* HAFIZUL WAQT service worker: Web Push + notification clicks. Scope: / (whole site)
  * Carries both the prayer reminders and the personal 24-hour routine reminders
- * (module "waqt": "হ্যাঁ, শুরু করেছি", "পরে মনে করান", "রিপোর্ট লিখুন").
+ * (module "waqt": "হ্যাঁ, শুরু করেছি", "পরে মনে করান", "রিপোর্ট লিখুন") and messages between
+ * users (module "chat": opens the conversation at /messages/<id>).
  * Works the same in the browser and in the installed app (PWA): the server sends the
  * push, so reminders arrive even when the app is closed. */
 self.addEventListener("install", () => self.skipWaiting());
@@ -13,9 +14,10 @@ self.addEventListener("push", (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   const title = data.title || "HAFIZUL WAQT";
   const waqt = data.module === "waqt";
+  const chat = data.module === "chat";
   // Tell an open portal window right away, so it shows the pop-up (and plays the adhan) without waiting.
   const tellWindows = self.clients.matchAll({ type: "window", includeUncontrolled: true })
-    .then((all) => all.forEach((c) => c.postMessage({ type: waqt ? "hw-push" : "namaz-push", module: data.module || "namaz", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
+    .then((all) => all.forEach((c) => c.postMessage({ type: chat ? "chat-push" : waqt ? "hw-push" : "namaz-push", module: data.module || "namaz", adhan: Boolean(data.adhan), attendance: Boolean(data.attendance), url: data.url || "/namaz" })))
     .catch(() => {});
   event.waitUntil(Promise.all([tellWindows, self.registration.showNotification(title, {
     // Brand line (and "২/৫" for repeated reminders) under the message text.

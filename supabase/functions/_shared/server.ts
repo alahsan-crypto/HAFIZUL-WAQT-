@@ -1,4 +1,4 @@
-// Shared Deno helpers for the Namaz Portal Edge Functions.
+// Shared Deno helpers for the HAFIZUL WAQT Edge Functions.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import { normalizeJobRows } from "./notifyCore.js";
 

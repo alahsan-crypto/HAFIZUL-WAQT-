@@ -114,7 +114,7 @@ const AboutUs = () => {
 
       {/* Call to Action */}
       <section className="bg-primary text-white py-10 rounded-2xl container mx-auto px-4 text-center my-8 shadow-sm">
-        <h2 className="text-2xl md:text-3xl font-semibold">{about.ctaTitle || "আজই নামাজ পোর্টালে যুক্ত হোন"}</h2>
+        <h2 className="text-2xl md:text-3xl font-semibold">{about.ctaTitle || "আজই HAFIZUL WAQT-এ যুক্ত হোন"}</h2>
         <p className="mt-2 text-base md:text-lg text-blue-100">
           {about.ctaSubtitle || "সময়মতো নামাজ আদায় ও ইবাদতের ধারাবাহিকতা রক্ষা করতে আমাদের বিভিন্ন সেবা ব্যবহার করুন।"}
         </p>
@@ -122,7 +122,7 @@ const AboutUs = () => {
           to={about.ctaButtonLink || "/namaz"}
           className="btn mt-4 px-6 py-3 bg-white text-primary rounded-lg shadow hover:bg-gray-100 font-semibold"
         >
-          {about.ctaButtonText || "নামাজ পোর্টাল দেখুন"}
+          {about.ctaButtonText || "HAFIZUL WAQT খুলুন"}
         </Link>
       </section>
     </div>

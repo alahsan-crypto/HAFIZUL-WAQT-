@@ -8,7 +8,7 @@
  * all bundle it.
  */
 
-export const SITE_URL = "https://alahsanonation-nu.vercel.app";
+export const SITE_URL = "https://hafizul-waqt.vercel.app";
 export const FOUNDATION_URL = "https://alahsanfoundation.site";
 export const DEFAULT_LOGO = "/namaz-icon-192.png";
 export const DEFAULT_PRIMARY = "#4A90E2";
@@ -67,9 +67,9 @@ export const DEFAULT_ABOUT = {
   missionImage: MOSQUE_MADINAH,
   visionTitle: "আমাদের স্বপ্ন",
   visionText: "এমন একটি সমন্বিত প্ল্যাটফর্ম যা প্রতিটি মুসলিমের দৈনন্দিন সঙ্গী হয়ে উঠবে এবং ইবাদতের সময়নিষ্ঠতা রক্ষায় ডিজিটাল মাধ্যম হিসেবে নির্ভরযোগ্য ভূমিকা পালন করবে।",
-  ctaTitle: "আজই নামাজ পোর্টালে যুক্ত হোন",
+  ctaTitle: "আজই HAFIZUL WAQT-এ যুক্ত হোন",
   ctaSubtitle: "সময়মতো নামাজ আদায় ও ইবাদতের ধারাবাহিকতা রক্ষা করতে আমাদের বিভিন্ন সেবা ব্যবহার করুন।",
-  ctaButtonText: "নামাজ পোর্টাল দেখুন",
+  ctaButtonText: "HAFIZUL WAQT খুলুন",
   ctaButtonLink: "/namaz",
   teamSectionTitle: "আমাদের দলের সঙ্গে পরিচিত হোন",
   teamMembers: DEFAULT_TEAM,
@@ -128,9 +128,9 @@ export const DEFAULT_CONTACT = {
   phone: "+৮৮০ ১৩১২৫১৫৬৪৩",
   email: "alahsanfoundationbangladesh@gmail.com",
   address: "বাংলাদেশ",
-  ctaTitle: "আজই নামাজ পোর্টালে যুক্ত হোন",
+  ctaTitle: "আজই HAFIZUL WAQT-এ যুক্ত হোন",
   ctaSubtitle: "সময়মতো নামাজ আদায় ও ইবাদতের ধারাবাহিকতা রক্ষা করতে আমাদের টুলস ব্যবহার করুন।",
-  ctaButtonText: "নামাজ পোর্টাল দেখুন",
+  ctaButtonText: "HAFIZUL WAQT খুলুন",
   ctaButtonLink: "/namaz",
   // Social links stay empty until the admin adds the foundation's real pages.
   facebookUrl: "",
@@ -139,7 +139,7 @@ export const DEFAULT_CONTACT = {
   youtubeUrl: "",
   linkedinUrl: "",
   footerDescription: "HAFIZUL WAQT — দৈনন্দিন নামাজের নির্ভুল সময়সূচি, জামাতের ক্যালেন্ডার, নামাজ ট্র্যাকার ও ওয়াক্তের রিমাইন্ডার সুবিধা।",
-  quickLinksTitle: "নামাজ পোর্টাল",
+  quickLinksTitle: "HAFIZUL WAQT",
   contactInfoTitle: "যোগাযোগের ঠিকানা",
   helplineLabel: "হেল্পলাইন",
   copyrightText: "কপিরাইট © 2026 · সর্বস্বত্ব সংরক্ষিত — HAFIZUL WAQT",
@@ -155,7 +155,7 @@ export const DEFAULT_BRANDING = {
   foundationName: FOUNDATION,
   logo: DEFAULT_LOGO,
   primaryColor: DEFAULT_PRIMARY,
-  overviewTitle: "আল আহসান ফাউন্ডেশন ও নামাজ পোর্টাল পরিচিতি",
+  overviewTitle: "আল আহসান ফাউন্ডেশন ও HAFIZUL WAQT পরিচিতি",
   overview: OVERVIEW_TEXT,
   overviewImage: DEFAULT_OVERVIEW_IMAGE,
   overviewButtonText: "নামাজের সময়সূচি দেখুন",

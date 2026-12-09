@@ -1,4 +1,4 @@
-# নামাজ পোর্টাল: নতুন অ্যাডমিন প্যানেল (ওয়াক্ত-বিভাগ)
+# HAFIZUL WAQT: নতুন অ্যাডমিন প্যানেল (ওয়াক্ত-বিভাগ)
 
 ## কী বদলেছে
 - **পাশের মেনু (মোবাইলে “☰ মেনু”):** ড্যাশবোর্ড, ওয়াক্ত, জামাত ক্যালেন্ডার, ঘোষণা, রমজান, ব্যবহারকারী, রিপোর্ট, সেটিংস।
@@ -44,7 +44,7 @@
 পোর্টাল খোলা থাকলে বাছাই করা আজান বাজে। পোর্টাল/ব্রাউজার বন্ধ থাকলে web push নিজের অডিও বাজাতে পারে না: ফোনের সাধারণ শব্দ হয়, “🔊 আজান শুনুন” চাপলে আজান বাজে। বন্ধ অবস্থায় আজানের জন্য Android অ্যাপের পরিকল্পনা: `docs/namaz-android-adhan-plan-bn.md` (বানানো হয়নি)।
 
 ## লাইভে চালু করার অবস্থা (৪ ডিসেম্বর ২০২৬)
-1. migration `20261204000200_namaz_waqt_sections.sql` লাইভ Supabase-এ চালানো হয়েছে (GitHub Actions → "Setup Namaz backend", সব ধাপ সফল)। লাইভে `notification_sections` টেবিল আছে, রিমাইন্ডার পেজের "schema cache" এরর আর আসার কথা না।
+1. migration `20261204000200_namaz_waqt_sections.sql` লাইভ Supabase-এ চালানো হয়েছে (GitHub Actions → "Setup HAFIZUL WAQT backend", সব ধাপ সফল)। লাইভে `notification_sections` টেবিল আছে, রিমাইন্ডার পেজের "schema cache" এরর আর আসার কথা না।
 2. Edge Functions: `supabase/functions/**` বদলালে main-এ merge হওয়ামাত্র "Deploy Supabase functions" নিজে থেকেই চলে। merge-এর পর Actions ট্যাবে সেটি সবুজ (সফল) হয়েছে কি না দেখে নিন।
 3. নতুন কোনো secret লাগবে না (আগের `GMAIL_*`, `VAPID_*`, `JAMAAT_ACTION_SECRET`/`CRON_SECRET` যথেষ্ট)।
 4. Vercel নিজে থেকেই নতুন ফ্রন্টএন্ড deploy করে।
