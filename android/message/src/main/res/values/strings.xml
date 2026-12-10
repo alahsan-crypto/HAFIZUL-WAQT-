@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">AL AHSAN MESSAGE</string>
+    <string name="launcherName">AL AHSAN MESSAGE</string>
+    <string name="channelMessages">ব্যক্তিগত ও গ্রুপ মেসেজ</string>
+    <string name="channelCalls">ইনকামিং কল</string>
+    <string name="channelSystem">HAFIZUL WAQT অফিসিয়াল ও নামাজ/রুটিন</string>
+    <string name="linkTitle">এই ফোন যুক্ত করুন</string>
+    <string name="linking">ফোন যুক্ত হচ্ছে…</string>
+    <string name="linked">ফোন যুক্ত হয়েছে। এখন অ্যাপ বন্ধ থাকলেও মেসেজ ও কল আসবে।</string>
+    <string name="linkFailed">যুক্ত করা যায়নি: %1$s</string>
+    <string name="noFirebase">এই সংস্করণে Firebase কনফিগার করা নেই; ফোন যুক্ত হয়েছে কিন্তু নেটিভ নোটিফিকেশন আসবে না।</string>
+    <string name="open">মেসেঞ্জার খুলুন</string>
+    <string name="answer">ধরুন</string>
+    <string name="decline">কেটে দিন</string>
+    <string name="incomingAudio">ইনকামিং অডিও কল</string>
+    <string name="incomingVideo">ইনকামিং ভিডিও কল</string>
+</resources>

@@ -9,7 +9,7 @@ import InboxLiveAlert from "../namaz/components/InboxLiveAlert";
 import AiCallWatcher from "../aicall/AiCallWatcher";
 import AppSetupPrompt from "../aicall/AppSetupPrompt";
 import { useNamaz } from "../namaz/context/NamazContext";
-import { currentSubscription, pushSupported, pushWasMoved, registerServiceWorker, subscribePush } from "../namaz/lib/push";
+import { pushSupported, pushTurnedOff, registerServiceWorker, subscribePush } from "../namaz/lib/push";
 
 const MainLayout = () => {
   const { pathname } = useLocation();
@@ -23,8 +23,11 @@ const MainLayout = () => {
   useEffect(() => {
     if (!pushSupported()) return;
     registerServiceWorker().then(async () => {
-      if (!user || !supabase || Notification.permission !== "granted") return;
-      if ((await currentSubscription()) || pushWasMoved()) await subscribePush(supabase, user.id);
+      if (!user || !supabase || Notification.permission !== "granted" || pushTurnedOff()) return;
+      // Permission is granted: make sure this device has a live subscription saved for this user.
+      // (Earlier only an existing subscription was re-saved, so a phone whose subscription the
+      // browser dropped stayed silent until the user found the settings button again.)
+      await subscribePush(supabase, user.id);
     }).catch(() => {});
   }, [user, supabase]);
 

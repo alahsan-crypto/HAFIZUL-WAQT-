@@ -21,11 +21,12 @@ import AttendanceAdmin from "./AttendanceAdmin";
 import EngineStatus from "./EngineStatus";
 import BrainAdmin from "./BrainAdmin";
 import LiveMonitor from "./LiveMonitor";
+import OpsCenter from "./OpsCenter";
 import UserJobs from "./UserJobs";
 import RoutineAdmin from "./RoutineAdmin";
 import { OLD_ADMIN_PATHS } from "./adminHelpers";
 import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, STATUS_BN, TEMPLATE_BN } from "./labels";
-import { FiActivity, FiCpu, FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiX } from "react-icons/fi";
+import { FiActivity, FiServer, FiCpu, FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiX } from "react-icons/fi";
 import { useBranding } from "../../context/BrandingContext";
 import { fromFriendly, toFriendly } from "../lib/placeholders";
 
@@ -902,6 +903,7 @@ function Settings() {
 const MENU = [
   ["", FiGrid, "সারাংশ", "Overview"],
   ["monitor", FiActivity, "লাইভ মনিটর", "Live monitor"],
+  ["ops", FiServer, "অপারেশন সেন্টার", "Operations center"],
   ["brain", FiCpu, "মূল মস্তিষ্ক", "Central brain"],
   ...SIMPLE_PRAYERS.map((p) => [`prayer/${p}`, FiClock, SECTION_BN[p], p]),
   ["calendar", FiCalendar, "ক্যালেন্ডার", "Calendar"],
@@ -937,7 +939,7 @@ function SideMenu({ onPick }) {
   );
   return (
     <nav aria-label={L("অ্যাডমিন মেনু", "Admin menu")} className="space-y-0.5">
-      {MENU.filter(([to]) => ["", "monitor", "brain"].includes(to)).map(link)}
+      {MENU.filter(([to]) => ["", "monitor", "ops", "brain"].includes(to)).map(link)}
       <p className="px-3 pb-1 pt-3 text-xs font-semibold text-gray-400">{L("নামাজ", "Prayers")}</p>
       {MENU.filter(([to]) => to.startsWith("prayer/")).map(link)}
       <div className="pt-2">{MENU.filter(([to]) => to === "calendar").map(link)}</div>
@@ -1014,6 +1016,7 @@ const AdminDashboard = () => {
         <Routes>
           <Route index element={<Dashboard />} />
           <Route path="monitor" element={<LiveMonitor />} />
+          <Route path="ops" element={<OpsCenter />} />
           <Route path="brain" element={<BrainAdmin />} />
           <Route path="prayer/:prayer" element={<SimplePrayerAdmin />} />
           <Route path="prayer" element={<Navigate to="/namaz/admin/prayer/fajr" replace />} />

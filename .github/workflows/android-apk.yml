@@ -24,12 +24,14 @@ on:
     tags: ["v*"]
     paths:
       - "android/**"
+      - "!android/message/**"
       - ".github/workflows/android-apk.yml"
   # Pull requests that change the Android app: the APK is attached to the run as an artifact
   # (for testing on a phone before merge; no GitHub Release is published from a PR).
   pull_request:
     paths:
       - "android/**"
+      - "!android/message/**"
       - ".github/workflows/android-apk.yml"
 
 permissions:
@@ -100,7 +102,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon :app:assembleRelease
           mkdir -p ../dist
           cp app/build/outputs/apk/release/app-release.apk "../dist/HAFIZUL-WAQT-${{ steps.v.outputs.name }}.apk"
 

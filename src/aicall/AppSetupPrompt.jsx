@@ -9,7 +9,7 @@ import toast from "react-hot-toast";
 import { FaBell, FaPhone, FaTimes } from "react-icons/fa";
 import { useNamaz } from "../namaz/context/NamazContext";
 import { enableDevicePush, usePushState } from "../waqt/components/PushCard";
-import { inAndroidApp, voiceCall } from "./api";
+import { hwAppDevices, inAndroidApp, voiceCall } from "./api";
 
 const KEY = "hw-setup-prompt-later";
 const LATER_MS = 3 * 24 * 3600 * 1000;
@@ -30,9 +30,10 @@ export default function AppSetupPrompt() {
 
   useEffect(() => {
     if (!app || !user || !supabase) return;
-    supabase.from("hw_call_devices").select("id", { count: "exact", head: true }).is("revoked_at", null).then(({ count, error }) => {
+    hwAppDevices(supabase).then(({ data, error }) => {
       if (error) return;
-      setLinked((count || 0) > 0);
+      const count = (data || []).length;
+      setLinked(count > 0);
       try { localStorage.setItem("hw-native-call-linked", count ? "1" : "0"); } catch { /* private mode */ }
     });
   }, [app, user, supabase]);

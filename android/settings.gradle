@@ -7,3 +7,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "HAFIZUL-WAQT"
 include ":app"
+// AL AHSAN MESSAGE (independent Messenger app, package bd.org.alahsan.message)
+include ":message"

@@ -9,6 +9,19 @@ export async function voiceCall(supabase, action, body = {}) {
   return data || { ok: false, error: "empty answer" };
 }
 
+const DEVICE_COLS = "id,model,app_version,os_version,can_exact_alarm,can_full_screen,can_notify,last_seen_at,created_at";
+
+/**
+ * The user's phones linked to the HAFIZUL WAQT app (AI calls). Phones of the AL AHSAN MESSAGE app are left out:
+ * they cannot ring AI calls. Before the "app" column exists (migration not yet applied) every phone counts.
+ */
+export async function hwAppDevices(supabase) {
+  const q = (cols) => supabase.from("hw_call_devices").select(cols).is("revoked_at", null).order("created_at", { ascending: false });
+  const r = await q(`${DEVICE_COLS},app`);
+  if (!r.error) return { data: (r.data || []).filter((d) => (d.app || "hafizul_waqt") === "hafizul_waqt"), error: null };
+  return q(DEVICE_COLS);
+}
+
 /** Running inside the installed Android app (Trusted Web Activity)? */
 export function inAndroidApp() {
   try {

@@ -1,0 +1,139 @@
+# Builds AL AHSAN MESSAGE (android/message, package bd.org.alahsan.message): the independent Messenger app.
+# Same account and backend as HAFIZUL WAQT, its own APK, icon, notifications and releases.
+#   - Push to main / pull request touching android/message (or this file): APK as a workflow artifact.
+#   - Tag message-v1.2.0, or "Run workflow" with "Publish a GitHub Release": versioned APK on GitHub Releases.
+# Secrets (all optional; the APK still builds without them):
+#   FIREBASE_MESSAGE_GOOGLE_SERVICES_JSON  google-services.json containing the bd.org.alahsan.message client.
+#       Without it, FIREBASE_GOOGLE_SERVICES_JSON is used if that file already lists bd.org.alahsan.message.
+#       Must be the same Firebase project as HAFIZUL WAQT (hafizul-waqt-c78a6): the server sends FCM with one
+#       service account. Without any, the app builds but cannot receive native notifications.
+#   ANDROID_MESSAGE_KEYSTORE_BASE64 / _PASSWORD / ANDROID_MESSAGE_KEY_ALIAS  its own release key (keep it forever).
+name: AL AHSAN MESSAGE APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub Release"
+        type: boolean
+        default: true
+      version:
+        description: "Version name (for example 1.0.0); empty = 1.0.<run number>"
+        required: false
+  push:
+    branches: [main]
+    tags: ["message-v*"]
+    paths:
+      - "android/message/**"
+      - "android/settings.gradle"
+      - "android/build.gradle"
+      - ".github/workflows/android-message-apk.yml"
+  pull_request:
+    paths:
+      - "android/message/**"
+      - "android/settings.gradle"
+      - "android/build.gradle"
+      - ".github/workflows/android-message-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Android SDK licenses
+        run: |
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Firebase configuration (optional)
+        env:
+          MSG_JSON: ${{ secrets.FIREBASE_MESSAGE_GOOGLE_SERVICES_JSON }}
+          HW_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          has_client() { printf '%s' "$1" | jq -e '.client[] | select(.client_info.android_client_info.package_name=="bd.org.alahsan.message")' > /dev/null 2>&1; }
+          if [ -n "$MSG_JSON" ] && has_client "$MSG_JSON"; then printf '%s' "$MSG_JSON" > android/message/google-services.json
+          elif [ -n "$HW_JSON" ] && has_client "$HW_JSON"; then printf '%s' "$HW_JSON" > android/message/google-services.json
+          else
+            echo "::warning::No google-services.json with package bd.org.alahsan.message: this APK cannot receive native (FCM) notifications. Register the app in Firebase project hafizul-waqt-c78a6 and add FIREBASE_MESSAGE_GOOGLE_SERVICES_JSON."
+            exit 0
+          fi
+          test "$(jq -r '.project_info.project_id' android/message/google-services.json)" = "hafizul-waqt-c78a6" \
+            || { echo "::error::Use the same Firebase project as HAFIZUL WAQT (hafizul-waqt-c78a6)."; exit 1; }
+
+      - name: Version
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/message-v* ]]; then V="${GITHUB_REF#refs/tags/message-v}";
+          elif [ -n "${INPUT_VERSION:-}" ]; then V="$INPUT_VERSION";
+          else V="1.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "APP_VERSION_NAME=$V" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_MESSAGE_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_MESSAGE_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_MESSAGE_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::warning::No ANDROID_MESSAGE_KEYSTORE_BASE64 secret: signed with a temporary debug key (testing only; updates need one permanent key)."
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/message.jks"
+          {
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/message.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KS_PW"
+            echo "ANDROID_KEY_ALIAS=$KS_ALIAS"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :message:assembleRelease
+          mkdir -p ../dist
+          cp message/build/outputs/apk/release/message-release.apk "../dist/AL-AHSAN-MESSAGE-${{ steps.v.outputs.name }}.apk"
+
+      - name: Verify signature and print fingerprint
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs dist/*.apk | tee /tmp/certs.txt
+          FP=$(grep -m1 "SHA-256 digest" /tmp/certs.txt | awk '{print $NF}' | tr a-f A-F | sed 's/../&:/g; s/:$//')
+          {
+            echo "### AL AHSAN MESSAGE APK ${{ steps.v.outputs.name }}"
+            echo "Signing certificate SHA-256 — set Vercel ANDROID_MESSAGE_CERT_SHA256 to this: \`$FP\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          LIVE=$(curl -s https://hafizul-waqt.vercel.app/.well-known/assetlinks.json || true)
+          if echo "$LIVE" | grep -q "$FP"; then echo "assetlinks.json lists this app."; else echo "::warning::Live assetlinks.json does not list $FP (bd.org.alahsan.message) yet: the app shows a small address bar until it does."; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AL-AHSAN-MESSAGE-${{ steps.v.outputs.name }}-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/message-v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.name }}
+        run: |
+          TAG="message-v$V"
+          NOTES="AL AHSAN MESSAGE $V — the Messenger app of HAFIZUL WAQT. Sign in with your HAFIZUL WAQT account (no new registration). Install: download the APK on the phone, open it and allow installing from this source. Then Messenger → Settings → AL AHSAN MESSAGE → Link this phone for notifications and calls while the app is closed."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk --clobber
+          else
+            gh release create "$TAG" dist/*.apk --title "AL AHSAN MESSAGE $V" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi

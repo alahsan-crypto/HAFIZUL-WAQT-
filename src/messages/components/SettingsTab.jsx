@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { FaBell, FaCheckCircle, FaHeadset, FaNetworkWired, FaShieldAlt, FaUser } from "react-icons/fa";
+import { FaBell, FaCheckCircle, FaHeadset, FaMobileAlt, FaNetworkWired, FaShieldAlt, FaUser } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useNamaz } from "../../namaz/context/NamazContext";
 import { currentSubscription, pushSupported, subscribePush } from "../../namaz/lib/push";
@@ -9,6 +9,7 @@ import { iceServers, rpc } from "../api";
 import { testTurnRelay } from "../calls/rtc";
 import { prettyId } from "../lib";
 import Avatar from "./Avatar";
+import MessageAppLink from "./MessageAppLink";
 
 // Opened inside the HAFIZUL WAQT Android app (Trusted Web Activity): start URL carries ?source=android,
 // remembered for the session; the referrer is the app's package.
@@ -137,6 +138,9 @@ export default function SettingsTab({ settings, reload, L }) {
         </a>
       )}
       <Toggle label={L("ভাইব্রেশন", "Vibration")} checked={settings.vibrate} onChange={(v) => save({ vibrate: v })} />
+
+      <H icon={<FaMobileAlt />}>AL AHSAN MESSAGE</H>
+      <MessageAppLink supabase={supabase} L={L} />
 
       <H icon={<FaNetworkWired />}>{L("কল সংযোগ", "Call connection")}</H>
       <TurnTest L={L} />

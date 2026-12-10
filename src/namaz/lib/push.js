@@ -90,10 +90,37 @@ export async function subscribePush(supabase, userId) {
     }, { onConflict: "endpoint" }));
   }
   if (error) throw error;
+  try { localStorage.removeItem(PUSH_OFF_KEY); } catch { /* private mode */ }
+  await rememberPushIdentity(reg, supabase, json);
   return sub;
 }
 
+// The user switched push off on this device: the portal must not quietly subscribe it again.
+export const PUSH_OFF_KEY = "hw-push-off";
+export const pushTurnedOff = () => { try { return localStorage.getItem(PUSH_OFF_KEY) === "1"; } catch { return false; } };
+
+/** URL of the public push-receipt function (also renews rotated subscriptions). */
+export function renewUrl(supabase) {
+  const base = String(supabase?.supabaseUrl || import.meta.env.VITE_SUPABASE_URL || "").replace(/\/+$/, "");
+  return base ? `${base}/functions/v1/push-receipt` : "";
+}
+
+/**
+ * Give the service worker what it needs to re-register a rotated subscription by itself
+ * (pushsubscriptionchange fires while the site is closed): the current endpoint, its auth secret
+ * (known only to this browser and our server, so it proves ownership) and the renewal URL.
+ */
+export async function rememberPushIdentity(reg, supabase, json) {
+  const url = renewUrl(supabase);
+  if (!url || !json?.endpoint || !json?.keys?.auth) return false;
+  const target = reg?.active || reg?.waiting || reg?.installing || navigator.serviceWorker?.controller;
+  if (!target) return false;
+  target.postMessage({ type: "push-identity", endpoint: json.endpoint, auth: json.keys.auth, renew_url: url, key: VAPID_PUBLIC_KEY });
+  return true;
+}
+
 export async function unsubscribePush(supabase) {
+  try { localStorage.setItem(PUSH_OFF_KEY, "1"); } catch { /* private mode */ }
   const sub = await currentSubscription();
   if (!sub) return;
   await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);

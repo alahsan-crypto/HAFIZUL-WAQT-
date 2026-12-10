@@ -26,6 +26,14 @@ import { ASSISTANT_TOOL_NAMES, DEFAULT_LIVE_MODEL, DEFAULT_VOICE, FALLBACK_LIVE_
 const cors = { ...corsHeaders, "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"] || "authorization, x-client-info, apikey, content-type"}, x-hw-device, x-hw-device-secret` };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// Call length: MAX_CALL_SECONDS (2 minutes) unless the project sets VOICE_MAX_SECONDS_TASK (task calls) or
+// VOICE_MAX_SECONDS (prayer, assistant and support calls); always kept between 60 s and 15 minutes.
+const capFor = (kind?: string) => {
+  const raw = Number(Deno.env.get(kind === "task" ? "VOICE_MAX_SECONDS_TASK" : "VOICE_MAX_SECONDS") || "");
+  return Number.isFinite(raw) && raw > 0 ? Math.min(900, Math.max(60, Math.round(raw))) : MAX_CALL_SECONDS;
+};
+
+const MESSAGE_APP_ACTIONS = ["device_update", "chat_call_decline"];
 const enc = new TextEncoder();
 const hex = (buf: ArrayBuffer | Uint8Array) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
@@ -35,7 +43,7 @@ const randomCode = (n = 8) => [...crypto.getRandomValues(new Uint8Array(n))].map
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown, n = 120) => (v == null ? null : String(v).slice(0, n));
 
-type Who = { userId: string; device: string; deviceId?: string };
+type Who = { userId: string; device: string; deviceId?: string; app?: string };
 
 /** Bengali digits for the call's clock, same as public.hw_voice_clock(). */
 const bnDigits = (v: string) => v.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
@@ -69,7 +77,7 @@ function localDayBounds(timeZone: string, now = new Date()) {
 type Minted = { ok: true; session: Record<string, unknown> } | { ok: false; status: number; error: string; detail: string };
 
 /** A short-lived Gemini Live token locked to this call's AI setup (the API key never leaves the server). */
-async function mintSession(task: any, fallback = false): Promise<Minted> {
+async function mintSession(task: any, fallback = false, maxSeconds = MAX_CALL_SECONDS): Promise<Minted> {
   const key = Deno.env.get("GEMINI_API_KEY") || "";
   if (!key) return { ok: false, status: 503, error: "Voice calls are not configured yet (GEMINI_API_KEY missing)", detail: "GEMINI_API_KEY is not set" };
   const model = fallback ? (Deno.env.get("GEMINI_LIVE_FALLBACK_MODEL") || FALLBACK_LIVE_MODEL) : (Deno.env.get("GEMINI_LIVE_MODEL") || DEFAULT_LIVE_MODEL);
@@ -81,7 +89,7 @@ async function mintSession(task: any, fallback = false): Promise<Minted> {
     body: JSON.stringify({
       uses: 1,
       // The whole call plus margin; the same short-lived token can resume a brief network drop.
-      expireTime: new Date(now + (MAX_CALL_SECONDS + 180) * 1000).toISOString(),
+      expireTime: new Date(now + (maxSeconds + 180) * 1000).toISOString(),
       newSessionExpireTime: new Date(now + 120 * 1000).toISOString(),
       bidiGenerateContentSetup: setup,
     }),
@@ -115,11 +123,11 @@ Deno.serve(async (req) => {
     if (!used?.length) return reply({ ok: false, error: "code already used" }, 400);
     const secret = randomHex(32);
     const { data: dev, error } = await db.from("hw_call_devices").insert({
-      user_id: row.user_id, secret_hash: await sha256(secret), platform: "android",
+      user_id: row.user_id, secret_hash: await sha256(secret), platform: "android", app: row.app || "hafizul_waqt",
       model: str(b.model), app_version: str(b.app_version, 40), os_version: str(b.os_version, 40),
     }).select("id").single();
     if (error) return reply({ ok: false, error: "could not link" }, 500);
-    return reply({ ok: true, device_id: dev.id, secret, caller: OFFICIAL_CALLER });
+    return reply({ ok: true, device_id: dev.id, secret, caller: OFFICIAL_CALLER, app: row.app || "hafizul_waqt" });
   }
 
   // ---------- who is calling this function ----------
@@ -127,9 +135,9 @@ Deno.serve(async (req) => {
   const devId = req.headers.get("x-hw-device") || "";
   const devSecret = req.headers.get("x-hw-device-secret") || "";
   if (devId && devSecret && UUID.test(devId)) {
-    const { data: d } = await db.from("hw_call_devices").select("id,user_id,secret_hash,revoked_at").eq("id", devId).maybeSingle();
+    const { data: d } = await db.from("hw_call_devices").select("id,user_id,secret_hash,revoked_at,app").eq("id", devId).maybeSingle();
     if (d && !d.revoked_at && d.secret_hash === await sha256(devSecret)) {
-      who = { userId: d.user_id, device: `android:${d.id}`, deviceId: d.id };
+      who = { userId: d.user_id, device: `android:${d.id}`, deviceId: d.id, app: d.app || "hafizul_waqt" };
       await db.from("hw_call_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", d.id);
     } else {
       return reply({ ok: false, error: "device not linked", relink: true }, 401);
@@ -142,6 +150,8 @@ Deno.serve(async (req) => {
     }
   }
   if (!who) return reply({ ok: false, error: "sign in first" }, 401);
+  // AL AHSAN MESSAGE phones may only report their push token and answer Messenger call notifications.
+  if (who.app === "al_ahsan_message" && !MESSAGE_APP_ACTIONS.includes(action)) return reply({ ok: false, error: "not allowed for this app" }, 403);
 
   const callOf = async (id: unknown) => {
     if (!UUID.test(String(id || ""))) return null;
@@ -192,11 +202,19 @@ Deno.serve(async (req) => {
   switch (action) {
     case "link_code": {
       if (who.deviceId) return reply({ ok: false, error: "use the website to link" }, 400);
+      const app = b.app === "al_ahsan_message" ? "al_ahsan_message" : "hafizul_waqt";
       const code = randomCode(8);
       const expires = new Date(Date.now() + 10 * 60000).toISOString();
-      const { error } = await db.from("hw_call_link_codes").insert({ code_hash: await sha256(code), user_id: who.userId, expires_at: expires });
+      const { error } = await db.from("hw_call_link_codes").insert({ code_hash: await sha256(code), user_id: who.userId, expires_at: expires, app });
       if (error) return reply({ ok: false, error: "could not create a code" }, 500);
-      return reply({ ok: true, code, expires_at: expires, deep_link: `hafizulwaqt://link-device?code=${code}` });
+      const scheme = app === "al_ahsan_message" ? "alahsanmessage" : "hafizulwaqt";
+      return reply({ ok: true, code, expires_at: expires, app, deep_link: `${scheme}://link-device?code=${code}` });
+    }
+    case "chat_call_decline": {
+      if (!UUID.test(String(b.call_id || ""))) return reply({ ok: false, error: "invalid call" }, 400);
+      const { error } = await db.rpc("chat_call_decline_as", { _call: String(b.call_id), _user: who.userId });
+      if (error) return reply({ ok: false, error: error.message }, 500);
+      return reply({ ok: true });
     }
     case "device_update": {
       if (!who.deviceId) return reply({ ok: false, error: "device only" }, 400);
@@ -245,33 +263,35 @@ Deno.serve(async (req) => {
       const c = await callOf(b.call_id);
       if (!c) return reply({ ok: false, error: "not found" }, 404);
       if (c.status !== "ringing") return reply({ ok: false, reason: c.status }, 409);
-      const minted = await mintSession(await taskOf(c), !!b.fallback);
+      const minted = await mintSession(await taskOf(c), !!b.fallback, capFor(c.call_kind));
       if (!minted.ok) return reply({ ok: false, error: minted.error }, minted.status);
-      return reply({ ok: true, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS, session: minted.session });
+      return reply({ ok: true, caller: OFFICIAL_CALLER, max_seconds: capFor(c.call_kind), session: minted.session });
     }
     case "answer": {
       const { data: ans, error } = await db.rpc("hw_voice_answer", { _call: b.call_id, _user: who.userId, _device: who.device });
       if (error) return reply({ ok: false, error: error.message }, 500);
       if (!ans?.ok) return reply(ans, 409);
-      if (b.have_session) return reply({ ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS });
       const c = await callOf(b.call_id);
-      const minted = await mintSession(c ? await taskOf(c) : ans.task, !!b.fallback);
+      const cap = capFor(c?.call_kind || ans.call?.call_kind);
+      if (b.have_session) return reply({ ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: cap });
+      const minted = await mintSession(c ? await taskOf(c) : ans.task, !!b.fallback, cap);
       if (!minted.ok) {
         await db.rpc("hw_voice_fail", { _call: b.call_id, _user: who.userId, _error: minted.detail });
         return reply({ ok: false, error: minted.error }, minted.status);
       }
-      return reply({ ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS, session: minted.session });
+      return reply({ ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: cap, session: minted.session });
     }
     case "reconnect": {
       const c = await callOf(b.call_id);
       if (!c) return reply({ ok: false, error: "not found" }, 404);
       if (c.status !== "answered" || c.answered_device !== who.device) return reply({ ok: false, reason: c.status }, 409);
       const answeredAt = c.answered_at ? new Date(c.answered_at).getTime() : 0;
-      const left = Math.floor((answeredAt + MAX_CALL_SECONDS * 1000 - Date.now()) / 1000);
+      const cap = capFor(c.call_kind);
+      const left = Math.floor((answeredAt + cap * 1000 - Date.now()) / 1000);
       if (left < 10) return reply({ ok: false, reason: "call time is over" }, 409);
-      const minted = await mintSession(await taskOf(c), !!b.fallback);
+      const minted = await mintSession(await taskOf(c), !!b.fallback, cap);
       if (!minted.ok) return reply({ ok: false, error: minted.error }, minted.status);
-      return reply({ ok: true, max_seconds: MAX_CALL_SECONDS, seconds_left: left, session: minted.session });
+      return reply({ ok: true, max_seconds: cap, seconds_left: left, session: minted.session });
     }
     case "finish": {
       const c = await callOf(b.call_id);
@@ -307,12 +327,13 @@ Deno.serve(async (req) => {
       const { data: st, error } = await db.rpc("hw_voice_assistant_start", { _user: who.userId, _device: who.device });
       if (error) return reply({ ok: false, error: error.message }, 500);
       if (!st?.ok) return reply({ ok: false, error: st?.reason || "could not start the call" }, 429);
-      const minted = await mintSession(st.task, !!b.fallback);
+      const cap = capFor(st.call?.call_kind || "assistant");
+      const minted = await mintSession(st.task, !!b.fallback, cap);
       if (!minted.ok) {
         await db.rpc("hw_voice_fail", { _call: st.call.id, _user: who.userId, _error: minted.detail });
         return reply({ ok: false, error: minted.error }, minted.status);
       }
-      return reply({ ok: true, call: st.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS, session: minted.session });
+      return reply({ ok: true, call: st.call, caller: OFFICIAL_CALLER, max_seconds: cap, session: minted.session });
     }
     case "tool": {
       const name = String(b.name || "");
