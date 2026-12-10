@@ -76,10 +76,19 @@ export async function subscribePush(supabase, userId) {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
   const json = sub.toJSON();
   if (staleEndpoint && staleEndpoint !== json.endpoint) await supabase.from("push_subscriptions").delete().eq("endpoint", staleEndpoint);
-  const { error } = await supabase.from("push_subscriptions").upsert({
-    user_id: userId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth,
-    user_agent: navigator.userAgent.slice(0, 300), device_label: deviceLabel(), is_active: true, failure_count: 0,
-  }, { onConflict: "endpoint" });
+  // Saved on the server: if this browser was subscribed for another account before (two accounts on one
+  // phone), the endpoint moves to the account signed in now (a plain upsert hit RLS on the other user's row).
+  let { error } = await supabase.rpc("push_subscription_save", {
+    _endpoint: json.endpoint, _p256dh: json.keys.p256dh, _auth: json.keys.auth,
+    _user_agent: navigator.userAgent.slice(0, 300), _device_label: deviceLabel(),
+  });
+  if (error && (error.code === "PGRST202" || /push_subscription_save/.test(error.message || ""))) {
+    // Backend not updated yet: the previous way (works when the endpoint is not another account's).
+    ({ error } = await supabase.from("push_subscriptions").upsert({
+      user_id: userId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth,
+      user_agent: navigator.userAgent.slice(0, 300), device_label: deviceLabel(), is_active: true, failure_count: 0,
+    }, { onConflict: "endpoint" }));
+  }
   if (error) throw error;
   return sub;
 }

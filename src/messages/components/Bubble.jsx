@@ -108,7 +108,7 @@ export default function Bubble({ m, mine, me, senderName, replyName, showSender,
             : official ? "rounded-tl-sm border border-brand-200 bg-white text-slate-900 dark:border-brand-800 dark:bg-slate-800 dark:text-slate-100"
             : "rounded-tl-sm bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100"}`}>
           {showSender && !mine && <p className="text-xs font-semibold text-brand-700 dark:text-brand-400">{senderName}</p>}
-          {official && <p className="text-[11px] font-semibold text-brand-700 dark:text-brand-400">HAFIZUL WAQT{m.sender_kind === "admin" ? ` · ${L("সাপোর্ট", "Support")}` : ""} ✓</p>}
+          {official && <p className="text-[11px] font-semibold text-brand-700 dark:text-brand-400">HAFIZUL WAQT ✓</p>}
           {m.forwarded && <p className="flex items-center gap-1 text-[11px] italic opacity-60"><FaShare /> {L("ফরোয়ার্ড করা", "Forwarded")}</p>}
           {m.reply && (
             <button type="button" onClick={() => onJump(m.reply.id)} className="mb-1 block w-full rounded-lg border-s-4 border-brand-500 bg-black/5 px-2 py-1 text-start text-xs dark:bg-white/10">

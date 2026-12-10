@@ -219,7 +219,7 @@ export function hwSkipReason(job, { activity = null, occurrence = null, hasFeedb
   if (!HW_KINDS.includes(job.kind) || job.kind === "hw_test" || job.kind === "hw_summary") return null;
   const p = job.payload || {};
   // Prayer calls have no activity: hw_voice_ring checks the switch, the admin pause and the tracker.
-  if (job.kind === "hw_call" && p.call_kind === "prayer") return null;
+  if (job.kind === "hw_call" && (p.call_kind === "prayer" || p.call_kind === "assistant")) return null;
   if (!activity) return "activity deleted";
   if (activity.status !== "active") return "activity paused";
   if (!occurrence) return "activity day removed";
@@ -264,6 +264,13 @@ export function renderAiCall(p = {}) {
   const lang = p.language === "en" ? "en" : "bn";
   const title = String(p.title || "").slice(0, 200);
   const link = p.call_id ? `/call/ai/${p.call_id}` : "/routine";
+  if (p.call_kind === "assistant") {
+    return {
+      title: "📞 HAFIZUL WAQT",
+      body: lang === "en" ? "Calling you back, as you asked." : "আপনার অনুরোধ করা কল — আবার কল করছি।",
+      link,
+    };
+  }
   if (p.call_kind === "prayer") {
     const m = Math.max(1, Number(p.minutes_before) || 15);
     return {

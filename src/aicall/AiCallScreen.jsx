@@ -2,6 +2,8 @@
 // HAFIZUL WAQT voice call screen (/call/ai/:id).
 // Opened by the incoming-call watcher (portal open), by the call push (?answer=1 / ?decline=1),
 // or from the official chat. Answer -> real two-way voice conversation with the AI (Gemini Live).
+// /call/ai/new (headset button): the user calls HAFIZUL WAQT support at once; the assistant can act
+// in the app (attendance, reminders, call back, reports, request to the team) through the server.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaMicrophone, FaMicrophoneSlash, FaPhone, FaPhoneSlash, FaUserCircle } from "react-icons/fa";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -13,7 +15,11 @@ import { LiveCall } from "./liveCall";
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function AiCallScreen() {
-  const { id } = useParams();
+  const { id: routeId } = useParams();
+  const direct = routeId === "new";
+  const [id, setId] = useState(direct ? null : routeId);
+  const idRef = useRef(id);
+  idRef.current = id;
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const ctx = useNamazOptional();
@@ -32,32 +38,37 @@ export default function AiCallScreen() {
   const ring = useRef(null);
   const started = useRef(false);
   const warm = useRef(null); // LiveCall connected while ringing (prepare)
+  const cancelled = useRef(false); // the user hung up while a headset call was still connecting
 
   const stopRing = () => { ring.current?.(); ring.current = null; };
 
   const load = useCallback(async () => {
-    const r = await voiceCall(supabase, "status", { call_id: id });
+    const r = await voiceCall(supabase, "status", { call_id: idRef.current });
     if (!r.ok) { setError(r.error || "not found"); setPhase("error"); return null; }
     setCall(r.call);
     return r.call;
-  }, [supabase, id]);
+  }, [supabase]);
 
   const finish = useCallback(async ({ reason, outcome, transcript: tr }) => {
     setPhase("saving");
-    const r = await voiceCall(supabase, "finish", { call_id: id, reason, outcome, transcript: tr });
+    const r = await voiceCall(supabase, "finish", { call_id: idRef.current, reason, outcome, transcript: tr });
     setResult(r?.ok ? r.call : null);
     const fresh = await load();
     if (fresh) setResult(fresh);
     setPhase("ended");
-  }, [supabase, id, load]);
+  }, [supabase, load]);
 
   const makeLive = useCallback((session, maxSeconds) => new LiveCall({
     session, maxSeconds: maxSeconds || 900,
     onState: (st) => { if (st === "talking") setPhase("talking"); else if (st === "reconnecting") setPhase("reconnecting"); },
     onTranscript: (t) => setTranscript(t),
     onFinish: finish,
-    onReconnect: async () => { const r = await voiceCall(supabase, "reconnect", { call_id: id }); return r.ok ? r.session : null; },
-  }), [supabase, id, finish]);
+    onReconnect: async () => { const r = await voiceCall(supabase, "reconnect", { call_id: idRef.current }); return r.ok ? r.session : null; },
+    onTool: async (name, args) => {
+      const r = await voiceCall(supabase, "tool", { call_id: idRef.current, name, args });
+      return r?.result ?? { ok: false, error: r?.error || "the server did not answer" };
+    },
+  }), [supabase, finish]);
 
   // While the phone rings: get the AI session ready, so it speaks ~1 s after "Answer".
   const prepare = useCallback(async () => {
@@ -101,6 +112,45 @@ export default function AiCallScreen() {
     }
   }, [supabase, id, L, load, makeLive]);
 
+  // Headset button: the user calls; the line connects (outgoing tone) and the assistant greets.
+  const callNow = useCallback(async () => {
+    if (started.current) return;
+    started.current = true;
+    setPhase("connecting");
+    ring.current = startRingtone({ outgoing: true });
+    const r = await voiceCall(supabase, "assistant_start", {});
+    if (!r.ok) { stopRing(); setError(r.error || L("কল করা যায়নি", "Could not call")); setPhase("error"); return; }
+    if (cancelled.current) { await voiceCall(supabase, "finish", { call_id: r.call.id, reason: "user cancelled", transcript: [] }); return; }
+    idRef.current = r.call.id;
+    setId(r.call.id);
+    setCall(r.call);
+    window.history.replaceState(window.history.state, "", `/call/ai/${r.call.id}`);
+    let lc = makeLive(r.session, r.max_seconds);
+    live.current = lc;
+    try {
+      try {
+        await lc.start();
+      } catch (e) {
+        if (e?.name === "NotAllowedError") throw e;
+        lc.dispose();
+        const again = await voiceCall(supabase, "reconnect", { call_id: r.call.id, fallback: true });
+        if (!again.ok) throw e;
+        lc = makeLive(again.session, r.max_seconds);
+        live.current = lc;
+        await lc.start();
+      }
+      stopRing();
+      if (cancelled.current) lc.hangup("user cancelled");
+    } catch (e) {
+      stopRing();
+      lc.closed = true;
+      for (const t of lc.stream?.getTracks() || []) t.stop();
+      const msg = e?.name === "NotAllowedError" ? L("মাইক্রোফোনের অনুমতি দিন, তারপর আবার চেষ্টা করুন।", "Allow the microphone and try again.") : (e?.message || String(e));
+      await voiceCall(supabase, "fail", { call_id: r.call.id, error: msg });
+      setError(msg); setPhase("error");
+    }
+  }, [supabase, L, makeLive]);
+
   const decline = useCallback(async () => {
     stopRing();
     warm.current?.dispose();
@@ -111,7 +161,9 @@ export default function AiCallScreen() {
 
   // First load: ringing -> show Answer/Decline (or act on the notification button).
   useEffect(() => {
-    if (!supabase || !user || !id) return;
+    if (!supabase || !user) return;
+    if (direct) { callNow(); return () => { stopRing(); }; }
+    if (!id) return;
     let alive = true;
     (async () => {
       const c = await load();
@@ -128,7 +180,7 @@ export default function AiCallScreen() {
       }
     })();
     return () => { alive = false; stopRing(); if (!started.current) warm.current?.dispose(); };
-  }, [supabase, user, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [supabase, user, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ringing ends after 60 s (the server marks it missed).
   useEffect(() => {
@@ -172,7 +224,9 @@ export default function AiCallScreen() {
         {phase === "loading" && <p className="mt-6 text-brand-100">{L("কল আসছে…", "Incoming call…")}</p>}
         {phase === "ringing" && (
           <>
-            <p className="mt-2 text-brand-100">{shown?.call_kind === "prayer"
+            <p className="mt-2 text-brand-100">{shown?.call_kind === "assistant"
+              ? L("ভয়েস কল আসছে — আপনি আবার কল করতে বলেছিলেন", "Incoming call — the call back you asked for")
+              : shown?.call_kind === "prayer"
               ? L(`ভয়েস কল আসছে — ${String(shown.minutes_before || 15).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d])} মিনিট পর নামাজের ওয়াক্ত`, `Incoming call — prayer time in ${shown.minutes_before || 15} minutes`)
               : L("ভয়েস কল আসছে — কাজ ১ মিনিট পর শুরু", "Incoming call — your task starts in 1 minute")}</p>
             <div className="mt-8 flex items-center justify-around">
@@ -187,7 +241,15 @@ export default function AiCallScreen() {
             </div>
           </>
         )}
-        {phase === "connecting" && <p className="mt-6 text-brand-100">{L("সংযোগ হচ্ছে…", "Connecting…")}</p>}
+        {phase === "connecting" && <p className="mt-6 text-brand-100">{direct && !call?.answered_at ? L("কল হচ্ছে…", "Calling…") : L("সংযোগ হচ্ছে…", "Connecting…")}</p>}
+        {phase === "connecting" && direct && (
+          <div className="mt-8 flex justify-center">
+            <button type="button" onClick={() => { cancelled.current = true; stopRing(); if (live.current && live.current.answered) live.current.hangup("user cancelled"); else navigate(-1); }} className="flex flex-col items-center gap-2" aria-label={L("কল কেটে দিন", "Cancel call")}>
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-2xl shadow-lg hover:bg-red-500"><FaPhoneSlash /></span>
+              <span className="text-sm">{L("কেটে দিন", "Cancel")}</span>
+            </button>
+          </div>
+        )}
         {phase === "reconnecting" && <p className="mt-6 text-brand-100">{L("লাইন কেটে গেছে — আবার যুক্ত হচ্ছে…", "Line dropped — reconnecting…")}</p>}
         {phase === "talking" && (
           <>

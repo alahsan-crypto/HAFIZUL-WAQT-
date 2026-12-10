@@ -554,15 +554,19 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     const { data: phones } = await db.from("hw_call_devices").select("id").eq("user_id", job.user_id).is("revoked_at", null).gte("last_seen_at", since).limit(1);
     const prefs = ctx?.prefs || {};
     const subs = ctx?.pushSubs || [];
-    if (phones?.length || !pushReady || !prefs.push_enabled || !prefs.push_consent_at || !subs.length) {
-      logs[0].provider_response.web_push = phones?.length ? "native phone linked (recent sync)" : "no web push device";
+    // A call back planned minutes ago is not on the phone's alarm yet (it syncs every 15 minutes): web push too.
+    const nativeRings = Boolean(phones?.length) && !(p.call_kind === "assistant" && p.quick);
+    if (nativeRings || !pushReady || !prefs.push_enabled || !prefs.push_consent_at || !subs.length) {
+      logs[0].provider_response.web_push = nativeRings ? "native phone linked (recent sync)" : "no web push device";
       return { ok: true, provider: "aicall", logs };
     }
     const lang = p.language === "en" ? "en" : "bn";
     const payload = JSON.stringify({
       module: "aicall", ai_call_id: p.call_id, category: "calls", sender: "HAFIZUL WAQT",
       title: lang === "en" ? "📞 HAFIZUL WAQT · 09000000000" : "📞 HAFIZUL WAQT · ০৯০০০০০০০০০",
-      body: p.call_kind === "prayer"
+      body: p.call_kind === "assistant"
+        ? (lang === "en" ? "Calling you back, as you asked. Tap to answer." : "আপনার অনুরোধ করা কল। ধরতে চাপুন।")
+        : p.call_kind === "prayer"
         ? (lang === "en" ? `${p.title} begins in ${p.minutes_before || 15} minutes. Tap to answer.` : `${bnDigits(p.minutes_before || 15)} মিনিট পর ${p.title}-এর ওয়াক্ত। ধরতে চাপুন।`)
         : (lang === "en" ? `"${p.title}" starts in one minute. Tap to answer.` : `"${p.title}" এক মিনিট পর শুরু। ধরতে চাপুন।`),
       // "hw-calls:" in front: the Android app rings it on its call channel (ringtone + vibration).

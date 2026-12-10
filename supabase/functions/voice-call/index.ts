@@ -15,9 +15,13 @@
 //   reconnect (user|dev)  the line dropped during an answered call: a fresh token for the same call
 //   decline / fail (user|dev)
 //   finish (user|dev)     outcome + transcript; summary made on the server when the AI gave none
+//   assistant_start (user|dev)  headset button: a support call that starts at once (already answered)
+//                         + its Gemini Live token (the AI can act through hw_assistant_tool)
+//   tool (user|dev)       the AI asked for an action during an assistant call: runs on the server for
+//                         this call's own user (hw_assistant_tool) and returns the honest result
 // The Gemini API key never leaves the server.
 import { adminClient, corsHeaders } from "../_shared/server.ts";
-import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE, FALLBACK_LIVE_MODEL, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, reconnectTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
+import { ASSISTANT_TOOL_NAMES, DEFAULT_LIVE_MODEL, DEFAULT_VOICE, FALLBACK_LIVE_MODEL, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, reconnectTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
 
 const cors = { ...corsHeaders, "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"] || "authorization, x-client-info, apikey, content-type"}, x-hw-device, x-hw-device-secret` };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -130,6 +134,10 @@ Deno.serve(async (req) => {
   const taskOf = async (c: any) => {
     const { data: prof } = await db.from("profiles").select("full_name").eq("id", c.user_id).maybeSingle();
     const base = { title: c.title, planned_start: c.planned_start, timezone: c.timezone, clock: clockOf(c), language: c.language, user_name: prof?.full_name ?? null };
+    if (c.call_kind === "assistant") {
+      const { data: t } = await db.rpc("hw_assistant_task_for", { _call: c.id });
+      return t || { ...base, kind: "assistant", origin: c.ring_started_at ? "callback" : "direct", purpose: c.purpose };
+    }
     if (c.call_kind === "prayer") return { ...base, kind: "prayer", prayer: c.prayer, minutes_before: c.minutes_before };
     const { data: a } = c.activity_id
       ? await db.from("hw_activities").select("description,category,priority,duration_minutes").eq("id", c.activity_id).maybeSingle()
@@ -165,7 +173,7 @@ Deno.serve(async (req) => {
       if (!c) return reply({ ok: false, error: "not found" }, 404);
       return reply({ ok: true, call: {
         id: c.id, status: c.status, title: c.title, planned_start: c.planned_start, scheduled_at: c.scheduled_at,
-        call_kind: c.call_kind || "task", prayer: c.prayer || null, minutes_before: c.minutes_before || 1,
+        call_kind: c.call_kind || "task", prayer: c.prayer || null, purpose: c.purpose || null, minutes_before: c.minutes_before || 1,
         timezone: c.timezone, language: c.language, ring_started_at: c.ring_started_at,
         ring_expires_at: c.ring_started_at ? new Date(new Date(c.ring_started_at).getTime() + 60000).toISOString() : null,
         answered_at: c.answered_at, ended_at: c.ended_at, summary: c.summary, outcome: c.outcome,
@@ -248,6 +256,29 @@ Deno.serve(async (req) => {
       });
       if (error) return reply({ ok: false, error: error.message }, 500);
       return reply(data);
+    }
+    case "assistant_start": {
+      const { data: st, error } = await db.rpc("hw_voice_assistant_start", { _user: who.userId, _device: who.device });
+      if (error) return reply({ ok: false, error: error.message }, 500);
+      if (!st?.ok) return reply({ ok: false, error: st?.reason || "could not start the call" }, 429);
+      const minted = await mintSession(st.task, !!b.fallback);
+      if (!minted.ok) {
+        await db.rpc("hw_voice_fail", { _call: st.call.id, _user: who.userId, _error: minted.detail });
+        return reply({ ok: false, error: minted.error }, minted.status);
+      }
+      return reply({ ok: true, call: st.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS, session: minted.session });
+    }
+    case "tool": {
+      const name = String(b.name || "");
+      if (!ASSISTANT_TOOL_NAMES.includes(name)) return reply({ ok: false, error: "unknown action" }, 400);
+      const args = b.args && typeof b.args === "object" && !Array.isArray(b.args) ? b.args : {};
+      if (JSON.stringify(args).length > 4000) return reply({ ok: false, error: "too long" }, 400);
+      const c = await callOf(b.call_id);
+      if (!c) return reply({ ok: false, error: "not found" }, 404);
+      if (c.answered_device && c.answered_device !== who.device) return reply({ ok: false, error: "this call is on another device" }, 409);
+      const { data, error } = await db.rpc("hw_assistant_tool", { _call: c.id, _user: who.userId, _name: name, _args: args });
+      if (error) return reply({ ok: false, error: "the server could not do it right now" }, 500);
+      return reply({ result: data });
     }
     default:
       return reply({ ok: false, error: "unknown action" }, 400);

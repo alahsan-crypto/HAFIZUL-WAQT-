@@ -120,8 +120,8 @@ export function voiceSetup(task = {}, { model = DEFAULT_LIVE_MODEL, voice = DEFA
       responseModalities: ["AUDIO"],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || DEFAULT_VOICE } } },
     },
-    systemInstruction: { parts: [{ text: voiceInstruction(task) }] },
-    tools: [{ functionDeclarations: [FINISH_TOOL] }],
+    systemInstruction: { parts: [{ text: task.kind === "assistant" ? assistantInstruction(task) : voiceInstruction(task) }] },
+    tools: [{ functionDeclarations: task.kind === "assistant" ? [FINISH_TOOL, ...ASSISTANT_TOOLS] : [FINISH_TOOL] }],
     // Listening: barge-in on (the AI stops when the user talks), and the user's turn ends only
     // after a natural pause, so the AI doesn't cut the user off mid-sentence.
     realtimeInputConfig: {
@@ -139,6 +139,16 @@ export function voiceSetup(task = {}, { model = DEFAULT_LIVE_MODEL, voice = DEFA
 
 /** The first turn that makes the AI speak first when the call connects. */
 export function openingTurn(task = {}) {
+  if (task.kind === "assistant") {
+    if (task.origin === "callback") {
+      return task.language === "en"
+        ? `[The user answered the call back they asked for. Greet them now and continue.]`
+        : `[ব্যবহারকারী অনুরোধ করা কলটি ধরেছেন। এখনই সালাম দিয়ে কথা শুরু করুন।]`;
+    }
+    return task.language === "en"
+      ? `[The user is on the line. Greet them now with "${ASSISTANT_GREETING_EN}"]`
+      : `[ব্যবহারকারী লাইনে আছেন। এখনই "${ASSISTANT_GREETING_BN}" বলে শুরু করুন।]`;
+  }
   return task.language === "en"
     ? `[The user answered the call. Greet them now with "${GREETING_EN}" and start.]`
     : `[ব্যবহারকারী কলটি ধরেছেন। এখনই "${GREETING_BN}" বলে কথা শুরু করুন।]`;
@@ -183,7 +193,125 @@ export function normalizeTranscript(list) {
 export function summaryPrompt(task = {}, transcript = []) {
   const lang = task.language === "en" ? "English" : "Bengali";
   const lines = transcript.map((t) => `${t.role === "user" ? "User" : "Caller"}: ${t.text}`).join("\n");
-  return `A reminder call about ${task.kind === "prayer" ? "the prayer" : "the task"} "${clean(task.title, 200)}" just ended. Transcript:\n${lines}\n\n` +
+  return `${task.kind === "assistant" ? "A HAFIZUL WAQT support call" : `A reminder call about ${task.kind === "prayer" ? "the prayer" : "the task"}`} "${clean(task.title, 200)}" just ended. Transcript:\n${lines}\n\n` +
     `Return only JSON: {"ready": boolean|null, "started": boolean|null, "planned_minutes": integer|null, "later_minutes": integer|null, "summary": "one or two sentences in ${lang}"}. ` +
     `Use null when the user did not say it.`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Support assistant (call_kind = 'assistant'): the headset button, or a call back the user asked for.
+// The AI acts through these tools; every tool runs on the server (hw_assistant_tool) for this
+// call's own user only, and its answer (ok / done / error) is what the AI may report.
+// ---------------------------------------------------------------------------------------------
+const S = (description) => ({ type: "STRING", description });
+const I = (description) => ({ type: "INTEGER", description });
+const B = (description) => ({ type: "BOOLEAN", description });
+
+export const ASSISTANT_TOOLS = [
+  { name: "get_overview", description: "Today at a glance: current time, today's prayer attendance, today's routine items, number of active reminders and waiting call-backs.", parameters: { type: "OBJECT", properties: {} } },
+  {
+    name: "mark_prayer",
+    description: "Record or correct the user's prayer attendance (hajira) for one prayer.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        prayer: S("fajr | dhuhr | asr | maghrib | isha (Jumu'ah = dhuhr)"),
+        status: S("jamaat (prayed in congregation) | on_time (prayed on time) | late | qada | missed"),
+        date: S("today (default) | yesterday | YYYY-MM-DD, at most 30 days back"),
+      },
+      required: ["prayer", "status"],
+    },
+  },
+  { name: "attendance_report", description: "The user's prayer attendance report for the last N days (default 7).", parameters: { type: "OBJECT", properties: { days: I("1–90") } } },
+  { name: "list_reminders", description: "The user's reminders / routine items with their ids (needed before changing, pausing or deleting one).", parameters: { type: "OBJECT", properties: {} } },
+  {
+    name: "create_reminder",
+    description: "Create a reminder / routine item. Give minutes_from_now (e.g. 'in 5 minutes' = 5) OR time (24-hour HH:MM) with an optional date.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        title: S("Short title in the user's words, e.g. 'কুরআন পড়া'"),
+        minutes_from_now: I("Minutes from now (1–10080)"),
+        time: S("HH:MM, 24-hour, in the user's time zone (e.g. 'রাত ৯টা' = 21:00)"),
+        date: S("today | tomorrow | YYYY-MM-DD (with time)"),
+        repeat: S("none (default) | daily | weekly | days"),
+        repeat_days: { type: "ARRAY", items: { type: "INTEGER" }, description: "For repeat = days: 0 = Sunday … 6 = Saturday" },
+        duration_minutes: I("How long it lasts (default 15)"),
+        voice_call: B("Also call the user one minute before (only if the user asked for a call)"),
+        category: S("study | reading | prayer | work | exercise | meal | rest | sleep | personal | other"),
+        note: S("Optional note"),
+      },
+      required: ["title"],
+    },
+  },
+  {
+    name: "update_reminder",
+    description: "Change an existing reminder (title, time, date, repeat, duration, call on/off). Get its id from list_reminders first.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        id: S("Reminder id from list_reminders"), title: S("New title"), minutes_from_now: I("New start in minutes from now"),
+        time: S("New time HH:MM (24-hour)"), date: S("today | tomorrow | YYYY-MM-DD"), repeat: S("none | daily | weekly | days"),
+        repeat_days: { type: "ARRAY", items: { type: "INTEGER" }, description: "0 = Sunday … 6 = Saturday" },
+        duration_minutes: I("New duration"), voice_call: B("Call one minute before: on/off"),
+      },
+      required: ["id"],
+    },
+  },
+  { name: "set_reminder_status", description: "Pause (stop for now) or resume a reminder.", parameters: { type: "OBJECT", properties: { id: S("Reminder id"), status: S("paused | active") }, required: ["id", "status"] } },
+  {
+    name: "delete_reminder",
+    description: "Delete a reminder for good. Two steps: the first call never deletes and returns needs_confirmation; ask the user, and only after a clear yes call it again with confirmed = true.",
+    parameters: { type: "OBJECT", properties: { id: S("Reminder id"), confirmed: B("true only after the user clearly said yes to deleting") }, required: ["id"] },
+  },
+  { name: "routine_report", description: "How the user's routine went in the last N days (default 7): started, completed, missed…", parameters: { type: "OBJECT", properties: { days: I("1–30") } } },
+  {
+    name: "schedule_callback",
+    description: "Call the user again later (a real phone-style call from HAFIZUL WAQT), e.g. 'call me again in 1 minute'.",
+    parameters: { type: "OBJECT", properties: { minutes: I("In how many minutes (1–1440)"), reason: S("Short reason in the user's words") }, required: ["minutes"] },
+  },
+  { name: "cancel_callback", description: "Cancel waiting call-backs (all, or one id).", parameters: { type: "OBJECT", properties: { id: S("Optional call-back id") } } },
+  {
+    name: "send_admin_request",
+    description: "Send the user's request to the HAFIZUL WAQT team (admin) when you cannot do it yourself. They answer in the user's HAFIZUL WAQT chat.",
+    parameters: { type: "OBJECT", properties: { message: S("What the user needs, clearly, in the user's language") }, required: ["message"] },
+  },
+];
+export const ASSISTANT_TOOL_NAMES = ASSISTANT_TOOLS.map((t) => t.name);
+
+export const ASSISTANT_GREETING_BN = "আসসালামু আলাইকুম। হাফিজুল ওয়াক্ত থেকে বলছি। বলুন, আপনাকে কীভাবে সাহায্য করতে পারি?";
+export const ASSISTANT_GREETING_EN = "Assalamu Alaikum. This is HAFIZUL WAQT. How can I help you?";
+
+/** System instruction for the support assistant. */
+export function assistantInstruction(task = {}) {
+  const lang = task.language === "en" ? "en" : "bn";
+  const name = clean(task.user_name, 80);
+  const callback = task.origin === "callback";
+  const greeting = lang === "en" ? ASSISTANT_GREETING_EN : ASSISTANT_GREETING_BN;
+  return [
+    `You are HAFIZUL WAQT's customer support representative on a voice call with a signed-in user (official account 09000000000).`,
+    `You are skilled, polite and warm, and you get things done in the app while you talk.`,
+    lang === "en"
+      ? `Speak natural, simple English. If the user speaks Bengali, switch to natural spoken Bengali.`
+      : [
+        `Speak natural, everyday spoken Bengali (প্রমিত চলিত বাংলা) the way a kind, educated support person in Bangladesh talks on the phone: always "আপনি", short sentences, simple words.`,
+        `Never use bookish words ("অবগত", "প্রদান করুন", "করিতেছেন"). Use "জি", "আচ্ছা", "ঠিক আছে", "ইনশাআল্লাহ" naturally, not in every sentence. If the user speaks English, answer in English.`,
+      ].join(" "),
+    callback
+      ? `This is a call back the user asked for${task.purpose ? ` (reason: "${clean(task.purpose, 200)}")` : ""}. Your first words: "${lang === "en" ? "Assalamu Alaikum. This is HAFIZUL WAQT — you asked me to call you back." : "আসসালামু আলাইকুম। হাফিজুল ওয়াক্ত থেকে বলছি — আপনি আবার কল করতে বলেছিলেন।"}" Then continue with the reason.`
+      : `The user called you by tapping the headset button. Your first words must be exactly: "${greeting}"`,
+    name ? `The user's name is ${name}.` : "",
+    `Now: ${clean(task.now_local, 60) || "unknown"} in the user's time zone ${clean(task.timezone, 60) || "Asia/Dhaka"}. Use it to turn "৫ মিনিট পরে", "রাত ৯টায়", "আগামীকাল" into tool values.`,
+    `WHAT YOU CAN DO (only with the tools): record or correct prayer attendance (mark_prayer); tell the attendance report (attendance_report) and routine report (routine_report); list, create, change, pause, resume and delete reminders and routine items; call the user back later (schedule_callback, e.g. "১ মিনিট পরে আবার কল করো" = minutes 1); cancel call-backs; send a request to the HAFIZUL WAQT team (send_admin_request) for anything you cannot do (account, technical problems, wrong prayer times, complaints, other questions).`,
+    `RULES:`,
+    `1. Only the signed-in user's own data. You cannot act for anyone else, see other users, or change settings you have no tool for — offer send_admin_request instead.`,
+    `2. Use a tool for every action. Say "হয়ে গেছে" / "done" ONLY after the tool answered done: true. If the tool answered ok: false or an error, never pretend: say honestly that it did not work and why, in simple words, and offer to send it to the team.`,
+    `3. Before deleting anything: call delete_reminder once (it does not delete), ask "আপনি কি সত্যিই … মুছে ফেলতে চান?", and only after a clear yes call it again with confirmed = true. Pausing is not deleting; suggest pausing when unsure.`,
+    `4. To change, pause or delete a reminder you need its id: call list_reminders first and pick the one the user means; if two match, ask which one.`,
+    `5. If something is unclear (which prayer, what time), ask one short question. Confirm what you did in one short sentence with the time ("আচ্ছা, ৫ মিনিট পর কুরআন পড়ার রিমাইন্ডার দিয়ে দিয়েছি").`,
+    `6. Reports: say the key numbers simply (e.g. "গত ৭ দিনে ৩৫ ওয়াক্তের মধ্যে ২৮ ওয়াক্ত পড়েছেন"), and encourage kindly.`,
+    `LISTENING: say one or two short sentences, then stop and listen. If the user talks while you speak, stop and listen. If you did not understand, ask again politely in simpler words.`,
+    `Never introduce yourself as an AI or a robot. If asked, answer honestly: "আমি হাফিজুল ওয়াক্তের স্বয়ংক্রিয় সহকারী" (HAFIZUL WAQT's automatic assistant). Never claim to be a human. Never ask for passwords, codes or money.`,
+    `THE USER DECIDES WHEN THE CALL ENDS. After helping, ask if there is anything else. When the user clearly wants to end ("আর কিছু না", "রাখি", "আল্লাহ হাফেজ", "bye"): say a short goodbye ("আল্লাহ হাফেজ") and call finish_call with end_call = true and a one-sentence summary of what you did.`,
+  ].filter(Boolean).join("\n");
 }
