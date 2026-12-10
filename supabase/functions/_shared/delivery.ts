@@ -66,7 +66,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     db.from("push_subscriptions").select("*").in("user_id", userIds).eq("is_active", true),
     // Per-category sound switches (Messenger > Settings). Missing row = all sounds on.
     db.from("chat_settings").select("user_id,sound").in("user_id", userIds),
-    db.from("chat_sound_settings").select("user_id,sound_prayer,sound_routine,sound_system").in("user_id", userIds),
+    db.from("chat_sound_settings").select("user_id,sound_prayer,sound_routine,sound_system,sound_call").in("user_id", userIds),
   ]);
   const chatSettingsFor = (uid: string) => {
     const base = (chatSettingsRows || []).find((r: any) => r.user_id === uid);
@@ -534,16 +534,18 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     },
   };
 
-  // AI interactive voice call (one minute before a reminder with the AI call switch on): the
+  // Voice call (one minute before a reminder with the call switch on, or 15 minutes before each
+  // prayer for everyone with the prayer call on): the
   // dispatcher starts the ring once (hw_voice_ring locks the call row; a linked Android phone that
   // rings at the same moment gets the same call, never a second one). The phone app shows the
   // native incoming-call screen itself; without a linked phone the browser/PWA gets a call push.
+  const bnDigits = (v: unknown) => String(v).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
   const ringAiCall = async (job: Job, ctx: any) => {
     const p = job.payload || {};
     if (!p.call_id) return { ok: false, permanent: true, provider: "aicall", error: "call id missing" };
     const { data: r, error } = await db.rpc("hw_voice_ring", { _call: p.call_id, _source: "dispatcher" });
     if (error) return { ok: false, provider: "aicall", error: `ring failed: ${error.message}`.slice(0, 500) };
-    if (!r?.ring) return { ok: false, skipped: true, provider: "aicall", error: `AI call not rung: ${r?.reason || "unknown"}` };
+    if (!r?.ring) return { ok: false, skipped: true, provider: "aicall", error: `call not rung: ${r?.reason || "unknown"}` };
     const logs: any[] = [{ status: "sent", provider: "aicall", provider_response: { ringing: true, already: Boolean(r.already) } }];
     if (r.already) return { ok: true, provider: "aicall", logs };
     // A linked phone that synced in the last 20 minutes has this call on its exact alarm and rings
@@ -560,8 +562,11 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     const payload = JSON.stringify({
       module: "aicall", ai_call_id: p.call_id, category: "calls", sender: "HAFIZUL WAQT",
       title: lang === "en" ? "📞 HAFIZUL WAQT · 09000000000" : "📞 HAFIZUL WAQT · ০৯০০০০০০০০০",
-      body: lang === "en" ? `AI call: "${p.title}" starts in one minute. Tap to answer.` : `AI কল: "${p.title}" এক মিনিট পর শুরু। ধরতে চাপুন।`,
+      body: p.call_kind === "prayer"
+        ? (lang === "en" ? `${p.title} begins in ${p.minutes_before || 15} minutes. Tap to answer.` : `${bnDigits(p.minutes_before || 15)} মিনিট পর ${p.title}-এর ওয়াক্ত। ধরতে চাপুন।`)
+        : (lang === "en" ? `"${p.title}" starts in one minute. Tap to answer.` : `"${p.title}" এক মিনিট পর শুরু। ধরতে চাপুন।`),
       url: `/call/ai/${p.call_id}`, tag: `aicall:${p.call_id}`, requireInteraction: true,
+      silent: !soundOn("calls", chatSettingsFor(job.user_id)),
       vibrate: [800, 400, 800, 400, 800, 400, 800],
       actions: lang === "en" ? [{ action: "aicall-answer", title: "Answer" }, { action: "aicall-decline", title: "Decline" }]
         : [{ action: "aicall-answer", title: "ধরুন" }, { action: "aicall-decline", title: "কেটে দিন" }],

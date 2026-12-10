@@ -121,7 +121,7 @@ public class VoiceCallService extends Service implements GeminiLiveSession.Liste
         IncomingCall.ensureChannel(this);
         Notification n = new NotificationCompat.Builder(this, IncomingCall.CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(CallStore.CALLER_NAME + " · AI ভয়েস কল")
+                .setContentTitle(CallStore.CALLER_NAME + " · ভয়েস কল")
                 .setContentText("কথা চলছে")
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setOngoing(true).setSilent(true).setContentIntent(open)

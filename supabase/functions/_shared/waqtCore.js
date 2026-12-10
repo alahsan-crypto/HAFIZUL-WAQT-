@@ -8,13 +8,14 @@
 export const HW_BRAND = "HAFIZUL WAQT";
 export const HW_BRAND_AR = "حَافِظُ الْوَقْتِ";
 
-export const HW_KINDS = ["hw_before", "hw_start", "hw_start_followup", "hw_snooze", "hw_end", "hw_end_followup", "hw_summary", "hw_test", "hw_call"];
+export const HW_KINDS = ["hw_before", "hw_start", "hw_start_followup", "hw_snooze", "hw_progress", "hw_end", "hw_end_followup", "hw_summary", "hw_test", "hw_call"];
 
 /** A reminder older than this (minutes) is skipped instead of arriving late. */
 export const HW_STALE_MINUTES = {
-  hw_before: 4, hw_start: 15, hw_start_followup: 10, hw_snooze: 10, hw_end: 60, hw_end_followup: 90, hw_summary: 6 * 60, hw_test: 30,
-  // AI voice call: rung at start - 1 min; after 2 minutes it would only arrive after the start.
-  hw_call: 2,
+  hw_before: 4, hw_start: 15, hw_start_followup: 10, hw_snooze: 10, hw_progress: 10, hw_end: 60, hw_end_followup: 90, hw_summary: 6 * 60, hw_test: 30,
+  // Voice call: a task call rings at start - 1 min, a prayer call 15 min before the prayer;
+  // after 3 minutes it is not rung any more (hw_voice_ring decides the same).
+  hw_call: 3,
 };
 
 /** Push button → what it does. */
@@ -53,6 +54,8 @@ const T = {
     before15: (a) => [`${a.title}-এর জন্য প্রস্তুত হোন`, `আর ${a.m} মিনিট পর (${a.time}) ${a.title} শুরু হবে। যা লাগবে গুছিয়ে নিন।`],
     before10: (a) => [`${a.title} শীঘ্রই শুরু`, `আর মাত্র ${a.m} মিনিট (${a.time})। হাতের কাজটা শেষ করে ফেলুন।`],
     before5: (a) => [`${a.m} মিনিট পর ${a.title}`, `${a.time}-এ শুরু। এখনই জায়গায় বসে পড়ুন — সময় আমানত।`],
+    before1: (a) => [`এক মিনিট পর ${a.title}`, `এক মিনিট পর (${a.time}) আপনার ${a.title} শুরু হবে। আপনি কি প্রস্তুত?`],
+    progress: (a) => [`${a.title} কেমন চলছে?`, `${a.title} শুরু হয়ে ${a.m} মিনিট পেরিয়েছে। কাজ কেমন এগোচ্ছে? মনোযোগ ধরে রাখুন — বাকি সময়টুকুও কাজে লাগান।`],
     start: (a) => [`এখন ${a.title}-এর সময়`, `এখন ${a.time}। আপনার ${a.title} শুরু হয়েছে। আপনি কি এখন এটি করছেন?`],
     followup: (a) => [`${a.title} কি শুরু করেছেন?`, `${a.title} শুরু হওয়ার ${a.m} মিনিট পেরিয়ে গেছে। সময় নষ্ট করবেন না — এখনই শুরু করুন।`],
     followupLate: (a) => [`এখনো ${a.title} শুরু হয়নি`, `আপনি বলেছিলেন এখনো শুরু করেননি। ${a.m} মিনিট চলে গেছে — বাকি সময়টুকু কাজে লাগান।`],
@@ -60,7 +63,7 @@ const T = {
     end: (a) => [`${a.title} কি সম্পন্ন হয়েছে?`, `${a.end}-এ আপনার ${a.title} শেষ হয়েছে। কেমন হলো জানান: কী করলেন, কত সময় দিলেন, কী শিখলেন।`],
     endFollow: (a) => [`${a.title}-এর রিপোর্ট দিন`, `এখনো রিপোর্ট দেননি। ৩০ সেকেন্ডেই দেওয়া যায় — আপনার অগ্রগতি সঠিক থাকবে।`],
     important: "গুরুত্বপূর্ণ: ",
-    started: "হ্যাঁ, শুরু করেছি", notStarted: "শুরু করিনি", later: "পরে মনে করান", report: "রিপোর্ট লিখুন", done: "সম্পন্ন", notDone: "সম্পন্ন হয়নি", open: "খুলুন",
+    going: "ভালো চলছে", started: "হ্যাঁ, শুরু করেছি", notStarted: "শুরু করিনি", later: "পরে মনে করান", report: "রিপোর্ট লিখুন", done: "সম্পন্ন", notDone: "সম্পন্ন হয়নি", open: "খুলুন",
     summaryTitle: (a) => `আজকের হিসাব: ${a.done}/${a.total} সম্পন্ন (${a.pct}%)`,
     summaryBody: (a) => `সম্পন্ন ${a.done} · মিস ${a.missed} · বাকি ${a.pending} · প্রোডাক্টিভ সময় ${a.actual} (পরিকল্পনা ${a.planned})। দিনের পর্যালোচনা করে আগামীকালের প্রস্তুতি নিন।`,
     summaryEmpty: ["আজকের হিসাব", "আজ কোনো কাজ নির্ধারিত ছিল না। আগামীকালের সময়সূচি সাজিয়ে নিন।"],
@@ -71,6 +74,8 @@ const T = {
     before15: (a) => [`Get ready for ${a.title}`, `${a.title} starts in ${a.m} minutes at ${a.time}. Gather what you need.`],
     before10: (a) => [`${a.title} starts soon`, `Only ${a.m} minutes left (${a.time}). Wrap up what you are doing.`],
     before5: (a) => [`${a.title} starts in ${a.m} minutes`, `It begins at ${a.time}. Take your place now.`],
+    before1: (a) => [`${a.title} starts in one minute`, `Your ${a.title} starts in one minute (${a.time}). Are you ready?`],
+    progress: (a) => [`How is ${a.title} going?`, `${a.title} started ${a.m} minutes ago. How is it going? Stay focused and use the time that is left.`],
     start: (a) => [`It is time for ${a.title}`, `It's ${a.time}. Your ${a.title} session has started. Are you doing it now?`],
     followup: (a) => [`Have you started ${a.title}?`, `${a.title} began ${a.m} minutes ago. Don't let the time slip away — start now.`],
     followupLate: (a) => [`${a.title} has not started yet`, `You said you had not started. ${a.m} minutes have passed — use the time that is left.`],
@@ -78,7 +83,7 @@ const T = {
     end: (a) => [`Did you complete ${a.title}?`, `Your ${a.title} session ended at ${a.end}. Tell us how it went: what you did, how long, what you learned.`],
     endFollow: (a) => [`Report your ${a.title} session`, `You haven't reported yet. It takes 30 seconds and keeps your progress accurate.`],
     important: "Important: ",
-    started: "Yes, started", notStarted: "Not started", later: "Remind me later", report: "Write report", done: "Completed", notDone: "Not completed", open: "Open",
+    going: "Going well", started: "Yes, started", notStarted: "Not started", later: "Remind me later", report: "Write report", done: "Completed", notDone: "Not completed", open: "Open",
     summaryTitle: (a) => `Your day: ${a.done} of ${a.total} done (${a.pct}%)`,
     summaryBody: (a) => `Completed ${a.done} · Missed ${a.missed} · Pending ${a.pending} · Productive time ${a.actual} of ${a.planned} planned. Review your day and prepare for tomorrow.`,
     summaryEmpty: ["Your day", "Nothing was scheduled today. Plan tomorrow's schedule."],
@@ -86,7 +91,7 @@ const T = {
   },
 };
 
-const beforeKey = (m) => (m >= 30 ? "before30" : m >= 15 ? "before15" : m >= 10 ? "before10" : "before5");
+const beforeKey = (m) => (m >= 30 ? "before30" : m >= 15 ? "before15" : m >= 10 ? "before10" : m >= 2 ? "before5" : "before1");
 
 /** Day numbers for the summary (only the user's own answers count as done). */
 export function summarizeDay(occurrences = [], now = new Date()) {
@@ -151,6 +156,14 @@ export function renderWaqtMessage(job, { summary = null, occurrence = null, urls
       ];
       break;
     }
+    case "hw_progress": {
+      [title, body] = L.progress(a);
+      inbox = [
+        { label: L.going, url: checkin },
+        { label: L.report, url: `${checkin}?step=report`, kind: "report" },
+      ];
+      break;
+    }
     case "hw_end":
     case "hw_end_followup": {
       [title, body] = job.kind === "hw_end" ? L.end(a) : L.endFollow(a);
@@ -205,6 +218,8 @@ const FINAL = ["completed", "incomplete", "skipped"];
 export function hwSkipReason(job, { activity = null, occurrence = null, hasFeedback = false } = {}) {
   if (!HW_KINDS.includes(job.kind) || job.kind === "hw_test" || job.kind === "hw_summary") return null;
   const p = job.payload || {};
+  // Prayer calls have no activity: hw_voice_ring checks the switch, the admin pause and the tracker.
+  if (job.kind === "hw_call" && p.call_kind === "prayer") return null;
   if (!activity) return "activity deleted";
   if (activity.status !== "active") return "activity paused";
   if (!occurrence) return "activity day removed";
@@ -229,6 +244,11 @@ export function hwSkipReason(job, { activity = null, occurrence = null, hasFeedb
       if (FINAL.includes(occurrence.status)) return "activity closed";
       if (occurrence.snooze_until && Math.abs(new Date(occurrence.snooze_until).getTime() - new Date(job.scheduled_at).getTime()) > 60000) return "a newer snooze replaced this one";
       return null;
+    case "hw_progress":
+      if (moved) return "activity moved to a new time";
+      if (occurrence.start_response !== "started" && occurrence.status !== "started") return "activity not started";
+      if (hasFeedback || FINAL.includes(occurrence.status)) return "user already reported";
+      return null;
     case "hw_end":
     case "hw_end_followup":
       if (moved) return "activity moved to a new time";
@@ -239,14 +259,23 @@ export function hwSkipReason(job, { activity = null, occurrence = null, hasFeedb
   }
 }
 
-/** AI voice call job (hw_call): the text kept in the dispatcher log. The chat notices come from the database. */
+/** Voice call job (hw_call): the text kept in the dispatcher log. The chat notices come from the database. */
 export function renderAiCall(p = {}) {
   const lang = p.language === "en" ? "en" : "bn";
   const title = String(p.title || "").slice(0, 200);
+  const link = p.call_id ? `/call/ai/${p.call_id}` : "/routine";
+  if (p.call_kind === "prayer") {
+    const m = Math.max(1, Number(p.minutes_before) || 15);
+    return {
+      title: "📞 HAFIZUL WAQT",
+      body: lang === "en" ? `Voice call: ${title} begins in ${m} minutes.` : `ভয়েস কল: ${num(m, lang)} মিনিট পর ${title}-এর ওয়াক্ত।`,
+      link,
+    };
+  }
   return {
     title: "📞 HAFIZUL WAQT",
-    body: lang === "en" ? `AI call: "${title}" starts in one minute.` : `AI কল: "${title}" এক মিনিট পর শুরু।`,
-    link: p.call_id ? `/call/ai/${p.call_id}` : "/routine",
+    body: lang === "en" ? `Voice call: "${title}" starts in one minute.` : `ভয়েস কল: "${title}" এক মিনিট পর শুরু।`,
+    link,
   };
 }
 

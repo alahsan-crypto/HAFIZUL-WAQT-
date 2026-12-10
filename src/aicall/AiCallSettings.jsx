@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-// Routine settings: AI interactive voice call — link the Android app for native incoming calls,
+// Routine settings: HAFIZUL WAQT voice call — automatic prayer call switch, — link the Android app for native incoming calls,
 // see linked phones and recent calls with their summaries.
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
@@ -22,18 +22,21 @@ export default function AiCallSettings() {
   const [calls, setCalls] = useState([]);
   const [code, setCode] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [prayerCall, setPrayerCall] = useState(true);
   const app = inAndroidApp();
 
   const load = useCallback(async () => {
     if (!supabase) return;
-    const [{ data: d }, { data: c }] = await Promise.all([
+    const [{ data: d }, { data: c }, { data: pr }] = await Promise.all([
       supabase.from("hw_call_devices").select("id,model,app_version,os_version,can_exact_alarm,can_full_screen,can_notify,last_seen_at,created_at").is("revoked_at", null).order("created_at", { ascending: false }),
       supabase.from("hw_voice_calls").select("id,title,status,scheduled_at,summary,end_reason").order("scheduled_at", { ascending: false }).limit(10),
+      ctx?.user ? supabase.from("notification_preferences").select("prayer_voice_call").eq("user_id", ctx.user.id).maybeSingle() : Promise.resolve({ data: null }),
     ]);
+    setPrayerCall(pr ? pr.prayer_voice_call !== false : true);
     setDevices(d || []);
     setCalls(c || []);
     if (app) localStorage.setItem("hw-native-call-linked", (d || []).length ? "1" : "0");
-  }, [supabase, app]);
+  }, [supabase, app, ctx?.user]);
   useEffect(() => { load(); }, [load]);
 
   const link = async () => {
@@ -44,6 +47,14 @@ export default function AiCallSettings() {
     setCode(r);
     if (app) window.location.href = r.deep_link;
   };
+  const togglePrayerCall = async () => {
+    if (!ctx?.user) return;
+    const next = !prayerCall;
+    setPrayerCall(next);
+    const { error } = await supabase.from("notification_preferences").upsert({ user_id: ctx.user.id, prayer_voice_call: next }, { onConflict: "user_id" });
+    if (error) { setPrayerCall(!next); toast.error(error.message); return; }
+    toast.success(next ? L("নামাজের কল চালু হয়েছে", "Prayer call turned on") : L("নামাজের কল বন্ধ হয়েছে", "Prayer call turned off"));
+  };
   const remove = async (id) => {
     const { error } = await supabase.rpc("hw_call_device_revoke", { _id: id });
     if (error) toast.error(error.message); else { toast.success(L("ফোন সরানো হয়েছে", "Phone removed")); load(); }
@@ -53,11 +64,18 @@ export default function AiCallSettings() {
   return (
     <Card>
       <div className="space-y-4" id="ai-call">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white"><FaPhone className="text-primary" />{L("AI ইন্টারঅ্যাকটিভ ভয়েস কল", "AI interactive voice call")}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white"><FaPhone className="text-primary" />{L("হাফিজুল ওয়াক্তের ভয়েস কল", "HAFIZUL WAQT voice call")}</h2>
         <p className="text-sm text-gray-600 dark:text-slate-300">
-          {L("যে রিমাইন্ডারে \"AI ভয়েস কল\" চালু করবেন, কাজ শুরুর ঠিক ১ মিনিট আগে HAFIZUL WAQT (09000000000) আপনাকে কল করবে। আপনি বাংলা বা ইংরেজিতে কথা বলে উত্তর দিতে পারবেন।",
-            "For reminders with \"AI voice call\" switched on, HAFIZUL WAQT (09000000000) calls you exactly one minute before the start. Talk back in Bengali or English.")}
+          {L("প্রতি ওয়াক্তে নামাজের ১৫ মিনিট আগে HAFIZUL WAQT (09000000000) আপনাকে নিজে থেকেই কল করবে — কিছু সেট করতে হবে না। আর যে রিমাইন্ডারে \"ভয়েস কল\" চালু করবেন, কাজ শুরুর ঠিক ১ মিনিট আগে কল আসবে। কথা বলে উত্তর দিতে পারবেন।",
+            "HAFIZUL WAQT (09000000000) calls you 15 minutes before every prayer — nothing to set up. Reminders with \"Voice call\" switched on ring exactly one minute before the start. Answer by talking.")}
         </p>
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+          <span>
+            <span className="block font-medium">{L("নামাজের ১৫ মিনিট আগে কল", "Call 15 minutes before each prayer")}</span>
+            <span className="block text-xs text-gray-500 dark:text-slate-400">{L("শুরু থেকেই চালু। নামাজ পড়া হয়েছে বলে চিহ্নিত করলে সেই ওয়াক্তের কল আর আসবে না।", "On from the start. Once you mark a prayer as prayed, its call is not made.")}</span>
+          </span>
+          <input type="checkbox" role="switch" className="h-5 w-5 accent-emerald-600" checked={prayerCall} onChange={togglePrayerCall} aria-label={L("নামাজের কল", "Prayer call")} />
+        </label>
         <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700">
           <p className="flex items-center gap-2 font-medium"><FaMobileAlt />{L("অ্যান্ড্রয়েড অ্যাপ (নেটিভ ইনকামিং কল)", "Android app (native incoming call)")}</p>
           <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
@@ -87,7 +105,7 @@ export default function AiCallSettings() {
         </div>
         {calls.length > 0 && (
           <div>
-            <p className="mb-2 text-sm font-medium">{L("সাম্প্রতিক AI কল", "Recent AI calls")}</p>
+            <p className="mb-2 text-sm font-medium">{L("সাম্প্রতিক কল", "Recent calls")}</p>
             <ul className="space-y-2 text-sm">
               {calls.map((c) => (
                 <li key={c.id} className="rounded-lg bg-gray-50 px-3 py-2 dark:bg-slate-800">

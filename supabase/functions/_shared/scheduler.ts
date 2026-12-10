@@ -4,7 +4,7 @@
 import * as adhan from "npm:adhan@4.4.3";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import { enqueue, healthLog, platformSettings } from "./server.ts";
-import { enabledChannels, planAnnouncementJobs, planUserJobs } from "./notifyCore.js";
+import { enabledChannels, planAnnouncementJobs, planPrayerCallsForUser, planUserJobs } from "./notifyCore.js";
 import { jamaatPolicy, pickMosque } from "./jamaatCore.js";
 import { LEGACY_REMINDER_KINDS, activeRulesFor, planRuleJobsForUser } from "./ruleCore.js";
 import { planAttendanceJobsForUser } from "./attendanceCore.js";
@@ -130,10 +130,15 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
       .in("status", ["pending", "retry"]).in("kind", replaced);
   }
 
-  let planned = 0, inserted = 0, users = 0, moved = 0;
+  // Automatic prayer call (15 minutes before each prayer), on by default; the admin can turn it
+  // off for everyone (platform_settings.prayer_calls.enabled = false) or change the minutes.
+  const callCfg = settings.prayer_calls || {};
+  const callsOn = callCfg.enabled !== false;
+  const callMinutes = Math.min(60, Math.max(1, Number(callCfg.minutes_before) || 15));
+  let planned = 0, inserted = 0, users = 0, moved = 0, calls = 0;
   for (let from = 0; ; from += PAGE) {
     const { data: prefs, error } = await db.from("notification_preferences").select("*")
-      .eq("admin_paused", false).or("in_app_enabled.eq.true,email_enabled.eq.true,push_enabled.eq.true")
+      .eq("admin_paused", false).or("in_app_enabled.eq.true,email_enabled.eq.true,push_enabled.eq.true,prayer_voice_call.eq.true")
       .order("user_id").range(from, from + PAGE - 1);
     if (error) throw error;
     if (!prefs?.length) break;
@@ -151,6 +156,7 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
       emailVerifiedMap(db, ids),
     ]);
     const rows: any[] = [];
+    const callRows: any[] = [];
     for (const p of prefs) {
       const profile = profiles?.find((x: any) => x.id === p.user_id);
       if (!profile || profile.is_active === false) continue;
@@ -158,6 +164,9 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
       const loc = locs?.find((l: any) => l.user_id === p.user_id) || defaultLoc;
       const cs = { ...defaultCalc, ...(calc?.find((c: any) => c.user_id === p.user_id) || {}) };
       const channels = enabledChannels(p, global, user);
+      if (callsOn) {
+        callRows.push(...planPrayerCallsForUser(adhan, { user, prefs: p, location: loc, settings: cs, overrides: overrides || [], now, lookaheadHours: lookahead, minutes: callMinutes }));
+      }
       const jpRow = jamaatRows?.find((j: any) => j.user_id === p.user_id) || null;
       if (rulesMode) {
         // Users who turned jamaat reminders off get only waqt rules; everyone else follows
@@ -211,6 +220,12 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
     }
     planned += rows.length;
     inserted += await enqueue(db, rows);
+    // Prayer calls: the database keeps one call per user, day and prayer (safe to run every minute).
+    for (let i = 0; i < callRows.length; i += 500) {
+      const { data: r, error: callErr } = await db.rpc("hw_voice_plan_prayer", { _calls: callRows.slice(i, i + 500), _minutes: callMinutes });
+      if (callErr) await healthLog(db, "scheduler", "warning", `prayer calls not planned: ${callErr.message}`.slice(0, 300));
+      else calls += Number((r as any)?.added || 0);
+    }
     // A changed jamaat time, mode or step count moves the brain's messages: the
     // waiting ones that are no longer in today's plan stop, so nobody gets both.
     if (brain.enabled) moved += await dropReplacedBrainJobs(db, ids, rows, now, lookahead);
@@ -219,8 +234,8 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
 
   inserted += await planDueAnnouncements(db, now);
   const attendance = attSchedules?.length || 0;
-  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${moved ? `, moved ${moved}` : ""}${brain.enabled ? ", brain on" : ""}${rules.length ? `, rules ${rules.length}` : ""}${attendance ? `, attendance ${attendance}` : ""}`, { users, planned, inserted, moved, lookahead, rules: rules.length, attendance, brain: brain.enabled });
-  return { ok: true, users, planned, inserted, rulesMode, iftarMode, attendance, brain: brain.enabled };
+  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${calls ? `, prayer calls ${calls}` : ""}${moved ? `, moved ${moved}` : ""}${brain.enabled ? ", brain on" : ""}${rules.length ? `, rules ${rules.length}` : ""}${attendance ? `, attendance ${attendance}` : ""}`, { users, planned, inserted, moved, calls, lookahead, rules: rules.length, attendance, brain: brain.enabled });
+  return { ok: true, users, planned, inserted, calls, rulesMode, iftarMode, attendance, brain: brain.enabled };
 }
 
 /**

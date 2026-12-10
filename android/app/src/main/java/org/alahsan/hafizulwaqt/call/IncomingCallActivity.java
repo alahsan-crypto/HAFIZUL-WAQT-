@@ -36,7 +36,7 @@ public class IncomingCallActivity extends Activity {
         col.addView(CallUi.text(this, "🤖", 64, false, Color.WHITE));
         col.addView(CallUi.text(this, CallStore.CALLER_NAME, 30, true, Color.WHITE));
         col.addView(CallUi.text(this, CallStore.CALLER_ID, 18, false, Color.parseColor("#B9D4F5")));
-        col.addView(CallUi.text(this, "AI ইন্টারঅ্যাকটিভ ভয়েস কল", 16, false, Color.WHITE));
+        col.addView(CallUi.text(this, "ভয়েস কল", 16, false, Color.WHITE));
         if (title != null && !title.isEmpty()) col.addView(CallUi.text(this, "\"" + title + "\" — এক মিনিট পর শুরু", 18, true, Color.WHITE));
         Space s = new Space(this);
         col.addView(s, new LinearLayout.LayoutParams(1, 0, 1f));

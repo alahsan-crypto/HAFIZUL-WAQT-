@@ -1,9 +1,9 @@
 /* eslint-disable react/prop-types */
-// HAFIZUL WAQT AI interactive voice call screen (/call/ai/:id).
+// HAFIZUL WAQT voice call screen (/call/ai/:id).
 // Opened by the incoming-call watcher (portal open), by the call push (?answer=1 / ?decline=1),
 // or from the official chat. Answer -> real two-way voice conversation with the AI (Gemini Live).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaMicrophone, FaMicrophoneSlash, FaPhone, FaPhoneSlash, FaRobot } from "react-icons/fa";
+import { FaMicrophone, FaMicrophoneSlash, FaPhone, FaPhoneSlash, FaUserCircle } from "react-icons/fa";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useNamazOptional } from "../namaz/context/NamazContext";
 import { startRingtone } from "../messages/calls/rtc";
@@ -128,13 +128,13 @@ export default function AiCallScreen() {
 
   if (!user) return <div className="p-10 text-center">{L("আগে লগইন করুন।", "Please sign in first.")}</div>;
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur" role="dialog" aria-modal="true" aria-label={L("AI ভয়েস কল", "AI voice call")}>
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur" role="dialog" aria-modal="true" aria-label={L("ভয়েস কল", "Voice call")}>
       <div className="flex max-h-full w-full max-w-sm flex-col rounded-3xl bg-gradient-to-b from-brand-800 to-brand-950 p-6 text-center text-white shadow-2xl">
         <p className="text-xs uppercase tracking-widest text-brand-200">{L("অফিসিয়াল সিস্টেম অ্যাকাউন্ট", "Official system account")}</p>
         <div className="mt-5 flex justify-center">
           <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-white/10 text-4xl">
             {(phase === "ringing" || phase === "talking") && <span className="absolute inset-0 animate-ping rounded-full bg-brand-400/30" />}
-            <FaRobot />
+            <FaUserCircle />
           </span>
         </div>
         <h2 className="mt-4 text-2xl font-bold">HAFIZUL WAQT</h2>
@@ -144,7 +144,9 @@ export default function AiCallScreen() {
         {phase === "loading" && <p className="mt-6 text-brand-100">{L("লোড হচ্ছে…", "Loading…")}</p>}
         {phase === "ringing" && (
           <>
-            <p className="mt-2 text-brand-100">{L("AI ভয়েস কল আসছে — কাজ ১ মিনিট পর শুরু", "AI voice call — your task starts in 1 minute")}</p>
+            <p className="mt-2 text-brand-100">{shown?.call_kind === "prayer"
+              ? L(`ভয়েস কল আসছে — ${String(shown.minutes_before || 15).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d])} মিনিট পর নামাজের ওয়াক্ত`, `Incoming call — prayer time in ${shown.minutes_before || 15} minutes`)
+              : L("ভয়েস কল আসছে — কাজ ১ মিনিট পর শুরু", "Incoming call — your task starts in 1 minute")}</p>
             <div className="mt-8 flex items-center justify-around">
               <button type="button" onClick={decline} className="flex flex-col items-center gap-2" aria-label={L("কেটে দিন", "Decline")}>
                 <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-2xl shadow-lg hover:bg-red-500"><FaPhoneSlash /></span>
@@ -162,7 +164,7 @@ export default function AiCallScreen() {
           <>
             <p className="mt-2 font-mono text-brand-100">{fmt(secs)}</p>
             <div className="mt-4 max-h-48 overflow-y-auto rounded-xl bg-black/20 p-3 text-left text-sm" aria-live="polite">
-              {transcript.length === 0 && <p className="text-brand-200">{L("AI কথা বলছে…", "The AI is speaking…")}</p>}
+              {transcript.length === 0 && <p className="text-brand-200">{L("সংযুক্ত — কথা শুনুন…", "Connected — listening…")}</p>}
               {transcript.slice(-8).map((t, i) => (
                 <p key={i} className={t.role === "user" ? "text-right text-green-200" : "text-brand-50"}>{t.text}</p>
               ))}

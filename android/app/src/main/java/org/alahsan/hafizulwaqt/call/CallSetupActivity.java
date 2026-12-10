@@ -76,7 +76,7 @@ public class CallSetupActivity extends Activity {
     private void render() {
         if (list == null) return;
         list.removeAllViews();
-        list.addView(CallUi.text(this, "AI ভয়েস কল সেটআপ", 24, true, Color.WHITE));
+        list.addView(CallUi.text(this, "ভয়েস কল সেটআপ", 24, true, Color.WHITE));
         list.addView(CallUi.text(this, CallStore.CALLER_NAME + " · " + CallStore.CALLER_ID, 15, false, Color.parseColor("#B9D4F5")));
         boolean linked = CallStore.linked(this);
         state = CallUi.text(this, linked ? "✅ এই ফোন আপনার অ্যাকাউন্টে যুক্ত" : "❌ ফোন যুক্ত নয় — পোর্টালের রুটিন সেটিংসে \"এই অ্যাপটি যুক্ত করুন\" চাপুন", 16, false, Color.WHITE);
@@ -88,7 +88,7 @@ public class CallSetupActivity extends Activity {
             else if (Build.VERSION.SDK_INT >= 26) open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
             else open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         });
-        row("মাইক্রোফোন (AI-এর সাথে কথা বলতে)", mic, () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ));
+        row("মাইক্রোফোন (কলে কথা বলতে)", mic, () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ));
         row("ঠিক সময়ে অ্যালার্ম (১ মিনিট আগে কল)", CallScheduler.canExact(this), () -> {
             if (Build.VERSION.SDK_INT >= 31) open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
         });

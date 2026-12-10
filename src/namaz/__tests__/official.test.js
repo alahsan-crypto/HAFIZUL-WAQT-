@@ -41,7 +41,7 @@ describe("soundOn", () => {
     expect(soundOn("routine", {})).toBe(true);
   });
   it("uses each category's switch", () => {
-    const s = { sound: false, sound_prayer: false, sound_routine: true, sound_system: false };
+    const s = { sound: false, sound_prayer: false, sound_routine: true, sound_system: false, sound_call: false };
     expect(soundOn("prayer", s)).toBe(false);
     expect(soundOn("routine", s)).toBe(true);
     expect(soundOn("messages", s)).toBe(false);

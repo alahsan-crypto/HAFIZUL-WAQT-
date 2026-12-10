@@ -76,7 +76,7 @@ public final class GeminiLiveSession {
 
     public void start() {
         String url = session.optString("ws_url") + "?access_token=" + enc(session.optString("token"));
-        setupTimer = timers.schedule(() -> fail("AI did not answer in time"), 15, TimeUnit.SECONDS);
+        setupTimer = timers.schedule(() -> fail("call did not connect in time"), 15, TimeUnit.SECONDS);
         ws = http.newWebSocket(new Request.Builder().url(url).build(), new WebSocketListener() {
             @Override public void onOpen(WebSocket w, Response r) {
                 try { w.send(new JSONObject().put("setup", session.getJSONObject("setup")).toString()); }
@@ -85,11 +85,11 @@ public final class GeminiLiveSession {
             @Override public void onMessage(WebSocket w, String text) { handle(text); }
             @Override public void onMessage(WebSocket w, ByteString bytes) { handle(bytes.utf8()); }
             @Override public void onFailure(WebSocket w, Throwable t, Response r) {
-                if (!ready) fail("could not connect to the AI: " + t.getMessage());
+                if (!ready) fail("could not connect the call: " + t.getMessage());
                 else hangup("connection lost");
             }
             @Override public void onClosed(WebSocket w, int code, String reason) {
-                if (!ready) fail("AI closed the connection" + (reason.isEmpty() ? "" : ": " + reason));
+                if (!ready) fail("the call connection closed" + (reason.isEmpty() ? "" : ": " + reason));
                 else hangup(outcome != null ? "ai ended" : "connection closed" + (reason.isEmpty() ? "" : ": " + reason));
             }
         });

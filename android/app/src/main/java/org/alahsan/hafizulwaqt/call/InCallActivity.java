@@ -83,7 +83,7 @@ public class InCallActivity extends Activity implements VoiceCallService.Ui {
         if (code != REQ_MIC) return;
         if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) begin();
         else {
-            status.setText("মাইক্রোফোনের অনুমতি ছাড়া AI-এর সাথে কথা বলা যাবে না।");
+            status.setText("মাইক্রোফোনের অনুমতি ছাড়া কলে কথা বলা যাবে না।");
             new Thread(() -> {
                 try { CallApi.post(this, "fail", new org.json.JSONObject().put("call_id", callId).put("error", "microphone permission denied")); }
                 catch (org.json.JSONException ignored) { }
@@ -130,7 +130,7 @@ public class InCallActivity extends Activity implements VoiceCallService.Ui {
     @Override
     public void onTranscript(List<String[]> t) {
         StringBuilder sb = new StringBuilder();
-        for (String[] l : t) sb.append(l[0].equals("user") ? "আপনি: " : "AI: ").append(l[1]).append("\n\n");
+        for (String[] l : t) sb.append(l[0].equals("user") ? "আপনি: " : "হাফিজুল ওয়াক্ত: ").append(l[1]).append("\n\n");
         runOnUiThread(() -> { lines.setText(sb.toString()); scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN)); });
     }
 }
