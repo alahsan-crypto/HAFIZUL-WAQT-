@@ -96,6 +96,18 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
       - uses: gradle/actions/setup-gradle@v4
+      - name: Firebase Android configuration
+        env:
+          FIREBASE_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$FIREBASE_JSON" ]; then
+            echo "::error::Add raw google-services.json content as FIREBASE_GOOGLE_SERVICES_JSON in repository secrets."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_JSON" > android/app/google-services.json
+          jq empty android/app/google-services.json
+          test "$(jq -r '.project_info.project_id' android/app/google-services.json)" = "hafizul-waqt-c78a6"
+          test "$(jq -r '.client[0].client_info.android_client_info.package_name' android/app/google-services.json)" = "org.alahsan.hafizulwaqt"
       - name: Compile (debug)
         working-directory: android
         run: |
