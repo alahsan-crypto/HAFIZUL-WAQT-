@@ -160,6 +160,7 @@ Deno.serve(async (req) => {
       await db.from("hw_call_devices").update({
         app_version: str(b.app_version, 40), os_version: str(b.os_version, 40), model: str(b.model),
         can_exact_alarm: bool(b.can_exact_alarm), can_full_screen: bool(b.can_full_screen), can_notify: bool(b.can_notify),
+        fcm_token: str(b.fcm_token, 4096) || null, push_provider: str(b.push_provider, 20) || "none",
       }).eq("id", who.deviceId);
       return reply({ ok: true });
     }

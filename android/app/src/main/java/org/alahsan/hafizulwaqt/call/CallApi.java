@@ -62,7 +62,7 @@ public final class CallApi {
         }
     }
 
-    static JSONObject deviceInfo() throws JSONException {
+    public static JSONObject deviceInfo() throws JSONException {
         return new JSONObject().put("model", Build.MANUFACTURER + " " + Build.MODEL)
                 .put("app_version", BuildConfig.VERSION_NAME).put("os_version", "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
     }

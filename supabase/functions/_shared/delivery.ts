@@ -12,6 +12,7 @@ import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrain
 import { emailVerifiedMap } from "./scheduler.ts";
 import { makeReceipt } from "./receipt.js";
 import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay } from "./waqtCore.js";
+import { firebaseConfigured, sendFcm } from "./firebase.ts";
 
 type Job = Record<string, any>;
 
@@ -45,6 +46,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
   const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
   const manageUrl = `${siteUrl}/namaz/notifications`;
   const pushReady = configurePush();
+  const fcmReady = firebaseConfigured();
   // Website branding (name, foundation, logo, colour) for every email; defaults when unreadable.
   const { data: siteRow } = await db.from("site_settings").select("value").eq("key", "settings").maybeSingle();
   const brand = emailBrand({ site: (siteRow as any)?.value || {}, platform: settings.branding || {}, siteUrl });
@@ -68,6 +70,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     db.from("chat_settings").select("user_id,sound").in("user_id", userIds),
     db.from("chat_sound_settings").select("user_id,sound_prayer,sound_routine,sound_system,sound_call").in("user_id", userIds),
   ]);
+  const { data: nativeDevices } = await db.from("hw_call_devices").select("id,user_id,fcm_token").in("user_id", userIds).is("revoked_at", null).not("fcm_token", "is", null);
   const chatSettingsFor = (uid: string) => {
     const base = (chatSettingsRows || []).find((r: any) => r.user_id === uid);
     const cat = (soundRows || []).find((r: any) => r.user_id === uid);
@@ -428,9 +431,10 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       return { ...result, provider: "gmail" };
     },
     push: async (job: Job, msg: any, ctx: any) => {
-      if (!pushReady) return { ok: false, permanent: true, provider: "webpush", error: "VAPID keys not configured" };
+      if (!pushReady && !fcmReady) return { ok: false, permanent: true, provider: "push", error: "neither VAPID nor FCM is configured" };
       const devices = ctx.pushSubs || [];
-      if (!devices.length) return { ok: false, permanent: true, provider: "webpush", error: "no active push devices" };
+      const native = (nativeDevices || []).filter((d: any) => d.user_id === job.user_id && d.fcm_token).map((d: any) => d.fcm_token);
+      if (!devices.length && !native.length) return { ok: false, permanent: true, provider: "push", error: "no active push devices" };
       const en = job.payload?.language === "en";
       const isNow = Number(job.payload?.minutes) === 0;
       // Before the jamaat: "Preparing" / "Later". When it starts: "Going" / "Later".
@@ -516,7 +520,19 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       const payload = JSON.stringify({ ...payloadObj, receipt: await makeReceipt(job.id, actionSecret, receiptFn) });
       const logs: any[] = [];
       let anyOk = false, allGone = true;
+      if (fcmReady && native.length) {
+        const fcmData: Record<string, string> = {};
+        for (const [k, v] of Object.entries(payloadObj)) {
+          if (v !== undefined && v !== null && ["string", "number", "boolean"].includes(typeof v)) fcmData[k] = String(v);
+        }
+        try {
+          const fcm = await sendFcm(native, fcmData, job.kind === "chat_call" ? 60 : 1800);
+          if (fcm.sent) { anyOk = true; allGone = false; logs.push({ status: "sent", provider: "fcm", provider_response: { devices: fcm.sent } }); }
+          if (fcm.failed) logs.push({ status: "failed", provider: "fcm", error: `${fcm.failed} device(s) rejected` });
+        } catch (e) { logs.push({ status: "failed", provider: "fcm", error: String(e).slice(0, 500) }); }
+      }
       for (const s of devices) {
+        if (!pushReady) break;
         try {
           const r = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: job.kind === "chat_message" ? 86400 : job.kind === "chat_call" ? 45 : 1800, urgency: "high" });
           anyOk = true; allGone = false;
@@ -530,7 +546,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
           await db.from("push_subscriptions").update({ failure_count: (s.failure_count || 0) + 1, is_active: gone ? false : (s.failure_count || 0) + 1 < 10 }).eq("id", s.id);
         }
       }
-      return anyOk ? { ok: true, provider: "webpush", logs } : { ok: false, provider: "webpush", permanent: allGone, error: allGone ? "all devices unsubscribed" : "push failed", logs };
+      return anyOk ? { ok: true, provider: "push", logs } : { ok: false, provider: "push", permanent: allGone, error: allGone ? "all devices unsubscribed" : "push failed", logs };
     },
   };
 
@@ -554,9 +570,10 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     const { data: phones } = await db.from("hw_call_devices").select("id").eq("user_id", job.user_id).is("revoked_at", null).gte("last_seen_at", since).limit(1);
     const prefs = ctx?.prefs || {};
     const subs = ctx?.pushSubs || [];
+    const native = (nativeDevices || []).filter((d: any) => d.user_id === job.user_id && d.fcm_token).map((d: any) => d.fcm_token);
     // A call back planned minutes ago is not on the phone's alarm yet (it syncs every 15 minutes): web push too.
     const nativeRings = Boolean(phones?.length) && !(p.call_kind === "assistant" && p.quick);
-    if (nativeRings || !pushReady || !prefs.push_enabled || !prefs.push_consent_at || !subs.length) {
+    if ((nativeRings && !native.length) || (!pushReady && !fcmReady) || !prefs.push_enabled || !prefs.push_consent_at || (!subs.length && !native.length)) {
       logs[0].provider_response.web_push = nativeRings ? "native phone linked (recent sync)" : "no web push device";
       return { ok: true, provider: "aicall", logs };
     }
@@ -577,7 +594,20 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         : [{ action: "aicall-answer", title: "ধরুন" }, { action: "aicall-decline", title: "কেটে দিন" }],
       sent_at: new Date().toISOString(),
     });
+    let nativeSent = false;
+    if (fcmReady && native.length) {
+      try {
+        const fcm = await sendFcm(native, {
+          module: "aicall", ai_call_id: String(p.call_id), category: "calls",
+          title: lang === "en" ? "HAFIZUL WAQT voice call" : "HAFIZUL WAQT ভয়েস কল",
+          body: lang === "en" ? "Tap to answer" : "ধরতে চাপুন", url: `/call/ai/${p.call_id}`, tag: `aicall:${p.call_id}`,
+        }, 60);
+        nativeSent = fcm.sent > 0;
+        if (nativeSent) logs.push({ status: "sent", provider: "fcm", provider_response: { devices: fcm.sent, aicall: true } });
+      } catch (e) { logs.push({ status: "failed", provider: "fcm", error: String(e).slice(0, 500), provider_response: { aicall: true } }); }
+    }
     for (const s of subs) {
+      if (!pushReady || nativeSent) break;
       try {
         const res = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60, urgency: "high" });
         logs.push({ status: "sent", provider: "webpush", provider_status: res.statusCode, provider_response: { device: s.device_label, aicall: true } });

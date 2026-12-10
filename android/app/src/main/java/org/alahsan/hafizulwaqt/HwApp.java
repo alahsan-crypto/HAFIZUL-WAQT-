@@ -8,6 +8,7 @@ public class HwApp extends Application {
     public void onCreate() {
         super.onCreate();
         HwChannels.ensure(this);
+        HwFirebaseMessagingService.registerToken(this);
         // AI voice calls: keep the phone's alarms in step with the server (no-op until linked).
         org.alahsan.hafizulwaqt.call.CallSyncWorker.schedule(this);
     }

@@ -65,6 +65,7 @@ public class CallSetupActivity extends Activity {
             JSONObject body = r.body;
             if (r.ok() && body.optString("device_id").length() > 0 && body.optString("secret").length() > 0) {
                 CallStore.save(this, body.optString("device_id"), body.optString("secret"));
+                org.alahsan.hafizulwaqt.HwFirebaseMessagingService.registerToken(this);
                 CallSyncWorker.schedule(this);
                 runOnUiThread(() -> { Toast.makeText(this, "ফোন যুক্ত হয়েছে ✅", Toast.LENGTH_LONG).show(); render(); askMissing(); });
             } else {
