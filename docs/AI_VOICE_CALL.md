@@ -140,4 +140,20 @@ The checklist from the request is the acceptance list for that test.
   * aggressive vendor battery savers apply (some Xiaomi/Oppo/Vivo/Huawei models: allow "autostart" / no battery restriction)
 * Android 14+ allows full-screen incoming calls only after the user grants "full-screen notifications"; otherwise it's a heads-up call notification.
 * In a browser or PWA without the native app, the call can only ring while the portal is open or as a push notification; the web can't ring like a native phone call.
-* Calls are limited to 5 minutes (`MAX_CALL_SECONDS`) to keep AI costs predictable.
+* A call lasts until the user hangs up, at most 15 minutes (`MAX_CALL_SECONDS = 900`). The AI saving the outcome (`finish_call`) does not end the call; only `finish_call` with `end_call: true` (the user said goodbye) does.
+
+
+## Call quality update (call length, speed, listening, notifications)
+
+Root causes found in the code and the live data, and what changed:
+
+| Problem | Cause | Fix |
+| --- | --- | --- |
+| Call cut after ~1 minute | A live call closed after 52 s with `CONTENT_TYPE_AUDIO is not supported for this model configuration` (the Gemini connection dropped), and nothing reconnected; the 60 s timer is only the unanswered-ring window. Answered calls were also capped at 5 min, the server's `goAway` (connection renewal ~every 10 min) hung up, and the client hung up 8 s after `finish_call`. | Cap 15 min; session resumption + context-window compression; automatic reconnect (resume with handle, else fresh token via `reconnect`, which tells the AI not to greet again); `goAway` moves to a new connection; `finish_call` no longer hangs up unless `end_call` is true. Opening text is sent as `realtimeInput.text`; mic audio pauses while a tool response is sent. Default model `gemini-4-live` (faster first audio, telephony VAD) with one automatic fallback to the previous model. |
+| "Loading" / slow start after Answer | Answer → server token → WebSocket → setup → greeting happened only after Answer; the phone was never linked (no `hw_call_devices` rows), so calls opened the web page. | `prepare` action: while ringing, the app/web gets this call's token and opens the AI connection; Answer only marks the call answered (`have_session`) and the AI greets. A setup card links the phone in one tap. |
+| Talks over / cuts off the user | Default VAD ended the user's turn on short pauses. | `END_SENSITIVITY_LOW`, 700 ms silence, barge-in (`START_OF_ACTIVITY_INTERRUPTS`); prompt rewritten for natural spoken Bengali, one question at a time, acknowledge what the user said. |
+| Crackle / echo | Playback started with no jitter buffer; the web mic was resampled with a crude average; Android playback used a different audio session from the echo canceller. | 100–120 ms jitter buffer; web captures at 16 kHz natively; Android `AudioTrack` shares the mic's audio session (AEC + NS + AGC), earpiece by default. |
+| AI call web push not ringing like a call in the Android app | Its tag (`aicall:<id>`) had no `hw-calls:` prefix, so the app used the system channel. | Tag now `hw-calls:aicall:<id>` → ringtone channel. |
+| Messages silent for some users | 2 of 3 users had push off / no consent. | Setup card asks once (explicit tap = consent); the phone's permission dialog follows. After linking, the Android app asks for microphone + notifications itself and opens "Alarms & reminders". |
+
+Limits that remain: no FCM (calls rely on the exact alarm + periodic sync when the app process is gone); a force-stopped app, no internet, notifications/full-screen permission off or aggressive battery savers can still stop a call from ringing.

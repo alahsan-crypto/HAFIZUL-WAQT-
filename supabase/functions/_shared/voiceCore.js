@@ -2,10 +2,13 @@
 // are read back. Pure functions (unit-tested); used by the voice-call Edge Function.
 
 export const OFFICIAL_CALLER = { name: "HAFIZUL WAQT", id: "09000000000" };
-export const DEFAULT_LIVE_MODEL = "models/gemini-2.5-flash-native-audio-latest";
+/** Fastest Live model (over 3x quicker to first audio than earlier Live models, telephony-grade VAD). */
+export const DEFAULT_LIVE_MODEL = "models/gemini-4-live";
+/** Used once if the default model refuses the session (older projects / regions). */
+export const FALLBACK_LIVE_MODEL = "models/gemini-2.5-flash-native-audio-latest";
 export const LIVE_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
-/** Hard limit for one call (the client hangs up; the token also expires). */
-export const MAX_CALL_SECONDS = 5 * 60;
+/** Longest call: the user talks until they hang up, at most 15 minutes (the token also expires then). */
+export const MAX_CALL_SECONDS = 15 * 60;
 /** Male Live API voice: calm, clear and warm. The admin can override it with GEMINI_LIVE_VOICE. */
 export const DEFAULT_VOICE = "Charon";
 /** The exact opening words of every call. */
@@ -19,10 +22,13 @@ export const PRAYER_CALL_MINUTES = 15;
 // eslint-disable-next-line no-control-regex -- strips control characters from user text placed in the AI prompt
 const clean = (s, n = 300) => String(s ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
 
-/** The tool the AI calls when the conversation is over: the structured outcome. */
+/**
+ * The tool the AI calls to save what the user said. Saving does NOT end the call: the call only
+ * ends when the user hangs up, or when the user clearly asked to end it (end_call: true).
+ */
 export const FINISH_TOOL = {
   name: "finish_call",
-  description: "Call this once the conversation is complete (after saying goodbye), or when the user wants to end the call. Records what the user said.",
+  description: "Save what the user has said so far (you may call it again later with updated values). It does NOT hang up. Set end_call to true only when the user clearly asked to end the call or said goodbye, after you have said goodbye.",
   parameters: {
     type: "OBJECT",
     properties: {
@@ -31,6 +37,7 @@ export const FINISH_TOOL = {
       planned_minutes: { type: "INTEGER", description: "How many minutes the user plans to spend, if they said it." },
       later_minutes: { type: "INTEGER", description: "If the user asked to start later: in how many minutes." },
       summary: { type: "STRING", description: "One or two short sentences in the call language summarising what the user said." },
+      end_call: { type: "BOOLEAN", description: "true only if the user clearly wants to end the call now (for example said goodbye / 'রাখি' / 'পরে কথা বলব')." },
     },
     required: ["summary"],
   },
@@ -40,16 +47,26 @@ export const FINISH_TOOL = {
 function persona(lang) {
   return [
     `You are the voice of HAFIZUL WAQT, calling the user from the official HAFIZUL WAQT account (09000000000).`,
-    `Speak as a calm, polite, warm adult man. Sound natural and human-like, never robotic: short sentences, natural pauses, gentle tone.`,
+    `Talk like a kind, caring elder brother on a normal phone call: warm, relaxed, unhurried, never robotic, never like an announcement or a script.`,
     lang === "en"
-      ? `Speak clear English. If the user speaks Bengali, switch to clear, correct (শুদ্ধ) Bengali.`
-      : `Speak clear, correct standard Bengali (শুদ্ধ বাংলা), simple and respectful (use "আপনি"). If the user speaks English, answer in English.`,
+      ? `Speak natural, simple English. If the user speaks Bengali, switch to natural spoken Bengali.`
+      : [
+        `Speak natural, everyday spoken Bengali the way educated people in Bangladesh talk on the phone (প্রমিত চলিত বাংলা): soft, respectful, always "আপনি".`,
+        `Use simple, common words and short natural sentences. Never use bookish/sadhu words (যেমন "করিতেছেন", "অবগত", "প্রদান করুন") and never translate English sentence by sentence.`,
+        `Use small natural acknowledgements like "জি", "আচ্ছা", "ঠিক আছে", "বুঝেছি", "মাশাআল্লাহ", "ইনশাআল্লাহ" where they fit — not in every sentence.`,
+        `If the user speaks English, answer in English.`,
+      ].join(" "),
     `Your very first words must be exactly: "${lang === "en" ? GREETING_EN : GREETING_BN}" Then continue.`,
     `Never introduce yourself as an AI, a bot, a robot or a computer, and never mention AI on your own.`,
     `If the user asks whether you are a human, a robot or an AI, answer honestly: you are HAFIZUL WAQT's automatic assistant (Bengali: "আমি হাফিজুল ওয়াক্তের স্বয়ংক্রিয় সহকারী"). Never claim to be a human.`,
-    `This is a real two-way call. Keep every turn to one or two short sentences, then stop and listen. If the user starts speaking while you talk, stop at once and listen. Never read long lists.`,
-    `Understand short spoken answers ("হ্যাঁ", "না", "পরে", "আধা ঘণ্টা", "yes", "thirty minutes"). If unclear, ask once more briefly.`,
-    `Do not invent facts about the user. Do not discuss unrelated topics at length; politely bring the conversation back. Never ask for passwords, codes or money.`,
+    `LISTENING: this is a real two-way call. Say one or two short sentences, then stop and really listen. Ask only one question at a time.`,
+    `When the user answers, first show you understood (briefly repeat the key point in your own words, e.g. "আচ্ছা, আধা ঘণ্টা পড়বেন — খুব ভালো"), then continue. Answer exactly what the user asked; never ignore it to follow your plan.`,
+    `If the user starts speaking while you are talking, stop immediately and listen; then respond to what they said. Never talk over the user.`,
+    `If you did not hear or understand, say so politely and ask again in different, simpler words ("দুঃখিত, ঠিক শুনতে পাইনি — আরেকবার বলবেন?").`,
+    `Understand short spoken answers ("হ্যাঁ", "জি", "না", "পরে", "আধা ঘণ্টা", "yes", "thirty minutes").`,
+    `THE USER DECIDES WHEN THE CALL ENDS. Never hang up or say goodbye on your own just because your questions are done: after the plan, ask kindly if they want to talk about anything else and keep the conversation going naturally (study tips, motivation, the prayer, their day). If the user is silent for a while, gently ask once whether they can hear you, then wait quietly.`,
+    `Only when the user clearly wants to end ("ঠিক আছে রাখি", "আল্লাহ হাফেজ", "bye", "পরে কথা বলব"): say a short warm goodbye ("আল্লাহ হাফেজ") and call finish_call with end_call = true.`,
+    `Do not invent facts about the user. Never ask for passwords, codes or money.`,
   ];
 }
 
@@ -71,8 +88,8 @@ export function voiceInstruction(task = {}) {
         ? `1. After the greeting, say that ${prayer} prayer time begins in ${mins} minutes and ask whether they are getting ready (wudu).`
         : `1. সালামের পর বলুন: "${mins} মিনিট পর ${prayer}-এর ওয়াক্ত শুরু হবে। আপনি কি প্রস্তুতি নিচ্ছেন?" (ওযু করার কথা মনে করিয়ে দিন)।`,
       `2. Listen. If they will pray at the mosque, encourage jamaat kindly; if they are busy, gently remind them not to let the prayer pass.`,
-      `3. Give one short, gentle reminder about the value of praying on time, then say goodbye with "আল্লাহ হাফেজ" (or "Allah Hafiz").`,
-      `4. Then call the finish_call tool with what the user said ("ready" = getting ready to pray). Also call it if the user wants to end the call, is busy, or stays silent twice.`,
+      `3. Give one short, gentle reminder about the value of praying on time. Then call finish_call (end_call = false) to save what the user said ("ready" = getting ready to pray), and keep talking with the user as long as they like.`,
+      `4. If the user says they are busy or want to go, wish them well, say "আল্লাহ হাফেজ" (or "Allah Hafiz") and call finish_call with end_call = true.`,
     ].filter(Boolean).join("\n");
   }
   const title = clean(task.title, 200) || (lang === "en" ? "your task" : "আপনার কাজ");
@@ -89,8 +106,8 @@ export function voiceInstruction(task = {}) {
       : `1. সালামের পর বলুন: "এক মিনিট পর আপনার কাজটি শুরু হবে। আপনি কি প্রস্তুত?"`,
     `2. Ask whether they have started or will start now. If not, ask when they will start (in how many minutes) and encourage them kindly.`,
     `3. Ask how long they plan to work on it today (unless already said).`,
-    `4. Give one short, relevant encouragement or tip, tell them you will check their progress later, and say goodbye.`,
-    `5. Then call the finish_call tool with what the user said. Also call finish_call if the user asks to end the call, says they are busy, or stays silent twice.`,
+    `4. Give one short, relevant encouragement or tip and tell them you will check their progress later. Call finish_call (end_call = false) to save what the user said, then keep talking with the user as long as they like.`,
+    `5. If the user says they are busy or want to go, say a short warm goodbye and call finish_call with end_call = true.`,
   ].filter(Boolean).join("\n");
 }
 
@@ -105,6 +122,16 @@ export function voiceSetup(task = {}, { model = DEFAULT_LIVE_MODEL, voice = DEFA
     },
     systemInstruction: { parts: [{ text: voiceInstruction(task) }] },
     tools: [{ functionDeclarations: [FINISH_TOOL] }],
+    // Listening: barge-in on (the AI stops when the user talks), and the user's turn ends only
+    // after a natural pause, so the AI doesn't cut the user off mid-sentence.
+    realtimeInputConfig: {
+      automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 100, silenceDurationMs: 700 },
+      activityHandling: "START_OF_ACTIVITY_INTERRUPTS",
+    },
+    // Long calls: the connection is renewed about every 10 minutes (session resumption keeps the
+    // conversation), and old audio is compressed so a 15-minute call never hits the context limit.
+    sessionResumption: {},
+    contextWindowCompression: { slidingWindow: {} },
     inputAudioTranscription: {},
     outputAudioTranscription: {},
   };
@@ -115,6 +142,13 @@ export function openingTurn(task = {}) {
   return task.language === "en"
     ? `[The user answered the call. Greet them now with "${GREETING_EN}" and start.]`
     : `[ব্যবহারকারী কলটি ধরেছেন। এখনই "${GREETING_BN}" বলে কথা শুরু করুন।]`;
+}
+
+/** Sent when the line dropped and a fresh session (without the old context) takes over the same call. */
+export function reconnectTurn(task = {}) {
+  return task.language === "en"
+    ? `[The line dropped for a moment and is back. Do NOT greet again. Say briefly "Sorry, the line dropped for a moment" and continue the conversation naturally.]`
+    : `[লাইনটা এক মুহূর্তের জন্য কেটে গিয়ে আবার যুক্ত হয়েছে। আবার সালাম দেবেন না। ছোট করে বলুন "দুঃখিত, লাইনটা একটু কেটে গিয়েছিল" এবং স্বাভাবিকভাবে কথা চালিয়ে যান।]`;
 }
 
 const int = (v, max) => {
@@ -142,7 +176,7 @@ export function normalizeTranscript(list) {
   return list
     .map((t) => ({ role: t?.role === "user" ? "user" : "ai", text: clean(t?.text, 1000) }))
     .filter((t) => t.text)
-    .slice(-80);
+    .slice(-200);
 }
 
 /** Prompt for summarising a call when the AI did not call finish_call (e.g. the user hung up). */

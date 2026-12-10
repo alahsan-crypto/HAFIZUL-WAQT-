@@ -19,7 +19,7 @@ describe("prayer voice call — voice and words", () => {
     expect(s).toMatch(/man/);
     expect(s).toContain("Never introduce yourself as an AI");
     expect(s).toContain("স্বয়ংক্রিয় সহকারী");
-    expect(s).toMatch(/stop at once and listen/);
+    expect(s).toMatch(/stop immediately and listen/);
   });
   it("task calls keep the one-minute sample sentence", () => {
     const s = voiceInstruction({ title: "পড়া", clock: "৭:০০" });

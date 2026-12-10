@@ -8,12 +8,16 @@
 //   upcoming (user|dev)   calls to ring in the next hours (the app sets exact alarms)
 //   ring (dev)            the app's alarm fired: start ringing (same call as the dispatcher's)
 //   status (user|dev)     one call
-//   answer (user|dev)     answer: returns a short-lived Gemini Live token locked to this call's AI setup
+//   prepare (user|dev)    while the phone rings: a Gemini Live token for this call (nothing is answered),
+//                         so the app connects during ringing and the AI speaks within ~1 s of "Answer"
+//   answer (user|dev)     answer: marks the call answered; returns a short-lived Gemini Live token locked to
+//                         this call's AI setup (skipped with have_session: true when prepare already gave one)
+//   reconnect (user|dev)  the line dropped during an answered call: a fresh token for the same call
 //   decline / fail (user|dev)
 //   finish (user|dev)     outcome + transcript; summary made on the server when the AI gave none
 // The Gemini API key never leaves the server.
 import { adminClient, corsHeaders } from "../_shared/server.ts";
-import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
+import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE, FALLBACK_LIVE_MODEL, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, reconnectTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
 
 const cors = { ...corsHeaders, "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"] || "authorization, x-client-info, apikey, content-type"}, x-hw-device, x-hw-device-secret` };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -28,6 +32,48 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown, n = 120) => (v == null ? null : String(v).slice(0, n));
 
 type Who = { userId: string; device: string; deviceId?: string };
+
+/** Bengali digits for the call's clock, same as public.hw_voice_clock(). */
+const bnDigits = (v: string) => v.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+function clockOf(c: any) {
+  const d = new Date(c.planned_start);
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: c.timezone || "Asia/Dhaka", hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  const hm = `${get("hour")}:${get("minute")}`;
+  const ampm = get("dayPeriod").toUpperCase();
+  return c.language === "en" ? `${hm} ${ampm}` : `${bnDigits(hm)} (${ampm})`;
+}
+
+type Minted = { ok: true; session: Record<string, unknown> } | { ok: false; status: number; error: string; detail: string };
+
+/** A short-lived Gemini Live token locked to this call's AI setup (the API key never leaves the server). */
+async function mintSession(task: any, fallback = false): Promise<Minted> {
+  const key = Deno.env.get("GEMINI_API_KEY") || "";
+  if (!key) return { ok: false, status: 503, error: "Voice calls are not configured yet (GEMINI_API_KEY missing)", detail: "GEMINI_API_KEY is not set" };
+  const model = fallback ? (Deno.env.get("GEMINI_LIVE_FALLBACK_MODEL") || FALLBACK_LIVE_MODEL) : (Deno.env.get("GEMINI_LIVE_MODEL") || DEFAULT_LIVE_MODEL);
+  const setup = voiceSetup(task, { model, voice: Deno.env.get("GEMINI_LIVE_VOICE") || DEFAULT_VOICE });
+  const now = Date.now();
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      uses: 1,
+      // The whole call (15 min) plus margin; the same token also resumes the session after a drop.
+      expireTime: new Date(now + (MAX_CALL_SECONDS + 180) * 1000).toISOString(),
+      newSessionExpireTime: new Date(now + 120 * 1000).toISOString(),
+      bidiGenerateContentSetup: setup,
+    }),
+  }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as any));
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 300);
+    return { ok: false, status: 502, error: "The voice service is not reachable right now", detail: `Gemini token ${res.status}: ${detail}` };
+  }
+  const tok = await res.json();
+  return {
+    ok: true,
+    session: { ws_url: LIVE_WS_URL, token: tok.name, setup, opening: openingTurn(task), reconnect: reconnectTurn(task), model: setup.model, fallback, input_rate: 16000, output_rate: 24000 },
+  };
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -79,6 +125,16 @@ Deno.serve(async (req) => {
     if (!UUID.test(String(id || ""))) return null;
     const { data } = await db.from("hw_voice_calls").select("*").eq("id", String(id)).maybeSingle();
     return data && data.user_id === who!.userId ? data : null;
+  };
+  /** The same task object hw_voice_answer() returns, read without answering (for prepare / reconnect). */
+  const taskOf = async (c: any) => {
+    const { data: prof } = await db.from("profiles").select("full_name").eq("id", c.user_id).maybeSingle();
+    const base = { title: c.title, planned_start: c.planned_start, timezone: c.timezone, clock: clockOf(c), language: c.language, user_name: prof?.full_name ?? null };
+    if (c.call_kind === "prayer") return { ...base, kind: "prayer", prayer: c.prayer, minutes_before: c.minutes_before };
+    const { data: a } = c.activity_id
+      ? await db.from("hw_activities").select("description,category,priority,duration_minutes").eq("id", c.activity_id).maybeSingle()
+      : { data: null };
+    return { ...base, description: a?.description ?? null, category: a?.category ?? null, priority: a?.priority ?? null, duration_minutes: a?.duration_minutes ?? null };
   };
 
   switch (action) {
@@ -132,37 +188,36 @@ Deno.serve(async (req) => {
       if (error) return reply({ ok: false, error: error.message }, 500);
       return reply(data);
     }
+    case "prepare": {
+      const c = await callOf(b.call_id);
+      if (!c) return reply({ ok: false, error: "not found" }, 404);
+      if (c.status !== "ringing") return reply({ ok: false, reason: c.status }, 409);
+      const minted = await mintSession(await taskOf(c), !!b.fallback);
+      if (!minted.ok) return reply({ ok: false, error: minted.error }, minted.status);
+      return reply({ ok: true, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS, session: minted.session });
+    }
     case "answer": {
-      const key = Deno.env.get("GEMINI_API_KEY") || "";
       const { data: ans, error } = await db.rpc("hw_voice_answer", { _call: b.call_id, _user: who.userId, _device: who.device });
       if (error) return reply({ ok: false, error: error.message }, 500);
       if (!ans?.ok) return reply(ans, 409);
-      if (!key) {
-        await db.rpc("hw_voice_fail", { _call: b.call_id, _user: who.userId, _error: "GEMINI_API_KEY is not set" });
-        return reply({ ok: false, error: "Voice calls are not configured yet (GEMINI_API_KEY missing)" }, 503);
+      if (b.have_session) return reply({ ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS });
+      const minted = await mintSession(ans.task, !!b.fallback);
+      if (!minted.ok) {
+        await db.rpc("hw_voice_fail", { _call: b.call_id, _user: who.userId, _error: minted.detail });
+        return reply({ ok: false, error: minted.error }, minted.status);
       }
-      const setup = voiceSetup(ans.task, { model: Deno.env.get("GEMINI_LIVE_MODEL") || DEFAULT_LIVE_MODEL, voice: Deno.env.get("GEMINI_LIVE_VOICE") || DEFAULT_VOICE });
-      const now = Date.now();
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
-        method: "POST",
-        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uses: 1,
-          expireTime: new Date(now + (MAX_CALL_SECONDS + 120) * 1000).toISOString(),
-          newSessionExpireTime: new Date(now + 90 * 1000).toISOString(),
-          bidiGenerateContentSetup: setup,
-        }),
-      }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as any));
-      if (!res.ok) {
-        const detail = (await res.text().catch(() => "")).slice(0, 300);
-        await db.rpc("hw_voice_fail", { _call: b.call_id, _user: who.userId, _error: `Gemini token ${res.status}: ${detail}` });
-        return reply({ ok: false, error: "The voice service is not reachable right now" }, 502);
-      }
-      const tok = await res.json();
-      return reply({
-        ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS,
-        session: { ws_url: LIVE_WS_URL, token: tok.name, setup, opening: openingTurn(ans.task), input_rate: 16000, output_rate: 24000 },
-      });
+      return reply({ ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS, session: minted.session });
+    }
+    case "reconnect": {
+      const c = await callOf(b.call_id);
+      if (!c) return reply({ ok: false, error: "not found" }, 404);
+      if (c.status !== "answered" || c.answered_device !== who.device) return reply({ ok: false, reason: c.status }, 409);
+      const answeredAt = c.answered_at ? new Date(c.answered_at).getTime() : 0;
+      const left = Math.floor((answeredAt + MAX_CALL_SECONDS * 1000 - Date.now()) / 1000);
+      if (left < 10) return reply({ ok: false, reason: "call time is over" }, 409);
+      const minted = await mintSession(await taskOf(c), !!b.fallback);
+      if (!minted.ok) return reply({ ok: false, error: minted.error }, minted.status);
+      return reply({ ok: true, max_seconds: MAX_CALL_SECONDS, seconds_left: left, session: minted.session });
     }
     case "finish": {
       const c = await callOf(b.call_id);
