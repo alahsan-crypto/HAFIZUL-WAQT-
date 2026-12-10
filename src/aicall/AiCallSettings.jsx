@@ -23,16 +23,23 @@ export default function AiCallSettings() {
   const [code, setCode] = useState(null);
   const [busy, setBusy] = useState(false);
   const [prayerCall, setPrayerCall] = useState(true);
+  const [taskCalls, setTaskCalls] = useState(true);
+  const [callDnd, setCallDnd] = useState(true);
+  const [dailyCallLimit, setDailyCallLimit] = useState(4);
   const app = inAndroidApp();
 
   const load = useCallback(async () => {
     if (!supabase) return;
-    const [{ data: d }, { data: c }, { data: pr }] = await Promise.all([
+    const [{ data: d }, { data: c }, { data: pr }, { data: wp }] = await Promise.all([
       supabase.from("hw_call_devices").select("id,model,app_version,os_version,can_exact_alarm,can_full_screen,can_notify,last_seen_at,created_at").is("revoked_at", null).order("created_at", { ascending: false }),
       supabase.from("hw_voice_calls").select("id,title,status,scheduled_at,summary,end_reason").order("scheduled_at", { ascending: false }).limit(10),
       ctx?.user ? supabase.from("notification_preferences").select("prayer_voice_call").eq("user_id", ctx.user.id).maybeSingle() : Promise.resolve({ data: null }),
+      ctx?.user ? supabase.from("hw_preferences").select("voice_calls_enabled,call_dnd_enabled,daily_voice_call_limit").eq("user_id", ctx.user.id).maybeSingle() : Promise.resolve({ data: null }),
     ]);
     setPrayerCall(pr ? pr.prayer_voice_call !== false : true);
+    setTaskCalls(wp ? wp.voice_calls_enabled !== false : true);
+    setCallDnd(wp ? wp.call_dnd_enabled !== false : true);
+    setDailyCallLimit(wp?.daily_voice_call_limit || 4);
     setDevices(d || []);
     setCalls(c || []);
     if (app) localStorage.setItem("hw-native-call-linked", (d || []).length ? "1" : "0");
@@ -55,6 +62,19 @@ export default function AiCallSettings() {
     if (error) { setPrayerCall(!next); toast.error(error.message); return; }
     toast.success(next ? L("নামাজের কল চালু হয়েছে", "Prayer call turned on") : L("নামাজের কল বন্ধ হয়েছে", "Prayer call turned off"));
   };
+  const saveCallPrefs = async (patch) => {
+    if (!ctx?.user) return;
+    const previous = { taskCalls, callDnd, dailyCallLimit };
+    const next = { ...previous, ...patch };
+    setTaskCalls(next.taskCalls); setCallDnd(next.callDnd); setDailyCallLimit(next.dailyCallLimit);
+    const { error } = await supabase.from("hw_preferences").upsert({
+      user_id: ctx.user.id, voice_calls_enabled: next.taskCalls, call_dnd_enabled: next.callDnd, daily_voice_call_limit: next.dailyCallLimit,
+    }, { onConflict: "user_id" });
+    if (error) {
+      setTaskCalls(previous.taskCalls); setCallDnd(previous.callDnd); setDailyCallLimit(previous.dailyCallLimit);
+      toast.error(error.message);
+    } else toast.success(L("কলের সেটিংস সংরক্ষিত হয়েছে", "Call settings saved"));
+  };
   const remove = async (id) => {
     const { error } = await supabase.rpc("hw_call_device_revoke", { _id: id });
     if (error) toast.error(error.message); else { toast.success(L("ফোন সরানো হয়েছে", "Phone removed")); load(); }
@@ -66,8 +86,8 @@ export default function AiCallSettings() {
       <div className="space-y-4" id="ai-call">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white"><FaPhone className="text-primary" />{L("হাফিজুল ওয়াক্তের ভয়েস কল", "HAFIZUL WAQT voice call")}</h2>
         <p className="text-sm text-gray-600 dark:text-slate-300">
-          {L("প্রতি ওয়াক্তে নামাজের ১৫ মিনিট আগে HAFIZUL WAQT (09000000000) আপনাকে নিজে থেকেই কল করবে — কিছু সেট করতে হবে না। আর যে রিমাইন্ডারে \"ভয়েস কল\" চালু করবেন, কাজ শুরুর ঠিক ১ মিনিট আগে কল আসবে। কথা বলে উত্তর দিতে পারবেন।",
-            "HAFIZUL WAQT (09000000000) calls you 15 minutes before every prayer — nothing to set up. Reminders with \"Voice call\" switched on ring exactly one minute before the start. Answer by talking.")}
+          {L("প্রতি ওয়াক্তে নামাজের ১৫ মিনিট আগে HAFIZUL WAQT (09000000000) আপনাকে কল করবে। যে কাজে \"ভয়েস কল\" চালু করবেন, কাজের ৫ ও ২ মিনিট আগে কল আসবে। হাজিরা না দিলে কাজ শুরুর ৫ ও ২০ মিনিট পর আবার খোঁজ নেবে।",
+            "HAFIZUL WAQT (09000000000) calls 15 minutes before each prayer. Task calls ring 5 and 2 minutes before, then 5 and 20 minutes after the start if you have not checked in.")}
         </p>
         <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 p-3 dark:border-slate-700">
           <span>
@@ -75,6 +95,29 @@ export default function AiCallSettings() {
             <span className="block text-xs text-gray-500 dark:text-slate-400">{L("শুরু থেকেই চালু। নামাজ পড়া হয়েছে বলে চিহ্নিত করলে সেই ওয়াক্তের কল আর আসবে না।", "On from the start. Once you mark a prayer as prayed, its call is not made.")}</span>
           </span>
           <input type="checkbox" role="switch" className="h-5 w-5 accent-emerald-600" checked={prayerCall} onChange={togglePrayerCall} aria-label={L("নামাজের কল", "Prayer call")} />
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+          <span>
+            <span className="block font-medium">{L("কাজের ভয়েস কল", "Task voice calls")}</span>
+            <span className="block text-xs text-gray-500 dark:text-slate-400">{L("বন্ধ করলে কাজের কল বন্ধ হবে; সাধারণ রিমাইন্ডার চলবে।", "When off, task calls stop but ordinary reminders continue.")}</span>
+          </span>
+          <input type="checkbox" role="switch" className="h-5 w-5 accent-emerald-600" checked={taskCalls} onChange={(e) => saveCallPrefs({ taskCalls: e.target.checked })} aria-label={L("কাজের ভয়েস কল", "Task voice calls")} />
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+          <span>
+            <span className="block font-medium">{L("ঘুমের সময় কল করবেন না", "Do not call during sleep")}</span>
+            <span className="block text-xs text-gray-500 dark:text-slate-400">{L("আমার ২৪ ঘণ্টা সেটিংসের ঘুম ও জাগার সময় ব্যবহার হবে। সাধারণ নোটিফিকেশন চলবে।", "Uses your My 24 Hours sleep and wake times. Ordinary notifications continue.")}</span>
+          </span>
+          <input type="checkbox" role="switch" className="h-5 w-5 accent-emerald-600" checked={callDnd} onChange={(e) => saveCallPrefs({ callDnd: e.target.checked })} aria-label={L("ঘুমের সময় কল করবেন না", "Do not call during sleep")} />
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+          <span>
+            <span className="block font-medium">{L("দিনে সর্বোচ্চ কাজের কল", "Maximum task calls per day")}</span>
+            <span className="block text-xs text-gray-500 dark:text-slate-400">{L("একই দিনে সব কাজ মিলিয়ে সর্বোচ্চ কতটি কল আসবে।", "Maximum number of task calls across all tasks in one day.")}</span>
+          </span>
+          <select value={dailyCallLimit} onChange={(e) => saveCallPrefs({ dailyCallLimit: Number(e.target.value) })} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800" aria-label={L("দিনে সর্বোচ্চ কাজের কল", "Maximum task calls per day")}>
+            {[1, 2, 4, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
         </label>
         <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700">
           <p className="flex items-center gap-2 font-medium"><FaMobileAlt />{L("অ্যান্ড্রয়েড অ্যাপ (নেটিভ ইনকামিং কল)", "Android app (native incoming call)")}</p>

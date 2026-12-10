@@ -7,8 +7,8 @@ export const DEFAULT_LIVE_MODEL = "models/gemini-4-live";
 /** Used once if the default model refuses the session (older projects / regions). */
 export const FALLBACK_LIVE_MODEL = "models/gemini-2.5-flash-native-audio-latest";
 export const LIVE_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
-/** Longest call: the user talks until they hang up, at most 15 minutes (the token also expires then). */
-export const MAX_CALL_SECONDS = 15 * 60;
+/** Keep calls short to fit Live API free-tier limits; the user can hang up sooner. */
+export const MAX_CALL_SECONDS = 2 * 60;
 /** Male Live API voice: calm, clear and warm. The admin can override it with GEMINI_LIVE_VOICE. */
 export const DEFAULT_VOICE = "Charon";
 /** The exact opening words of every call. */
@@ -18,6 +18,8 @@ export const PRAYER_NAMES_BN = { fajr: "ফজর", dhuhr: "যোহর", asr: 
 export const PRAYER_NAMES_EN = { fajr: "Fajr", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha", jumuah: "Jumu'ah" };
 /** Minutes before each prayer the automatic prayer call rings. */
 export const PRAYER_CALL_MINUTES = 15;
+/** Staged task-call identifiers, kept in sync with the SQL call planner. */
+export const TASK_CALL_STAGES = Object.freeze({ BEFORE_5_MINUTES: 0, BEFORE_2_MINUTES: 1, AFTER_5_MINUTES: 2, AFTER_20_MINUTES: 3 });
 
 // eslint-disable-next-line no-control-regex -- strips control characters from user text placed in the AI prompt
 const clean = (s, n = 300) => String(s ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
@@ -33,9 +35,11 @@ export const FINISH_TOOL = {
     type: "OBJECT",
     properties: {
       ready: { type: "BOOLEAN", description: "The user said they are ready for the task." },
-      started: { type: "BOOLEAN", description: "true if the user has started or will start the task now; false if the user said they will not do it today." },
+      started: { type: "BOOLEAN", description: "true if the user has started or will start now; false if they will not start now." },
       planned_minutes: { type: "INTEGER", description: "How many minutes the user plans to spend, if they said it." },
-      later_minutes: { type: "INTEGER", description: "If the user asked to start later: in how many minutes." },
+      later_minutes: { type: "INTEGER", description: "Short snooze: remind the user again in this many minutes (1–240)." },
+      reschedule_minutes: { type: "INTEGER", description: "Move this occurrence to this many minutes from now (1–10080), only when the user clearly asks to reschedule." },
+      skipped: { type: "BOOLEAN", description: "true only after the user clearly confirms they are skipping this occurrence." },
       summary: { type: "STRING", description: "One or two short sentences in the call language summarising what the user said." },
       end_call: { type: "BOOLEAN", description: "true only if the user clearly wants to end the call now (for example said goodbye / 'রাখি' / 'পরে কথা বলব')." },
     },
@@ -93,21 +97,40 @@ export function voiceInstruction(task = {}) {
     ].filter(Boolean).join("\n");
   }
   const title = clean(task.title, 200) || (lang === "en" ? "your task" : "আপনার কাজ");
+  const until = Number.isFinite(Number(task.minutes_until_start)) ? Number(task.minutes_until_start) : 5;
+  const timing = until >= 0
+    ? (lang === "en" ? `in about ${Math.max(1, Math.round(until))} minutes` : `প্রায় ${Math.max(1, Math.round(until))} মিনিট পর`)
+    : (lang === "en" ? `${Math.abs(Math.round(until))} minutes ago` : `${Math.abs(Math.round(until))} মিনিট আগে`);
+  const stage = Number(task.call_stage);
+  const stageTone = stage >= TASK_CALL_STAGES.AFTER_20_MINUTES
+    ? (lang === "en" ? "This is a later follow-up. Be firmer but respectful and ask for a clear decision." : "এটি পরের ফলো-আপ। সম্মান রেখে একটু দৃঢ়ভাবে কথা বলুন এবং সিদ্ধান্তটি পরিষ্কার করে নিন।")
+    : stage >= TASK_CALL_STAGES.AFTER_5_MINUTES
+      ? (lang === "en" ? "This is the first follow-up after the planned start. Ask whether the user has begun." : "কাজ শুরুর পর এটি প্রথম খোঁজ। কাজটি শুরু হয়েছে কি না জিজ্ঞেস করুন।")
+      : "";
+  const remaining = Array.isArray(task.today_remaining) ? task.today_remaining.slice(0, 8)
+    .map((x) => `${clean(x.time, 40)} — ${clean(x.title, 100)} (${clean(x.status, 30)})`).join("; ") : "";
+  const history = Array.isArray(task.recent_history) ? task.recent_history.slice(0, 5)
+    .map((x) => `${clean(x.date, 30)}: ${clean(x.status, 30)}${x.started ? `, ${clean(x.started, 30)}` : ""}`).join("; ") : "";
   return [
     ...persona(lang),
-    `Task: "${title}". Starts at ${when}, in about one minute.` +
+    `Task: "${title}". Starts at ${when}; ${timing}.` +
       (Number(task.duration_minutes) > 0 ? ` Planned duration: ${Number(task.duration_minutes)} minutes.` : "") +
       (task.category ? ` Category: ${clean(task.category, 40)}.` : "") +
       (task.description ? ` Notes from the user: ${clean(task.description, 400)}.` : ""),
     name ? `The user's name is ${name}.` : "",
+    stageTone,
+    remaining ? `${lang === "en" ? "The user's remaining tasks today" : "আজকের বাকি কাজ"}: ${remaining}.` : "",
+    history ? `${lang === "en" ? "Recent check-in history for this task" : "এই কাজের সাম্প্রতিক হাজিরার ইতিহাস"}: ${history}.` : "",
     `Conversation plan:`,
     lang === "en"
-      ? `1. After the greeting say: "Your task starts in one minute. Are you ready?"`
-      : `1. সালামের পর বলুন: "এক মিনিট পর আপনার কাজটি শুরু হবে। আপনি কি প্রস্তুত?"`,
-    `2. Ask whether they have started or will start now. If not, ask when they will start (in how many minutes) and encourage them kindly.`,
+      ? `1. After greeting, mention the task and timing (${timing}) and ask whether they are ready.`
+      : `1. সালামের পর কাজের নাম ও সময় (${timing}) বলে জিজ্ঞেস করুন, তিনি প্রস্তুত কি না।`,
+    lang === "en"
+      ? `2. Ask if they started. A short delay is a snooze (later_minutes); a changed planned time is reschedule_minutes; only a clear choice to abandon this occurrence is skipped = true. Confirm a skip before saving it.`
+      : `2. কাজ শুরু হয়েছে কি না জিজ্ঞেস করুন। অল্প পরে মনে করানো হলে later_minutes দিয়ে স্নুজ করুন; নির্ধারিত সময় বদলালে reschedule_minutes দিন; শুধু ব্যবহারকারী স্পষ্টভাবে বাদ দিতে বললে skipped = true দিন। বাদ দেওয়ার আগে নিশ্চিত হন।`,
     `3. Ask how long they plan to work on it today (unless already said).`,
-    `4. Give one short, relevant encouragement or tip and tell them you will check their progress later. Call finish_call (end_call = false) to save what the user said, then keep talking with the user as long as they like.`,
-    `5. If the user says they are busy or want to go, say a short warm goodbye and call finish_call with end_call = true.`,
+    `4. Give one brief, relevant encouragement. Save the user's decision with finish_call, then keep talking naturally if they want.`,
+    `5. If the user is done talking, say a short warm goodbye and call finish_call with end_call = true.`,
   ].filter(Boolean).join("\n");
 }
 
@@ -128,8 +151,7 @@ export function voiceSetup(task = {}, { model = DEFAULT_LIVE_MODEL, voice = DEFA
       automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 100, silenceDurationMs: 700 },
       activityHandling: "START_OF_ACTIVITY_INTERRUPTS",
     },
-    // Long calls: the connection is renewed about every 10 minutes (session resumption keeps the
-    // conversation), and old audio is compressed so a 15-minute call never hits the context limit.
+    // Session resumption is retained for a short network drop during the two-minute call.
     sessionResumption: {},
     contextWindowCompression: { slidingWindow: {} },
     inputAudioTranscription: {},
@@ -172,10 +194,13 @@ export function normalizeOutcome(raw) {
   const out = {};
   if (typeof o.ready === "boolean") out.ready = o.ready;
   if (typeof o.started === "boolean") out.started = o.started;
+  if (o.skipped === true) out.skipped = true;
   const pm = int(o.planned_minutes, 24 * 60);
   if (pm) out.planned_minutes = pm;
   const lm = int(o.later_minutes, 240);
-  if (lm && out.started !== true) out.later_minutes = lm;
+  if (lm && out.started !== true && out.skipped !== true) out.later_minutes = lm;
+  const rm = int(o.reschedule_minutes, 10080);
+  if (rm && out.skipped !== true) out.reschedule_minutes = rm;
   const summary = clean(o.summary, 600);
   return { outcome: out, summary };
 }
@@ -194,8 +219,9 @@ export function summaryPrompt(task = {}, transcript = []) {
   const lang = task.language === "en" ? "English" : "Bengali";
   const lines = transcript.map((t) => `${t.role === "user" ? "User" : "Caller"}: ${t.text}`).join("\n");
   return `${task.kind === "assistant" ? "A HAFIZUL WAQT support call" : `A reminder call about ${task.kind === "prayer" ? "the prayer" : "the task"}`} "${clean(task.title, 200)}" just ended. Transcript:\n${lines}\n\n` +
-    `Return only JSON: {"ready": boolean|null, "started": boolean|null, "planned_minutes": integer|null, "later_minutes": integer|null, "summary": "one or two sentences in ${lang}"}. ` +
-    `Use null when the user did not say it.`;
+    `Return only JSON: {"ready": boolean|null, "started": boolean|null, "planned_minutes": integer|null, "later_minutes": integer|null, "skipped": boolean|null, "reschedule_minutes": integer|null, "summary": "one or two sentences in ${lang}"}. ` +
+    `Use null when the user did not say it. Set skipped=true only when the user clearly chose to skip this task; that choice overrides any conflicting snooze or reschedule. ` +
+    `Use reschedule_minutes only for a clearly requested and confirmed new scheduled time. Use later_minutes for a short snooze. Do not infer a decision from vague or hypothetical language.`;
 }
 
 // ---------------------------------------------------------------------------------------------

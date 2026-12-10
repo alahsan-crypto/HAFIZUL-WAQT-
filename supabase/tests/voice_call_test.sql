@@ -20,6 +20,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
 on conflict do nothing;
 -- A switched the inbox off in the general settings and has no push device: the Messenger copy still comes.
 update public.notification_preferences set in_app_enabled = false where user_id = '00000000-0000-0000-0000-0000000000c1';
+insert into public.hw_preferences (user_id, call_dnd_enabled, daily_voice_call_limit)
+values ('00000000-0000-0000-0000-0000000000c1', false, 10)
+on conflict (user_id) do update set call_dnd_enabled = false, daily_voice_call_limit = 10;
 
 -- ---------- planning ----------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
@@ -49,16 +52,77 @@ begin
            where payload->>'occurrence_id' = _occ::text and channel = 'in_app' and kind <> 'hw_call'), 'Messenger jobs flagged';
   select * into _c from public.hw_voice_calls where occurrence_id = _occ;
   assert _c.id is not null and _c.status = 'scheduled', 'call planned';
-  assert _c.scheduled_at = (select planned_start from public.hw_occurrences where id = _occ) - interval '1 minute', 'one minute before the start';
+  assert _c.scheduled_at = (select planned_start from public.hw_occurrences where id = _occ) - interval '5 minutes', 'first call five minutes before the start';
+  assert (select count(*) from public.hw_voice_calls where root_call_id = _c.id and status = 'scheduled') = 3, 'second pre-call and two follow-ups are staged';
+  assert (select scheduled_at from public.hw_voice_calls where root_call_id = _c.id and call_stage = 1) = _c.planned_start - interval '2 minutes', 'second call two minutes before';
+  assert (select scheduled_at from public.hw_voice_calls where root_call_id = _c.id and call_stage = 2) = _c.planned_start + interval '5 minutes', 'first missed-attendance follow-up after five minutes';
+  assert (select scheduled_at from public.hw_voice_calls where root_call_id = _c.id and call_stage = 3) = _c.planned_start + interval '20 minutes', 'second follow-up fifteen minutes after the first';
   assert (select count(*) from public.notification_jobs where kind = 'hw_call' and payload->>'call_id' = _c.id::text and status = 'pending') = 1, 'one dispatcher job';
   assert (select scheduled_at from public.notification_jobs where kind = 'hw_call' and payload->>'call_id' = _c.id::text) = _c.scheduled_at, 'job at the call time';
   assert not exists (select 1 from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000002'), 'no call when switched off';
   perform public.hw_plan(null, null, 36);
   perform public.hw_plan(null, null, 36);
   assert (select count(*) from public.hw_voice_calls where occurrence_id = _occ) = 1, 're-planning adds no second call';
+  assert (select count(*) from public.hw_voice_calls where root_call_id = _c.id and status = 'scheduled') = 3, 're-planning preserves the three intentional child stages';
   assert (select count(*) from public.notification_jobs where kind = 'hw_call' and payload->>'occurrence_id' = _occ::text) = 1, 're-planning adds no second job';
   raise notice 'PASS planning: Messenger copy for every reminder, AI call only where switched on';
 end $$;
+
+do $$
+declare _at timestamptz; _local timestamp; _sleep time; _wake time;
+begin
+  select scheduled_at into _at from public.hw_voice_calls where occurrence_id =
+    (select id from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000001') and root_call_id is null and status = 'scheduled';
+  _local := _at at time zone 'Asia/Dhaka';
+  _sleep := (_local - interval '1 minute')::time;
+  _wake := (_local + interval '26 minutes')::time;
+   update public.hw_preferences set timezone = 'Asia/Dhaka', call_dnd_enabled = true, sleep_time = _sleep, wake_time = _wake
+   where user_id = '00000000-0000-0000-0000-0000000000c1';
+  assert (select status from public.hw_voice_calls where occurrence_id =
+    (select id from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000001') and root_call_id is null order by created_at desc limit 1) = 'cancelled',
+    'changing quiet hours immediately cancels the root call scheduled inside sleep time';
+  assert not exists (select 1 from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and status in ('scheduled', 'ringing')),
+    'all stages inside quiet hours are cancelled';
+  update public.hw_preferences set call_dnd_enabled = false, sleep_time = time '23:00', wake_time = time '06:00'
+   where user_id = '00000000-0000-0000-0000-0000000000c1';
+  perform public.hw_plan('00000000-0000-0000-0000-0000000000c1', null, 36);
+end $$;
+
+do $$
+declare _occ uuid; _at timestamptz; _local timestamp; _sleep time; _wake time;
+begin
+  select id into _occ from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000001';
+  select scheduled_at into _at from public.hw_voice_calls where occurrence_id = _occ and root_call_id is null and status = 'scheduled';
+  _local := _at at time zone 'UTC';
+  _sleep := (_local - interval '1 minute')::time;
+  _wake := (_local + interval '26 minutes')::time;
+  update public.hw_preferences set call_dnd_enabled = true, sleep_time = _sleep, wake_time = _wake
+   where user_id = '00000000-0000-0000-0000-0000000000c1';
+  update public.hw_preferences set timezone = 'UTC'
+   where user_id = '00000000-0000-0000-0000-0000000000c1';
+  assert not exists (select 1 from public.hw_voice_calls where occurrence_id = _occ and root_call_id is null and status in ('scheduled', 'ringing')),
+    'changing only the timezone immediately applies quiet hours';
+  update public.hw_preferences set timezone = 'Asia/Dhaka', call_dnd_enabled = false, sleep_time = time '23:00', wake_time = time '06:00'
+   where user_id = '00000000-0000-0000-0000-0000000000c1';
+  perform public.hw_plan('00000000-0000-0000-0000-0000000000c1', null, 36);
+end $$;
+
+-- ---------- quiet time and daily ring cap ----------
+update public.hw_preferences set timezone = 'Asia/Dhaka', call_dnd_enabled = true, sleep_time = time '23:00', wake_time = time '06:00', daily_voice_call_limit = 10
+ where user_id = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert not public.hw_voice_policy_allows('00000000-0000-0000-0000-0000000000c1', '2026-06-15 23:30:00'::timestamp at time zone 'Asia/Dhaka'), 'DND blocks calls during sleep';
+  assert public.hw_voice_policy_allows('00000000-0000-0000-0000-0000000000c1', '2026-06-15 12:00:00'::timestamp at time zone 'Asia/Dhaka'), 'DND permits daytime calls';
+end $$;
+update public.hw_preferences set call_dnd_enabled = false, daily_voice_call_limit = 1
+ where user_id = '00000000-0000-0000-0000-0000000000c1';
+insert into public.hw_voice_calls (user_id, call_kind, title, planned_start, scheduled_at, timezone, language, status, ring_started_at, ended_at)
+values ('00000000-0000-0000-0000-0000000000c1', 'task', 'Daily cap test', now(), now(), 'Asia/Dhaka', 'bn', 'completed', now(), now());
+do $$ begin
+  assert not public.hw_voice_policy_allows('00000000-0000-0000-0000-0000000000c1',
+    ((date_trunc('day', now() at time zone 'Asia/Dhaka') + interval '12 hours') at time zone 'Asia/Dhaka')), 'daily cap blocks a second call';
+end $$;
+update public.hw_preferences set daily_voice_call_limit = 10 where user_id = '00000000-0000-0000-0000-0000000000c1';
 
 -- Moving the start re-plans the call; switching the AI call on for Chemistry adds one.
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
@@ -72,7 +136,7 @@ begin
   select id into _occ from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000001';
   assert (select count(*) from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and status = 'scheduled') = 1, 'one live call after the move';
   assert (select scheduled_at from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and status = 'scheduled')
-         = (select planned_start from public.hw_occurrences where id = _occ) - interval '1 minute', 'call follows the new time';
+         = (select planned_start from public.hw_occurrences where id = _occ) - interval '5 minutes', 'call follows the new time';
   assert (select count(*) from public.notification_jobs where kind = 'hw_call' and payload->>'activity_id' = '20000000-0000-0000-0000-000000000001' and status = 'pending') = 1,
     'old call job cancelled, new one pending';
   assert (select count(*) from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000002' and status = 'scheduled') = 1, 'switching on plans the call';
@@ -94,7 +158,56 @@ select public.hw_respond((select id from public.hw_occurrences where activity_id
 select pg_temp.as_user(null);
 do $$ begin
   assert not exists (select 1 from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and status = 'scheduled'), 'started early: no call';
+  assert not exists (select 1 from public.hw_voice_calls c join public.hw_voice_calls r on r.id = c.root_call_id
+    where r.activity_id = '20000000-0000-0000-0000-000000000001' and c.status in ('scheduled', 'ringing')), 'attendance cancels every staged call';
   raise notice 'PASS answering before the call cancels it';
+end $$;
+
+-- ---------- skip and reschedule outcomes cancel the old follow-up chain ----------
+insert into public.hw_activities (id, user_id, title, start_date, start_time, timezone, advance_minutes, channels, voice_call)
+select '20000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000c1', 'Skip outcome',
+       ((now() + interval '45 minutes') at time zone 'Asia/Dhaka')::date,
+       date_trunc('minute', (now() + interval '45 minutes') at time zone 'Asia/Dhaka')::time, 'Asia/Dhaka', '{10}', '{in_app}', true;
+do $$
+declare _c public.hw_voice_calls; _occ uuid;
+begin
+  select id into _occ from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000004';
+  select * into _c from public.hw_voice_calls where occurrence_id = _occ and status = 'scheduled';
+  update public.hw_voice_calls set status = 'answered', ring_started_at = now(), answered_at = now(), answered_device = 'sql-test' where id = _c.id;
+  perform public.hw_voice_finish(_c.id, _c.user_id, '{"skipped":true,"reschedule_minutes":30}', 'skip', '[]', 'test');
+  assert (select status from public.hw_occurrences where id = _occ) = 'skipped', 'explicit skip wins over a conflicting reschedule';
+  assert not exists (select 1 from public.hw_voice_calls where (id = _c.id or root_call_id = _c.id) and status in ('scheduled', 'ringing')), 'skip cancels all staged calls';
+end $$;
+
+insert into public.hw_activities (id, user_id, title, start_date, start_time, timezone, advance_minutes, channels, voice_call)
+select '20000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000c1', 'Reschedule outcome',
+       ((now() + interval '45 minutes') at time zone 'Asia/Dhaka')::date,
+       date_trunc('minute', (now() + interval '45 minutes') at time zone 'Asia/Dhaka')::time, 'Asia/Dhaka', '{10}', '{in_app}', true;
+do $$
+declare _c public.hw_voice_calls; _occ uuid;
+begin
+  select id into _occ from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000005';
+  select * into _c from public.hw_voice_calls where occurrence_id = _occ and status = 'scheduled';
+  update public.hw_voice_calls set status = 'answered', ring_started_at = now(), answered_at = now(), answered_device = 'sql-test' where id = _c.id;
+  perform public.hw_voice_finish(_c.id, _c.user_id, '{"reschedule_minutes":10}', 'reschedule', '[]', 'test');
+  assert (select rescheduled and planned_start between now() + interval '9 minutes' and now() + interval '11 minutes' from public.hw_occurrences where id = _occ), 'reschedule outcome moves this occurrence';
+  assert not exists (select 1 from public.hw_voice_calls where root_call_id = _c.id and status in ('scheduled', 'ringing')), 'reschedule cancels the previous follow-up chain';
+end $$;
+
+insert into public.hw_activities (id, user_id, title, start_date, start_time, timezone, advance_minutes, channels, voice_call)
+select '20000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-0000000000c1', 'Delete cleanup',
+       ((now() + interval '45 minutes') at time zone 'Asia/Dhaka')::date,
+       date_trunc('minute', (now() + interval '45 minutes') at time zone 'Asia/Dhaka')::time, 'Asia/Dhaka', '{10}', '{in_app}', true;
+do $$
+declare _ids uuid[];
+begin
+  select array_agg(id) into _ids from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000006';
+  assert cardinality(_ids) = 4, 'delete fixture created a root and three child stages';
+  delete from public.hw_activities where id = '20000000-0000-0000-0000-000000000006';
+  assert not exists (select 1 from public.hw_voice_calls where id = any(_ids) and status in ('scheduled', 'ringing')),
+    'deleting a task cancels root and child calls';
+  assert not exists (select 1 from public.notification_jobs where payload->>'call_id' = any(_ids::text[]) and status in ('pending', 'retry')),
+    'deleting a task cancels each call job';
 end $$;
 
 -- ---------- privacy ----------
@@ -129,11 +242,11 @@ reset role;
 -- ---------- ringing: answer, finish ----------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 set role authenticated;
--- Starts in ~2 minutes: the call time (start - 1 min) is now or within a minute.
+-- Starts in ~6 minutes: the call time (start - 5 min) is now or within a minute.
 insert into public.hw_activities (id, user_id, title, start_date, start_time, timezone, advance_minutes, channels, voice_call, duration_minutes)
 select '20000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000c1', 'Quran reading',
-       ((now() + interval '2 minutes') at time zone 'Asia/Dhaka')::date,
-       date_trunc('minute', (now() + interval '2 minutes') at time zone 'Asia/Dhaka')::time, 'Asia/Dhaka', '{}', '{in_app}', true, 30;
+       ((now() + interval '6 minutes') at time zone 'Asia/Dhaka')::date,
+       date_trunc('minute', (now() + interval '6 minutes') at time zone 'Asia/Dhaka')::time, 'Asia/Dhaka', '{}', '{in_app}', true, 30;
 reset role;
 select pg_temp.as_server();
 do $$

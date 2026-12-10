@@ -13,6 +13,7 @@ import { voiceCall } from "./api";
 import { LiveCall } from "./liveCall";
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const bnDigits = (s) => String(s).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 
 export default function AiCallScreen() {
   const { id: routeId } = useParams();
@@ -59,7 +60,7 @@ export default function AiCallScreen() {
   }, [supabase, load]);
 
   const makeLive = useCallback((session, maxSeconds) => new LiveCall({
-    session, maxSeconds: maxSeconds || 900,
+    session, maxSeconds: maxSeconds || 120,
     onState: (st) => { if (st === "talking") setPhase("talking"); else if (st === "reconnecting") setPhase("reconnecting"); },
     onTranscript: (t) => setTranscript(t),
     onFinish: finish,
@@ -205,6 +206,7 @@ export default function AiCallScreen() {
     scheduled: L("কলটি এখনো আসেনি", "This call has not started yet"), answered: L("অন্য ডিভাইসে কথা চলছে", "Answered on another device"),
   };
   const shown = result || call;
+  const taskMinutes = Math.max(1, Math.round((new Date(shown?.planned_start || Date.now()).getTime() - Date.now()) / 60000));
 
   if (!user) return <div className="p-10 text-center">{L("আগে লগইন করুন।", "Please sign in first.")}</div>;
   return (
@@ -228,7 +230,9 @@ export default function AiCallScreen() {
               ? L("ভয়েস কল আসছে — আপনি আবার কল করতে বলেছিলেন", "Incoming call — the call back you asked for")
               : shown?.call_kind === "prayer"
               ? L(`ভয়েস কল আসছে — ${String(shown.minutes_before || 15).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d])} মিনিট পর নামাজের ওয়াক্ত`, `Incoming call — prayer time in ${shown.minutes_before || 15} minutes`)
-              : L("ভয়েস কল আসছে — কাজ ১ মিনিট পর শুরু", "Incoming call — your task starts in 1 minute")}</p>
+              : Number(shown?.call_stage || 0) >= 2
+                ? L(`কাজ শুরুর ${bnDigits(Number(shown.call_stage) === 2 ? 5 : 20)} মিনিট পর খোঁজ নেওয়া হচ্ছে`, `Checking in ${Number(shown.call_stage) === 2 ? 5 : 20} minutes after the task start`)
+                : L(`ভয়েস কল আসছে — কাজ ${bnDigits(taskMinutes)} মিনিট পর শুরু`, `Incoming call — your task starts in ${taskMinutes} minutes`)}</p>
             <div className="mt-8 flex items-center justify-around">
               <button type="button" onClick={decline} className="flex flex-col items-center gap-2" aria-label={L("কেটে দিন", "Decline")}>
                 <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-2xl shadow-lg hover:bg-red-500"><FaPhoneSlash /></span>
@@ -241,7 +245,7 @@ export default function AiCallScreen() {
             </div>
           </>
         )}
-        {phase === "connecting" && <p className="mt-6 text-brand-100">{direct && !call?.answered_at ? L("কল হচ্ছে…", "Calling…") : L("সংযোগ হচ্ছে…", "Connecting…")}</p>}
+        {phase === "connecting" && direct && !call?.answered_at && <p className="mt-6 text-brand-100">{L("কল হচ্ছে…", "Calling…")}</p>}
         {phase === "connecting" && direct && (
           <div className="mt-8 flex justify-center">
             <button type="button" onClick={() => { cancelled.current = true; stopRing(); if (live.current && live.current.answered) live.current.hangup("user cancelled"); else navigate(-1); }} className="flex flex-col items-center gap-2" aria-label={L("কল কেটে দিন", "Cancel call")}>

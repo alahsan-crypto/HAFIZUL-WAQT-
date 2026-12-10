@@ -1,6 +1,7 @@
 package org.alahsan.hafizulwaqt.call;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -90,7 +91,7 @@ public class CallSetupActivity extends Activity {
             else open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         });
         row("মাইক্রোফোন (কলে কথা বলতে)", mic, () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ));
-        row("ঠিক সময়ে অ্যালার্ম (১ মিনিট আগে কল)", CallScheduler.canExact(this), () -> {
+        row("নির্ধারিত সময়ে কলের অ্যালার্ম", CallScheduler.canExact(this), () -> {
             if (Build.VERSION.SDK_INT >= 31) open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
         });
         row("লক স্ক্রিনে ফুল-স্ক্রিন কল", CallScheduler.canFullScreen(this), () -> {
@@ -99,6 +100,9 @@ public class CallSetupActivity extends Activity {
         Button battery = CallUi.round(this, "ব্যাটারি অপটিমাইজেশন থেকে বাদ দিন (ঐচ্ছিক)", Color.parseColor("#33FFFFFF"));
         battery.setOnClickListener(v -> open(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
         list.addView(battery, full());
+        list.addView(CallUi.text(this,
+                "কল দেরিতে এলে ফোনের ব্যাটারি সেটিংসও দেখুন: Xiaomi-তে Autostart চালু ও Battery saver-এ No restrictions দিন; OPPO/realme-তে Auto launch এবং Allow background activity চালু করুন; Vivo-তে Autostart ও High background power consumption অনুমতি দিন; Samsung-এ Background usage limits → Never sleeping apps-এ HAFIZUL WAQT যোগ করুন। মেনুর নাম ফোনভেদে বদলাতে পারে।",
+                12, false, Color.parseColor("#B9D4F5")));
         if (linked) {
             Button sync = CallUi.round(this, "এখনই কল তালিকা হালনাগাদ করুন", CallUi.BRAND);
             sync.setOnClickListener(v -> { CallSyncWorker.now(this); Toast.makeText(this, "হালনাগাদ হচ্ছে", Toast.LENGTH_SHORT).show(); });
@@ -118,13 +122,20 @@ public class CallSetupActivity extends Activity {
     }
 
     /** Right after linking: the app asks for the call permissions itself (one system dialog). */
-    private void askMissing() {
-        java.util.List<String> need = new java.util.ArrayList<>();
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS);
-        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ);
-        else if (!CallScheduler.canExact(this) && Build.VERSION.SDK_INT >= 31) {
-            Toast.makeText(this, "১ মিনিট আগে ঠিক সময়ে কল বাজাতে \"Alarms & reminders\" চালু করুন", Toast.LENGTH_LONG).show();
+  private void askMissing() {
+    java.util.List<String> need = new java.util.ArrayList<>();
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS);
+    if (!need.isEmpty()) {
+        new AlertDialog.Builder(this)
+                .setTitle("কলের জন্য অনুমতি")
+                .setMessage("নোটিফিকেশন দিলে ফোনে কলের পর্দা ও রিমাইন্ডার দেখাবে। মাইক্রোফোনের অনুমতি দিলে কলে আপনার কথা শোনা যাবে। Gemini-র লাইভ কথোপকথন চালাতে ইন্টারনেটও লাগবে।")
+                .setPositiveButton("অনুমতি দিন", (dialog, which) -> requestPermissions(need.toArray(new String[0]), REQ))
+                .setNegativeButton("এখন নয়", (dialog, which) -> render())
+                .show();
+    }
+    else if (!CallScheduler.canExact(this) && Build.VERSION.SDK_INT >= 31) {
+            Toast.makeText(this, "নির্ধারিত সময়ে কল পেতে \"Alarms & reminders\" চালু করুন", Toast.LENGTH_LONG).show();
             open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
         }
     }
@@ -152,7 +163,7 @@ public class CallSetupActivity extends Activity {
         if (CallStore.linked(this)) {
             CallSyncWorker.now(this);
             if (!CallScheduler.canExact(this) && Build.VERSION.SDK_INT >= 31) {
-                Toast.makeText(this, "১ মিনিট আগে ঠিক সময়ে কল বাজাতে \"Alarms & reminders\" চালু করুন", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "নির্ধারিত সময়ে কল পেতে \"Alarms & reminders\" চালু করুন", Toast.LENGTH_LONG).show();
                 open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
             }
         }

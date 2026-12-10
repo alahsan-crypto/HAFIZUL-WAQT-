@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hwPushOptions, hwSkipReason, makeActivityToken, renderWaqtMessage, summarizeDay, verifyActivityToken } from "./waqtCore.js";
+import { hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay, verifyActivityToken } from "./waqtCore.js";
 
 const payload = { title: "Study Physics", planned_start: "2026-12-05T01:00:00Z", planned_end: "2026-12-05T02:00:00Z", timezone: "Asia/Dhaka", occurrence_id: "o1", version: 2 };
 const job = (kind, extra = {}) => ({ id: "j1", kind, scheduled_at: "2026-12-05T01:00:00Z", payload: { ...payload, language: "en", ...extra } });
@@ -33,6 +33,12 @@ describe("reminder text", () => {
     const o = hwPushOptions(j, renderWaqtMessage(j));
     expect(o.silent).toBe(true);
     expect(o.vibrate).toBeUndefined();
+  });
+  it("describes the actual task-call stage in Bengali and English", () => {
+    expect(renderAiCall({ language: "bn", title: "পড়া", call_stage: 0 }).body).toMatch(/৫ মিনিট/);
+    expect(renderAiCall({ language: "en", title: "Study", call_stage: 1 }).body).toMatch(/two minutes/);
+    expect(renderAiCall({ language: "bn", title: "পড়া", call_stage: 2 }).body).toMatch(/পাঁচ মিনিট আগে/);
+    expect(renderAiCall({ language: "en", title: "Study", call_stage: 3 }).body).toMatch(/twenty minutes ago/);
   });
   it("summarizes the day from answers only", () => {
     const s = summarizeDay([{ ...occurrence, planned_end: payload.planned_end, status: "completed", actual_minutes: 40 }, { ...occurrence, planned_end: payload.planned_end, status: "scheduled" }], new Date("2026-12-05T01:30:00Z"));
