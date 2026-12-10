@@ -279,14 +279,7 @@ export function renderAiCall(p = {}) {
       link,
     };
   }
-  const stage = Number(p.call_stage) || 0;
-  const body = stage === 1
-    ? (lang === "en" ? `Voice call: "${title}" starts in about two minutes.` : `ভয়েস কল: "${title}" প্রায় ${num(2, lang)} মিনিট পর শুরু।`)
-    : stage === 2
-    ? (lang === "en" ? `Check-in call: "${title}" was scheduled to start five minutes ago.` : `খোঁজের কল: "${title}" পাঁচ মিনিট আগে শুরু হওয়ার কথা ছিল।`)
-    : stage >= 3
-    ? (lang === "en" ? `Follow-up call: "${title}" was scheduled to start twenty minutes ago.` : `ফলো-আপ কল: "${title}" বিশ মিনিট আগে শুরু হওয়ার কথা ছিল।`)
-    : (lang === "en" ? `Voice call: "${title}" starts in about five minutes.` : `ভয়েস কল: "${title}" প্রায় ${num(5, lang)} মিনিট পর শুরু।`);
+  const body = taskCallBody(p.title ? title : title, taskCallOffset(p), lang);
   return {
     title: "📞 HAFIZUL WAQT",
     body,
@@ -346,4 +339,36 @@ export function hwActionReply(action, lang = "bn", title = "") {
   };
   const [head, body] = (lang === "en" ? en : bn)[action] || (lang === "en" ? ["Saved", ""] : ["সংরক্ষিত", ""]);
   return { title: head, message: body };
+}
+
+// ---------- task AI call timing (custom call times) ----------
+const STAGE_DEFAULT_OFFSETS = [-5, -2, 5, 20];
+const EN_WORDS = { 1: "one", 2: "two", 3: "three", 5: "five", 10: "ten", 15: "fifteen", 20: "twenty", 30: "thirty" };
+const BN_WORDS = { 5: "পাঁচ", 10: "দশ", 15: "পনেরো", 20: "বিশ", 30: "ত্রিশ" };
+
+/**
+ * Minutes from the task start to this call (negative = before). Users choose their own call times, so the
+ * stage number alone no longer says "5 minutes before"; the planned start and the call's time do.
+ */
+export function taskCallOffset(p = {}) {
+  if (p.offset_minutes !== undefined && p.offset_minutes !== null && Number.isFinite(Number(p.offset_minutes))) return Math.round(Number(p.offset_minutes));
+  const ps = Date.parse(p.planned_start || ""), at = Date.parse(p.scheduled_at || "");
+  if (Number.isFinite(ps) && Number.isFinite(at)) return Math.round((at - ps) / 60000);
+  return STAGE_DEFAULT_OFFSETS[Math.min(3, Math.max(0, Number(p.call_stage) || 0))];
+}
+
+/** Notification text for a task AI call at `offset` minutes from the start. */
+export function taskCallBody(title, offset, lang) {
+  const m = Math.abs(Math.round(Number(offset) || 0));
+  if (offset < 0) {
+    return lang === "en" ? `Voice call: "${title}" starts in about ${EN_WORDS[m] || m} minutes.`.replace("about one minutes", "about one minute")
+      : `ভয়েস কল: "${title}" প্রায় ${num(m, lang)} মিনিট পর শুরু।`;
+  }
+  if (offset === 0) return lang === "en" ? `Voice call: "${title}" starts now.` : `ভয়েস কল: "${title}" এখন শুরু।`;
+  if (m <= 10) {
+    return lang === "en" ? `Check-in call: "${title}" was scheduled to start ${EN_WORDS[m] || m} minute${m === 1 ? "" : "s"} ago.`
+      : `খোঁজের কল: "${title}" ${BN_WORDS[m] || num(m, lang)} মিনিট আগে শুরু হওয়ার কথা ছিল।`;
+  }
+  return lang === "en" ? `Follow-up call: "${title}" was scheduled to start ${EN_WORDS[m] || m} minutes ago.`
+    : `ফলো-আপ কল: "${title}" ${BN_WORDS[m] || num(m, lang)} মিনিট আগে শুরু হওয়ার কথা ছিল।`;
 }

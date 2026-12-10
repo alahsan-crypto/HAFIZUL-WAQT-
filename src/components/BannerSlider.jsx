@@ -14,7 +14,7 @@ const BannerSlider = () => {
   const defaultFoundation = settings?.foundationName || "আল আহসান ফাউন্ডেশন বাংলাদেশ";
 
   return (
-    <div className="carousel-container" data-aos="fade-down">
+    <div className="carousel-container">
       <Swiper
         key={`banner-swiper-${delayMs}-${slides.length}`}
         modules={[Navigation, Pagination, Autoplay]}

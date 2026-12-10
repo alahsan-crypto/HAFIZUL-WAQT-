@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 // Create / edit one activity: what, when, how often, how to remind, what to ask.
 import { useMemo, useState } from "react";
+import CallTimesEditor, { DEFAULT_CALL_OFFSETS } from "../../aicall/CallTimesEditor";
 import toast from "react-hot-toast";
 import { nativeCallSync } from "../../aicall/api";
 import { FaArrowDown, FaArrowUp, FaBell, FaClock, FaPhone, FaPlus, FaQuestionCircle, FaRedo, FaTrash } from "react-icons/fa";
@@ -249,8 +250,19 @@ export default function ActivityForm({ initial, onSave, onCancel, onDelete, savi
             description={L("প্রতিটি রিমাইন্ডার HAFIZUL WAQT (09000000000) চ্যাটে মেসেজ হিসেবে আসবে", "Every reminder arrives as a message from HAFIZUL WAQT (09000000000)")} />
           <Toggle checked={f.voice_call === true} onChange={(v) => set({ voice_call: v })}
             label={<span className="inline-flex items-center gap-1"><FaPhone className="text-primary" />{L("ভয়েস কল", "Voice call")}</span>}
-            description={L("শুরুর ১ মিনিট আগে হাফিজুল ওয়াক্ত থেকে কল আসবে; কথা বলে উত্তর দিন (শুরুতে বন্ধ)", "HAFIZUL WAQT calls 1 minute before the start; answer by voice (off by default)")} />
+            description={L("হাফিজুল ওয়াক্তের এআই আপনার বেছে নেওয়া সময়ে কল করবে (২৪ ঘণ্টা); কথা বলে উত্তর দিন", "The HAFIZUL WAQT AI calls at the times you choose (24 hours); answer by voice")} />
         </div>
+        {f.voice_call === true && (
+          <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+            <Toggle checked={Array.isArray(f.call_offsets) && f.call_offsets.length > 0}
+              onChange={(v) => set({ call_offsets: v ? DEFAULT_CALL_OFFSETS : null })}
+              label={L("এই কাজের জন্য আলাদা কলের সময়", "Custom call times for this task")}
+              description={L("বন্ধ থাকলে রুটিন সেটিংসের কলের সময় ব্যবহার হবে", "When off, the call times from Routine settings are used")} />
+            {Array.isArray(f.call_offsets) && f.call_offsets.length > 0 && (
+              <div className="mt-2"><CallTimesEditor value={f.call_offsets} onChange={(v) => set({ call_offsets: v })} L={L} /></div>
+            )}
+          </div>
+        )}
       </Section>
 
       <Section icon={<FaQuestionCircle />} title={L("হাজিরা ও প্রশ্ন", "Check-in & questions")}>

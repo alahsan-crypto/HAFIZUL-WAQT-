@@ -5,12 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { FaMobileAlt, FaTrash } from "react-icons/fa";
 import { voiceCall } from "../../aicall/api";
+import { ensureNativeLinked, nativeAppKind } from "../../native/nativeApp";
+import { useNamazOptional } from "../../namaz/context/NamazContext";
 
 const MESSAGE_APP_RELEASES = "https://github.com/alahsan-crypto/HAFIZUL-WAQT-/releases?q=AL+AHSAN+MESSAGE";
 
-/** Opened inside the AL AHSAN MESSAGE app (its start URL carries ?source=al-ahsan-message). */
+/** Opened inside the AL AHSAN MESSAGE app (its own WebView; older builds used ?source=al-ahsan-message). */
 function inMessageApp() {
   if (typeof window === "undefined") return false;
+  if (nativeAppKind() === "al_ahsan_message") return true;
   try {
     if (new URLSearchParams(window.location.search).get("source") === "al-ahsan-message") sessionStorage.setItem("hw-message-app", "1");
     return sessionStorage.getItem("hw-message-app") === "1" || document.referrer.startsWith("android-app://bd.org.alahsan.message");
@@ -22,6 +25,7 @@ export default function MessageAppLink({ supabase, L }) {
   const [code, setCode] = useState(null);
   const [busy, setBusy] = useState(false);
   const inside = inMessageApp();
+  const user = useNamazOptional()?.user;
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("my_linked_devices");
@@ -31,6 +35,12 @@ export default function MessageAppLink({ supabase, L }) {
 
   const link = async () => {
     setBusy(true);
+    if (nativeAppKind() === "al_ahsan_message") {
+      const n = await ensureNativeLinked(supabase, user, { force: true });
+      setBusy(false);
+      if (n.ok) { toast.success(L("এই ফোন যুক্ত হয়েছে", "This phone is linked")); load(); } else toast.error(n.reason || "error");
+      return;
+    }
     const r = await voiceCall(supabase, "link_code", { app: "al_ahsan_message" });
     setBusy(false);
     if (!r.ok) { toast.error(r.error || "error"); return; }

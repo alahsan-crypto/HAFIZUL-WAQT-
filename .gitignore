@@ -24,3 +24,4 @@ dist-ssr
 *.sw?
 .env
 android/app/google-services.json
+android/message/google-services.json

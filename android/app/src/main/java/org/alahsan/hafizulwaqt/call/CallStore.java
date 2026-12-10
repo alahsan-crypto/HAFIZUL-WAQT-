@@ -27,7 +27,7 @@ public final class CallStore {
     public static String secret(Context c) { return prefs(c).getString("secret", null); }
     public static boolean linked(Context c) { return deviceId(c) != null && secret(c) != null; }
 
-    static void save(Context c, String id, String secret) {
+    public static void save(Context c, String id, String secret) {
         prefs(c).edit().putString("device_id", id).putString("secret", secret).apply();
     }
 

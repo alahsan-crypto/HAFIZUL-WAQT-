@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AlAhsanMessage" parent="android:Theme.DeviceDefault.Light.NoActionBar">
-        <item name="android:colorPrimary">@color/brand</item>
-        <item name="android:colorPrimaryDark">@color/brandDark</item>
-        <item name="android:colorAccent">@color/brand</item>
+    <!-- Overrides Capacitor's AppTheme.NoActionBar (set by BridgeActivity) with the brand colours. -->
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/brand</item>
+        <item name="colorPrimaryDark">@color/brandDark</item>
+        <item name="colorAccent">@color/brand</item>
         <item name="android:statusBarColor">@color/brandDark</item>
-    </style>
-    <style name="Theme.AlAhsanMessage.Launcher">
+        <item name="android:navigationBarColor">@color/white</item>
         <item name="android:windowBackground">@color/white</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+    <!-- Splash: brand logo on white while the WebView starts. -->
+    <style name="AppTheme.Launch" parent="AppTheme.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_splash</item>
     </style>
 </resources>

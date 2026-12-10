@@ -1,3 +1,5 @@
+import { isNativeApp, nativeAppKind, nativeSyncCalls } from "../native/nativeApp";
+
 // Calls the voice-call Edge Function with the signed-in user's session.
 export async function voiceCall(supabase, action, body = {}) {
   const { data, error } = await supabase.functions.invoke("voice-call", { body: { action, ...body } });
@@ -22,9 +24,10 @@ export async function hwAppDevices(supabase) {
   return q(DEVICE_COLS);
 }
 
-/** Running inside the installed Android app (Trusted Web Activity)? */
+/** Running inside the HAFIZUL WAQT Android app (its own Capacitor WebView)? */
 export function inAndroidApp() {
   try {
+    if (isNativeApp()) return nativeAppKind() === "hafizul_waqt";
     if (document.referrer.startsWith("android-app://")) sessionStorage.setItem("hw-android-app", "1");
     if (new URLSearchParams(window.location.search).get("source") === "android") sessionStorage.setItem("hw-android-app", "1");
     return sessionStorage.getItem("hw-android-app") === "1";
@@ -38,6 +41,7 @@ export function inAndroidApp() {
  */
 export function nativeCallSync() {
   try {
+    if (isNativeApp()) { nativeSyncCalls(); return nativeAppKind() === "hafizul_waqt"; }
     if (!inAndroidApp() || localStorage.getItem("hw-native-call-linked") !== "1") return false;
     window.location.href = "hafizulwaqt://sync-calls";
     return true;

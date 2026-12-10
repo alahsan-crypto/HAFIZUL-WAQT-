@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay, verifyActivityToken } from "./waqtCore.js";
+import { hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay, taskCallBody, taskCallOffset, verifyActivityToken } from "./waqtCore.js";
 
 const payload = { title: "Study Physics", planned_start: "2026-12-05T01:00:00Z", planned_end: "2026-12-05T02:00:00Z", timezone: "Asia/Dhaka", occurrence_id: "o1", version: 2 };
 const job = (kind, extra = {}) => ({ id: "j1", kind, scheduled_at: "2026-12-05T01:00:00Z", payload: { ...payload, language: "en", ...extra } });
@@ -72,5 +72,18 @@ describe("signed one-tap answers", () => {
     expect(await verifyActivityToken({ ...t, a: "done" }, "secret")).toBe(false);
     expect(await verifyActivityToken(t, "other")).toBe(false);
     expect(await verifyActivityToken(t, "secret", new Date(Date.now() + 7200e3))).toBe(false);
+  });
+});
+
+describe("custom task call times", () => {
+  it("reads the offset from the planned start and the call time", () => {
+    expect(taskCallOffset({ planned_start: "2026-12-01T10:00:00Z", scheduled_at: "2026-12-01T09:50:00Z", call_stage: 0 })).toBe(-10);
+    expect(taskCallOffset({ planned_start: "2026-12-01T10:00:00Z", scheduled_at: "2026-12-01T10:15:00Z", call_stage: 1 })).toBe(15);
+    expect(taskCallOffset({ call_stage: 2 })).toBe(5);
+  });
+  it("words the notification by the real timing", () => {
+    expect(taskCallBody("Study", -10, "en")).toMatch(/starts in about ten minutes/);
+    expect(taskCallBody("Study", 15, "en")).toMatch(/Follow-up call.*fifteen minutes ago/);
+    expect(taskCallBody("পড়া", 3, "bn")).toMatch(/খোঁজের কল/);
   });
 });

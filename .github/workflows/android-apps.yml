@@ -1,0 +1,170 @@
+# Builds BOTH native Android apps on every push (any branch) and every pull request:
+#   HAFIZUL WAQT       android/app      org.alahsan.hafizulwaqt
+#   AL AHSAN MESSAGE   android/message  bd.org.alahsan.message
+# Both are Capacitor apps: the portal runs in the app's OWN WebView (no Chrome, no Trusted Web Activity),
+# with native Firebase (FCM) notifications, incoming-call screens and first-run permission setup.
+# Every run uploads two SIGNED release APKs as artifacts. There is no debug-key fallback: a missing signing
+# secret fails the run (Android only installs updates signed with the same key as the installed app).
+# A tag like v1.2.0, or "Run workflow" with "Publish a GitHub Release", also publishes both APKs on Releases.
+# Secrets:
+#   ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS                       HAFIZUL WAQT key
+#   ANDROID_MESSAGE_KEYSTORE_BASE64 / ANDROID_MESSAGE_KEYSTORE_PASSWORD / ANDROID_MESSAGE_KEY_ALIAS AL AHSAN MESSAGE key
+#   FIREBASE_GOOGLE_SERVICES_JSON          google-services.json with org.alahsan.hafizulwaqt (project hafizul-waqt-c78a6)
+#   FIREBASE_MESSAGE_GOOGLE_SERVICES_JSON  google-services.json with bd.org.alahsan.message (same project)
+name: Android apps (signed APKs)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub Release"
+        type: boolean
+        default: false
+      version:
+        description: "Version name (for example 2.0.0); empty = 2.0.<run number>"
+        required: false
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: app
+            name: HAFIZUL-WAQT
+            title: HAFIZUL WAQT
+            package: org.alahsan.hafizulwaqt
+            ks_b64: ANDROID_KEYSTORE_BASE64
+            ks_pw: ANDROID_KEYSTORE_PASSWORD
+            ks_alias: ANDROID_KEY_ALIAS
+            firebase: FIREBASE_GOOGLE_SERVICES_JSON
+          - module: message
+            name: AL-AHSAN-MESSAGE
+            title: AL AHSAN MESSAGE
+            package: bd.org.alahsan.message
+            ks_b64: ANDROID_MESSAGE_KEYSTORE_BASE64
+            ks_pw: ANDROID_MESSAGE_KEYSTORE_PASSWORD
+            ks_alias: ANDROID_MESSAGE_KEY_ALIAS
+            firebase: FIREBASE_MESSAGE_GOOGLE_SERVICES_JSON
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      # Capacitor's Android library comes from node_modules/@capacitor/android.
+      - name: Install npm packages
+        run: npm ci --no-audit --no-fund
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Android SDK
+        run: |
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Firebase configuration
+        env:
+          JSON: ${{ secrets[matrix.firebase] }}
+          HW_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+          PKG: ${{ matrix.package }}
+          MOD: ${{ matrix.module }}
+        run: |
+          has_client() { printf '%s' "$1" | jq -e --arg p "$PKG" '.client[] | select(.client_info.android_client_info.package_name==$p)' > /dev/null 2>&1; }
+          if [ -n "$JSON" ] && has_client "$JSON"; then printf '%s' "$JSON" > "android/$MOD/google-services.json"
+          elif [ -n "$HW_JSON" ] && has_client "$HW_JSON"; then printf '%s' "$HW_JSON" > "android/$MOD/google-services.json"
+          else
+            echo "::error::No google-services.json containing $PKG. Register the app in Firebase project hafizul-waqt-c78a6 and add the ${{ matrix.firebase }} secret."
+            exit 1
+          fi
+          test "$(jq -r '.project_info.project_id' "android/$MOD/google-services.json")" = "hafizul-waqt-c78a6" \
+            || { echo "::error::Use the Firebase project hafizul-waqt-c78a6 (the server sends FCM with its service account)."; exit 1; }
+
+      - name: Version
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}";
+          elif [ -n "${INPUT_VERSION:-}" ]; then V="$INPUT_VERSION";
+          else V="2.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "APP_VERSION_NAME=$V" >> "$GITHUB_ENV"
+          # Above every earlier TWA build (they used run number + 100), so the new app installs as an update.
+          echo "APP_VERSION_CODE=$((GITHUB_RUN_NUMBER + 10000))" >> "$GITHUB_ENV"
+
+      - name: Signing key (required)
+        env:
+          KS_B64: ${{ secrets[matrix.ks_b64] }}
+          KS_PW: ${{ secrets[matrix.ks_pw] }}
+          KS_ALIAS: ${{ secrets[matrix.ks_alias] }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ] || [ -z "$KS_ALIAS" ]; then
+            echo "::error::Missing ${{ matrix.ks_b64 }} / ${{ matrix.ks_pw }} / ${{ matrix.ks_alias }}: no signed APK can be built."
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KS_PW"
+            echo "ANDROID_KEY_ALIAS=$KS_ALIAS"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :${{ matrix.module }}:assembleRelease
+          mkdir -p ../dist
+          APK=$(ls ${{ matrix.module }}/build/outputs/apk/release/*-release.apk | head -1)
+          test -n "$APK" || { echo "::error::No signed APK produced (unsigned output means the key was not used)."; exit 1; }
+          cp "$APK" "../dist/${{ matrix.name }}-${{ steps.v.outputs.name }}.apk"
+
+      - name: Verify it is a native app, signed
+        run: |
+          APK=$(ls dist/*.apk)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/certs.txt
+          # No Trusted Web Activity / Chrome Custom Tabs inside; Capacitor bridge present.
+          if unzip -l "$APK" | grep -q "androidbrowserhelper"; then echo "::error::TWA library found in the APK"; exit 1; fi
+          unzip -p "$APK" 'classes*.dex' | grep -aq "com/getcapacitor/BridgeActivity" || { echo "::error::Capacitor bridge missing"; exit 1; }
+          FP=$(grep -m1 "SHA-256 digest" /tmp/certs.txt | awk '{print $NF}' | tr a-f A-F | sed 's/../&:/g; s/:$//')
+          {
+            echo "### ${{ matrix.title }} ${{ steps.v.outputs.name }} (${{ matrix.package }})"
+            echo "Native Capacitor app (own WebView). Signing certificate SHA-256: \`$FP\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}-${{ steps.v.outputs.name }}-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.name }}
+        run: |
+          TAG="v$V"
+          NOTES="HAFIZUL WAQT and AL AHSAN MESSAGE $V — two separate native Android apps (own WebView, not Chrome). Install: download the APK on the phone, open it and allow installing from this source. On first launch each app asks for notifications, microphone, camera, exact alarms and full-screen calls, and shows how to turn off battery optimisation."
+          for i in 1 2 3; do
+            if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" dist/*.apk --clobber && break
+            else gh release create "$TAG" dist/*.apk --title "HAFIZUL WAQT & AL AHSAN MESSAGE $V" --notes "$NOTES" --target "$GITHUB_SHA" && break; fi
+            sleep 5
+          done

@@ -10,11 +10,12 @@ import { testTurnRelay } from "../calls/rtc";
 import { prettyId } from "../lib";
 import Avatar from "./Avatar";
 import MessageAppLink from "./MessageAppLink";
+import { isNativeApp, nativeAppKind, nativeOpen } from "../../native/nativeApp";
 
-// Opened inside the HAFIZUL WAQT Android app (Trusted Web Activity): start URL carries ?source=android,
-// remembered for the session; the referrer is the app's package.
+// Opened inside one of the Android apps (own Capacitor WebView). Older TWA builds: ?source=android / referrer.
 function isAndroidApp() {
   if (typeof window === "undefined") return false;
+  if (isNativeApp()) return true;
   try {
     if (new URLSearchParams(window.location.search).get("source") === "android") sessionStorage.setItem("hw-android", "1");
     return sessionStorage.getItem("hw-android") === "1" || document.referrer.startsWith("android-app://org.alahsan.hafizulwaqt");
@@ -133,9 +134,11 @@ export default function SettingsTab({ settings, reload, L }) {
       <Toggle label={L("HAFIZUL WAQT অফিসিয়াল মেসেজের শব্দ", "HAFIZUL WAQT official message sound")} checked={settings.sound_system !== false} onChange={(v) => save({ sound_system: v })} />
       <Toggle label={L("কলের রিংটোন (ধরা/কাটা পর্যন্ত বাজবে)", "Call ringtone (rings until answered or declined)")} checked={settings.sound_call !== false} onChange={(v) => save({ sound_call: v })} />
       {isAndroidApp() && (
-        <a href="hafizulwaqt://notification-sounds" className="mx-4 mt-2 btn btn-sm btn-outline w-[calc(100%-2rem)] border-brand-600 text-brand-700">
+        <button type="button" onClick={() => { if (!isNativeApp()) { window.location.href = "hafizulwaqt://notification-sounds"; return; }
+            nativeOpen(nativeAppKind() === "hafizul_waqt" ? "openNotificationSounds" : "openAppSettings"); }}
+          className="mx-4 mt-2 btn btn-sm btn-outline w-[calc(100%-2rem)] border-brand-600 text-brand-700">
           {L("অ্যান্ড্রয়েডে রিংটোন / সাউন্ড বেছে নিন", "Choose ringtones on Android")}
-        </a>
+        </button>
       )}
       <Toggle label={L("ভাইব্রেশন", "Vibration")} checked={settings.vibrate} onChange={(v) => save({ vibrate: v })} />
 

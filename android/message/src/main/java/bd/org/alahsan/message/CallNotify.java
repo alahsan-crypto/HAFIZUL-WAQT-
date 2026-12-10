@@ -19,7 +19,7 @@ public final class CallNotify {
 
     static int notifId(String id) { return 0x4D534700 ^ id.hashCode(); }
 
-    public static void ring(Context ctx, String callId, String title, String body, String url, boolean video) {
+    public static void ring(Context ctx, String callId, String title, String body, String url, boolean video, String sound) {
         Context c = ctx.getApplicationContext();
         MsgChannels.ensure(c);
         int nid = notifId(callId);
@@ -31,7 +31,7 @@ public final class CallNotify {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String who = title == null || title.isEmpty() ? "AL AHSAN MESSAGE" : title;
         Person caller = new Person.Builder().setName(who).setImportant(true).build();
-        NotificationCompat.Builder b = new NotificationCompat.Builder(c, MsgChannels.CALLS)
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, MsgChannels.forSound(c, "calls", sound))
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(0xFF2A7BE4)
                 .setContentTitle(who)
@@ -45,7 +45,10 @@ public final class CallNotify {
                 .setContentIntent(answer)
                 .setFullScreenIntent(answer, true)
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer).setIsVideo(video));
-        try { NotificationManagerCompat.from(c).notify(nid, b.build()); } catch (SecurityException ignored) { }
+        android.app.Notification n = b.build();
+        // Keep ringing (sound + vibration repeat) until the call is answered, declined or times out.
+        n.flags |= android.app.Notification.FLAG_INSISTENT;
+        try { NotificationManagerCompat.from(c).notify(nid, n); } catch (SecurityException ignored) { }
     }
 
     public static void cancel(Context c, String callId) {

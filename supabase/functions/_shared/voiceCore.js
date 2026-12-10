@@ -101,7 +101,10 @@ export function voiceInstruction(task = {}) {
   const timing = until >= 0
     ? (lang === "en" ? `in about ${Math.max(1, Math.round(until))} minutes` : `প্রায় ${Math.max(1, Math.round(until))} মিনিট পর`)
     : (lang === "en" ? `${Math.abs(Math.round(until))} minutes ago` : `${Math.abs(Math.round(until))} মিনিট আগে`);
-  const stage = Number(task.call_stage);
+  // Tone follows the real timing (users choose their own call times); the stage is the fallback.
+  const stage = Number.isFinite(Number(task.minutes_until_start))
+    ? (until <= -15 ? TASK_CALL_STAGES.AFTER_20_MINUTES : until < 0 ? TASK_CALL_STAGES.AFTER_5_MINUTES : TASK_CALL_STAGES.BEFORE_5_MINUTES)
+    : Number(task.call_stage);
   const stageTone = stage >= TASK_CALL_STAGES.AFTER_20_MINUTES
     ? (lang === "en" ? "This is a later follow-up. Be firmer but respectful and ask for a clear decision." : "এটি পরের ফলো-আপ। সম্মান রেখে একটু দৃঢ়ভাবে কথা বলুন এবং সিদ্ধান্তটি পরিষ্কার করে নিন।")
     : stage >= TASK_CALL_STAGES.AFTER_5_MINUTES
