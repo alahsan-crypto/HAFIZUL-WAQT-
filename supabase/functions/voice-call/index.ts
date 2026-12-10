@@ -48,6 +48,24 @@ function clockOf(c: any) {
   return c.language === "en" ? `${hm} ${ampm}` : `${bnDigits(hm)} (${ampm})`;
 }
 
+function localDayBounds(timeZone: string, now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
+  const y = get("year"); const m = get("month"); const d = get("day");
+  const midnight = (yy: number, mm: number, dd: number) => {
+    const target = Date.UTC(yy, mm - 1, dd);
+    let guess = target;
+    for (let i = 0; i < 3; i += 1) {
+      const shown = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(guess));
+      const n = (type: string) => Number(shown.find((p) => p.type === type)?.value || 0);
+      guess += target - Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"));
+    }
+    return new Date(guess);
+  };
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return { start: midnight(y, m, d), end: midnight(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate()) };
+}
+
 type Minted = { ok: true; session: Record<string, unknown> } | { ok: false; status: number; error: string; detail: string };
 
 /** A short-lived Gemini Live token locked to this call's AI setup (the API key never leaves the server). */
@@ -62,7 +80,7 @@ async function mintSession(task: any, fallback = false): Promise<Minted> {
     headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
     body: JSON.stringify({
       uses: 1,
-      // The whole call (15 min) plus margin; the same token also resumes the session after a drop.
+      // The whole call plus margin; the same short-lived token can resume a brief network drop.
       expireTime: new Date(now + (MAX_CALL_SECONDS + 180) * 1000).toISOString(),
       newSessionExpireTime: new Date(now + 120 * 1000).toISOString(),
       bidiGenerateContentSetup: setup,
@@ -130,7 +148,7 @@ Deno.serve(async (req) => {
     const { data } = await db.from("hw_voice_calls").select("*").eq("id", String(id)).maybeSingle();
     return data && data.user_id === who!.userId ? data : null;
   };
-  /** The same task object hw_voice_answer() returns, read without answering (for prepare / reconnect). */
+  /** Build the same trusted context for prewarming, answer and reconnect. */
   const taskOf = async (c: any) => {
     const { data: prof } = await db.from("profiles").select("full_name").eq("id", c.user_id).maybeSingle();
     const base = { title: c.title, planned_start: c.planned_start, timezone: c.timezone, clock: clockOf(c), language: c.language, user_name: prof?.full_name ?? null };
@@ -139,10 +157,36 @@ Deno.serve(async (req) => {
       return t || { ...base, kind: "assistant", origin: c.ring_started_at ? "callback" : "direct", purpose: c.purpose };
     }
     if (c.call_kind === "prayer") return { ...base, kind: "prayer", prayer: c.prayer, minutes_before: c.minutes_before };
-    const { data: a } = c.activity_id
-      ? await db.from("hw_activities").select("description,category,priority,duration_minutes").eq("id", c.activity_id).maybeSingle()
-      : { data: null };
-    return { ...base, description: a?.description ?? null, category: a?.category ?? null, priority: a?.priority ?? null, duration_minutes: a?.duration_minutes ?? null };
+    const [{ data: a }, { data: prefs }] = await Promise.all([
+      c.activity_id ? db.from("hw_activities").select("description,category,priority,duration_minutes").eq("id", c.activity_id).maybeSingle() : Promise.resolve({ data: null }),
+      db.from("hw_preferences").select("timezone").eq("user_id", c.user_id).maybeSingle(),
+    ]);
+    const timezone = prefs?.timezone || c.timezone || "Asia/Dhaka";
+    const bounds = localDayBounds(timezone);
+    const now = new Date();
+    const [remainingResult, historyResult] = c.activity_id ? await Promise.all([
+      db.from("hw_occurrences").select("id,activity_id,planned_start,status,start_response,hw_activities(title)")
+        .eq("user_id", c.user_id).in("status", ["scheduled", "started", "delayed"])
+        .gte("planned_start", now.toISOString()).lt("planned_start", bounds.end.toISOString()).order("planned_start").limit(8),
+      db.from("hw_occurrences").select("planned_start,status,start_response,actual_start")
+        .eq("user_id", c.user_id).eq("activity_id", c.activity_id)
+        .gte("planned_start", new Date(now.getTime() - 7 * 86400000).toISOString())
+        .lte("planned_start", now.toISOString())
+        .lt("planned_start", c.planned_start).order("planned_start", { ascending: false }).limit(5),
+    ]) : [{ data: [] }, { data: [] }];
+    const statusBn: Record<string, string> = { scheduled: "বাকি", started: "শুরু করেছেন", delayed: "পিছিয়েছে", completed: "শেষ", incomplete: "অসম্পূর্ণ", skipped: "বাদ দিয়েছেন", missed: "মিস" };
+    const today_remaining = (remainingResult.data || []).filter((o: any) => o.id !== c.occurrence_id && o.planned_start !== c.planned_start).map((o: any) => {
+      const relation = Array.isArray(o.hw_activities) ? o.hw_activities[0] : o.hw_activities;
+      return { title: relation?.title || "কাজ", time: clockOf({ planned_start: o.planned_start, timezone, language: c.language }), status: c.language === "en" ? o.status : (statusBn[o.status] || o.status) };
+    });
+    const recent_history = (historyResult.data || []).map((o: any) => ({
+      date: new Intl.DateTimeFormat(c.language === "en" ? "en-GB" : "bn-BD", { timeZone: timezone, dateStyle: "medium" }).format(new Date(o.planned_start)),
+      status: c.language === "en" ? o.status : (statusBn[o.status] || o.status),
+      started: o.start_response === "started" || o.actual_start ? (c.language === "en" ? "started" : "শুরু করেছেন") : "",
+    }));
+    return { ...base, timezone, description: a?.description ?? null, category: a?.category ?? null, priority: a?.priority ?? null,
+      duration_minutes: a?.duration_minutes ?? null, call_stage: Number(c.call_stage || 0),
+      minutes_until_start: Math.round((new Date(c.planned_start).getTime() - Date.now()) / 60000), today_remaining, recent_history };
   };
 
   switch (action) {
@@ -210,7 +254,8 @@ Deno.serve(async (req) => {
       if (error) return reply({ ok: false, error: error.message }, 500);
       if (!ans?.ok) return reply(ans, 409);
       if (b.have_session) return reply({ ok: true, call: ans.call, caller: OFFICIAL_CALLER, max_seconds: MAX_CALL_SECONDS });
-      const minted = await mintSession(ans.task, !!b.fallback);
+      const c = await callOf(b.call_id);
+      const minted = await mintSession(c ? await taskOf(c) : ans.task, !!b.fallback);
       if (!minted.ok) {
         await db.rpc("hw_voice_fail", { _call: b.call_id, _user: who.userId, _error: minted.detail });
         return reply({ ok: false, error: minted.error }, minted.status);

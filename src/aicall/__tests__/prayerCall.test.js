@@ -21,9 +21,11 @@ describe("prayer voice call — voice and words", () => {
     expect(s).toContain("স্বয়ংক্রিয় সহকারী");
     expect(s).toMatch(/stop immediately and listen/);
   });
-  it("task calls keep the one-minute sample sentence", () => {
-    const s = voiceInstruction({ title: "পড়া", clock: "৭:০০" });
-    expect(s).toContain("এক মিনিট পর আপনার কাজটি শুরু হবে। আপনি কি প্রস্তুত?");
+  it("task calls describe both pre-task reminder stages", () => {
+    const five = voiceInstruction({ title: "পড়া", clock: "৭:০০", call_stage: 0, minutes_until_start: 5 });
+    const two = voiceInstruction({ title: "পড়া", clock: "৭:০০", call_stage: 1, minutes_until_start: 2 });
+    expect(five).toContain("প্রায় 5 মিনিট পর");
+    expect(two).toContain("প্রায় 2 মিনিট পর");
     expect(JSON.stringify(openingTurn({ language: "bn" }))).toContain(GREETING_BN);
   });
   it("default minutes is 15", () => { expect(PRAYER_CALL_MINUTES).toBe(15); });

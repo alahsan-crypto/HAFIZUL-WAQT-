@@ -3,7 +3,7 @@
 // never reaches the browser. Two-way audio: microphone -> 16 kHz PCM16, AI voice <- 24 kHz PCM16.
 //
 // - prewarm(): connects while the phone is still ringing, so the AI speaks ~1 s after "Answer".
-// - The call lasts until the user hangs up (safety cap: maxSeconds, 15 min). The AI saving the
+// - The call lasts until the user hangs up (safety cap: maxSeconds, 2 min). The AI saving the
 //   outcome (finish_call) does NOT hang up; only finish_call with end_call = true does.
 // - If the line drops (network change, server GoAway every ~10 min) the call reconnects by itself:
 //   first by resuming the same session (keeps the conversation), else with a fresh token.
@@ -40,7 +40,7 @@ export function finishIntent(args) {
 }
 
 export class LiveCall {
-  constructor({ session, onState, onTranscript, onFinish, onError, onReconnect, onTool, maxSeconds = 900 }) {
+  constructor({ session, onState, onTranscript, onFinish, onError, onReconnect, onTool, maxSeconds = 120 }) {
     this.session = session;
     this.onState = onState || (() => {});
     this.onTranscript = onTranscript || (() => {});

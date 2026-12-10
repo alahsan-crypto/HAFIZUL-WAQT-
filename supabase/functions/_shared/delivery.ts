@@ -578,6 +578,16 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       return { ok: true, provider: "aicall", logs };
     }
     const lang = p.language === "en" ? "en" : "bn";
+    const stage = Number(r?.call?.call_stage ?? p.call_stage ?? 0);
+    const taskTiming = lang === "en"
+      ? stage === 1 ? `"${p.title}" starts in about two minutes.`
+        : stage === 2 ? `Checking in: "${p.title}" was scheduled to start five minutes ago.`
+        : stage >= 3 ? `Following up: "${p.title}" was scheduled to start twenty minutes ago.`
+        : `"${p.title}" starts in about five minutes.`
+      : stage === 1 ? `"${p.title}" প্রায় ${bnDigits(2)} মিনিট পর শুরু।`
+        : stage === 2 ? `খোঁজ নিচ্ছি: "${p.title}" পাঁচ মিনিট আগে শুরু হওয়ার কথা ছিল।`
+        : stage >= 3 ? `আবার খোঁজ নিচ্ছি: "${p.title}" বিশ মিনিট আগে শুরু হওয়ার কথা ছিল।`
+        : `"${p.title}" প্রায় ${bnDigits(5)} মিনিট পর শুরু।`;
     const payload = JSON.stringify({
       module: "aicall", ai_call_id: p.call_id, category: "calls", sender: "HAFIZUL WAQT",
       title: lang === "en" ? "📞 HAFIZUL WAQT · 09000000000" : "📞 HAFIZUL WAQT · ০৯০০০০০০০০০",
@@ -585,7 +595,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         ? (lang === "en" ? "Calling you back, as you asked. Tap to answer." : "আপনার অনুরোধ করা কল। ধরতে চাপুন।")
         : p.call_kind === "prayer"
         ? (lang === "en" ? `${p.title} begins in ${p.minutes_before || 15} minutes. Tap to answer.` : `${bnDigits(p.minutes_before || 15)} মিনিট পর ${p.title}-এর ওয়াক্ত। ধরতে চাপুন।`)
-        : (lang === "en" ? `"${p.title}" starts in one minute. Tap to answer.` : `"${p.title}" এক মিনিট পর শুরু। ধরতে চাপুন।`),
+        : `${taskTiming} ${lang === "en" ? "Tap to answer." : "ধরতে চাপুন।"}`,
       // "hw-calls:" in front: the Android app rings it on its call channel (ringtone + vibration).
       url: `/call/ai/${p.call_id}`, tag: categoryTag("calls", `aicall:${p.call_id}`, !soundOn("calls", chatSettingsFor(job.user_id))), requireInteraction: true,
       silent: !soundOn("calls", chatSettingsFor(job.user_id)),
@@ -600,7 +610,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         const fcm = await sendFcm(native, {
           module: "aicall", ai_call_id: String(p.call_id), category: "calls",
           title: lang === "en" ? "HAFIZUL WAQT voice call" : "HAFIZUL WAQT ভয়েস কল",
-          body: lang === "en" ? "Tap to answer" : "ধরতে চাপুন", url: `/call/ai/${p.call_id}`, tag: `aicall:${p.call_id}`,
+          body: p.call_kind === "task" ? taskTiming : (lang === "en" ? "Tap to answer" : "ধরতে চাপুন"),
+          url: `/call/ai/${p.call_id}`, tag: `aicall:${p.call_id}`,
         }, 60);
         nativeSent = fcm.sent > 0;
         if (nativeSent) logs.push({ status: "sent", provider: "fcm", provider_response: { devices: fcm.sent, aicall: true } });

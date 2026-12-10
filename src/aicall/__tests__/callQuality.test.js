@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LIVE_MODEL, FALLBACK_LIVE_MODEL, FINISH_TOOL, MAX_CALL_SECONDS, reconnectTurn, voiceInstruction, voiceSetup } from "../../../supabase/functions/_shared/voiceCore.js";
+import { DEFAULT_LIVE_MODEL, FALLBACK_LIVE_MODEL, FINISH_TOOL, MAX_CALL_SECONDS, TASK_CALL_STAGES, normalizeOutcome, reconnectTurn, summaryPrompt, voiceInstruction, voiceSetup } from "../../../supabase/functions/_shared/voiceCore.js";
 import { categoryTag } from "../../../supabase/functions/_shared/notifyCore.js";
 import { MAX_RECONNECTS, PLAY_LEAD_SECONDS, finishIntent, setupMessage } from "../liveCall";
 import { needsSetup } from "../AppSetupPrompt";
@@ -7,8 +7,8 @@ import { needsSetup } from "../AppSetupPrompt";
 const task = { title: "পদার্থবিজ্ঞান পড়া", clock: "৭:০০ (AM)", language: "bn" };
 
 describe("call length and reconnect", () => {
-  it("lasts up to 15 minutes (not 1 or 5)", () => {
-    expect(MAX_CALL_SECONDS).toBe(900);
+  it("is capped at two minutes", () => {
+    expect(MAX_CALL_SECONDS).toBe(120);
   });
   it("setup keeps long calls alive: session resumption + context compression", () => {
     const s = voiceSetup(task);
@@ -58,6 +58,36 @@ describe("listening and natural Bengali", () => {
   });
   it("AI audio starts with a jitter buffer", () => {
     expect(PLAY_LEAD_SECONDS).toBeGreaterThan(0.05);
+  });
+});
+
+describe("task call decisions", () => {
+  it("uses distinct stages for the two pre-calls and two missed-attendance follow-ups", () => {
+    expect(TASK_CALL_STAGES).toEqual({ BEFORE_5_MINUTES: 0, BEFORE_2_MINUTES: 1, AFTER_5_MINUTES: 2, AFTER_20_MINUTES: 3 });
+  });
+  it("speaks with stage-aware timing and includes server task context", () => {
+    const prompt = voiceInstruction({ ...task, call_stage: 3, minutes_until_start: -20,
+      today_remaining: [{ title: "কুরআন পড়া", time: "৮:০০", status: "বাকি" }],
+      recent_history: [{ date: "গতকাল", status: "শেষ", started: "শুরু করেছেন" }] });
+    expect(prompt).toMatch(/দৃঢ়ভাবে/);
+    expect(prompt).toMatch(/আজকের বাকি কাজ/);
+    expect(prompt).toMatch(/সাম্প্রতিক হাজিরার ইতিহাস/);
+    expect(prompt).toMatch(/reschedule_minutes/);
+    expect(prompt).toMatch(/skipped = true/);
+  });
+  it("bounds and records skip, snooze and reschedule outcomes", () => {
+    expect(normalizeOutcome({ skipped: true, reschedule_minutes: 20000, later_minutes: 12 }).outcome)
+      .toEqual({ skipped: true });
+    expect(normalizeOutcome({ reschedule_minutes: 20000 }).outcome).toEqual({ reschedule_minutes: 10080 });
+    expect(normalizeOutcome({ skipped: false, reschedule_minutes: -1 }).outcome).toEqual({});
+    expect(FINISH_TOOL.parameters.properties.skipped.type).toBe("BOOLEAN");
+    expect(FINISH_TOOL.parameters.properties.reschedule_minutes.type).toBe("INTEGER");
+  });
+  it("fallback summaries preserve confirmed skip and reschedule decisions", () => {
+    const prompt = summaryPrompt({ title: "কাজ", language: "bn" }, [{ role: "user", text: "কাজটা বাদ দিচ্ছি" }]);
+    expect(prompt).toMatch(/"skipped": boolean\|null/);
+    expect(prompt).toMatch(/"reschedule_minutes": integer\|null/);
+    expect(prompt).toMatch(/Do not infer a decision from vague or hypothetical language/);
   });
 });
 

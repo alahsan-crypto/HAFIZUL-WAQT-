@@ -279,9 +279,17 @@ export function renderAiCall(p = {}) {
       link,
     };
   }
+  const stage = Number(p.call_stage) || 0;
+  const body = stage === 1
+    ? (lang === "en" ? `Voice call: "${title}" starts in about two minutes.` : `ভয়েস কল: "${title}" প্রায় ${num(2, lang)} মিনিট পর শুরু।`)
+    : stage === 2
+    ? (lang === "en" ? `Check-in call: "${title}" was scheduled to start five minutes ago.` : `খোঁজের কল: "${title}" পাঁচ মিনিট আগে শুরু হওয়ার কথা ছিল।`)
+    : stage >= 3
+    ? (lang === "en" ? `Follow-up call: "${title}" was scheduled to start twenty minutes ago.` : `ফলো-আপ কল: "${title}" বিশ মিনিট আগে শুরু হওয়ার কথা ছিল।`)
+    : (lang === "en" ? `Voice call: "${title}" starts in about five minutes.` : `ভয়েস কল: "${title}" প্রায় ${num(5, lang)} মিনিট পর শুরু।`);
   return {
     title: "📞 HAFIZUL WAQT",
-    body: lang === "en" ? `Voice call: "${title}" starts in one minute.` : `ভয়েস কল: "${title}" এক মিনিট পর শুরু।`,
+    body,
     link,
   };
 }
