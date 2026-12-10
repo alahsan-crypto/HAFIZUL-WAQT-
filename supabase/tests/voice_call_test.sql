@@ -137,12 +137,13 @@ do $$
 declare _occ uuid;
 begin
   select id into _occ from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000001';
-  assert (select count(*) from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and status = 'scheduled') = 1, 'one live call after the move';
-  assert (select scheduled_at from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and status = 'scheduled')
+  assert (select count(*) from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and root_call_id is null and status = 'scheduled') = 1, 'one live root call after the move';
+  assert (select count(*) from public.hw_voice_calls where root_call_id = (select id from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and root_call_id is null and status = 'scheduled')) = 3, 'three child stages follow the moved root';
+  assert (select scheduled_at from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and root_call_id is null and status = 'scheduled')
          = (select planned_start from public.hw_occurrences where id = _occ) - interval '5 minutes', 'call follows the new time';
-  assert (select count(*) from public.notification_jobs where kind = 'hw_call' and payload->>'activity_id' = '20000000-0000-0000-0000-000000000001' and status = 'pending') = 1,
-    'old call job cancelled, new one pending';
-  assert (select count(*) from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000002' and status = 'scheduled') = 1, 'switching on plans the call';
+  assert (select count(*) from public.notification_jobs where kind = 'hw_call' and payload->>'activity_id' = '20000000-0000-0000-0000-000000000001' and status = 'pending') = 4,
+    'old call jobs cancelled, one new job per stage pending';
+  assert (select count(*) from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000002' and root_call_id is null and status = 'scheduled') = 1, 'switching on plans the root call';
   raise notice 'PASS edits re-plan the call';
 end $$;
 
