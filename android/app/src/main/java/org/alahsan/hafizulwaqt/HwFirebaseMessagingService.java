@@ -23,7 +23,7 @@ import java.util.Map;
 /** Native FCM transport. Data messages are handled here even when the TWA is closed. */
 public final class HwFirebaseMessagingService extends FirebaseMessagingService {
     @Override public void onNewToken(@NonNull String token) {
-        registerToken(this, token);
+        uploadToken(this, token);
     }
 
     /** Called after link_claim and on application startup; safe before Firebase is configured. */
@@ -37,12 +37,22 @@ public final class HwFirebaseMessagingService extends FirebaseMessagingService {
                     if (token.trim().isEmpty()) return;
                     new Thread(() -> {
                         try {
-                            JSONObject args = CallApi.deviceInfo(context).put("fcm_token", token).put("push_provider", "fcm");
+                            JSONObject args = CallApi.deviceInfo().put("fcm_token", token).put("push_provider", "fcm");
                             CallApi.post(context, "device_update", args);
                         } catch (JSONException ignored) { }
                     }).start();
                 });
             } catch (IllegalStateException ignored) { /* google-services.json not installed yet */ }
+        }).start();
+    }
+
+    private static void uploadToken(android.content.Context context, String token) {
+        if (!CallStore.linked(context) || token.trim().isEmpty()) return;
+        new Thread(() -> {
+            try {
+                JSONObject args = CallApi.deviceInfo().put("fcm_token", token).put("push_provider", "fcm");
+                CallApi.post(context, "device_update", args);
+            } catch (JSONException ignored) { }
         }).start();
     }
 
