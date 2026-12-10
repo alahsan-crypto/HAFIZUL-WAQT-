@@ -64,7 +64,7 @@ begin
   perform public.hw_plan(null, null, 36);
   assert (select count(*) from public.hw_voice_calls where occurrence_id = _occ) = 1, 're-planning adds no second call';
   assert (select count(*) from public.hw_voice_calls where root_call_id = _c.id and status = 'scheduled') = 3, 're-planning preserves the three intentional child stages';
-  raise notice 'call jobs after re-planning: %', (select string_agg(format('stage=%s call=%s jobs=%s', c.call_stage, c.id, coalesce((select string_agg(j.status, ',') from public.notification_jobs j where j.kind = 'hw_call' and j.payload->>'call_id' = c.id::text), 'none')), ';' order by c.call_stage) from public.hw_voice_calls c where c.id = _c.id or c.root_call_id = _c.id);
+  raise notice 'call jobs after re-planning: %', (select string_agg(format('stage=%s call=%s jobs=%s', c.call_stage, c.id, coalesce((select string_agg(j.status::text, ',') from public.notification_jobs j where j.kind = 'hw_call' and j.payload->>'call_id' = c.id::text), 'none')), ';' order by c.call_stage) from public.hw_voice_calls c where c.id = _c.id or c.root_call_id = _c.id);
   assert (select count(*) from public.notification_jobs j where j.kind = 'hw_call' and j.status = 'pending'
            and j.payload->>'call_id' in (select c.id::text from public.hw_voice_calls c where c.id = _c.id or c.root_call_id = _c.id)) = 4,
     're-planning preserves one pending job per stage';
