@@ -22,7 +22,7 @@ export default function AiCallScreen() {
   const en = ctx?.lang === "en";
   const L = useCallback((bn, e) => (en ? e : bn), [en]);
   const [call, setCall] = useState(null);
-  const [phase, setPhase] = useState("loading"); // loading | ringing | connecting | talking | saving | ended | over | error
+  const [phase, setPhase] = useState("loading"); // loading | ringing | connecting | talking | reconnecting | saving | ended | over | error
   const [error, setError] = useState("");
   const [transcript, setTranscript] = useState([]);
   const [muted, setMuted] = useState(false);
@@ -31,6 +31,7 @@ export default function AiCallScreen() {
   const live = useRef(null);
   const ring = useRef(null);
   const started = useRef(false);
+  const warm = useRef(null); // LiveCall connected while ringing (prepare)
 
   const stopRing = () => { ring.current?.(); ring.current = null; };
 
@@ -50,22 +51,47 @@ export default function AiCallScreen() {
     setPhase("ended");
   }, [supabase, id, load]);
 
+  const makeLive = useCallback((session, maxSeconds) => new LiveCall({
+    session, maxSeconds: maxSeconds || 900,
+    onState: (st) => { if (st === "talking") setPhase("talking"); else if (st === "reconnecting") setPhase("reconnecting"); },
+    onTranscript: (t) => setTranscript(t),
+    onFinish: finish,
+    onReconnect: async () => { const r = await voiceCall(supabase, "reconnect", { call_id: id }); return r.ok ? r.session : null; },
+  }), [supabase, id, finish]);
+
+  // While the phone rings: get the AI session ready, so it speaks ~1 s after "Answer".
+  const prepare = useCallback(async () => {
+    if (warm.current || started.current) return;
+    const r = await voiceCall(supabase, "prepare", { call_id: id });
+    if (!r.ok || started.current) return;
+    const lc = makeLive(r.session, r.max_seconds);
+    warm.current = lc;
+    lc.prewarm().catch(() => { if (warm.current === lc) warm.current = null; });
+  }, [supabase, id, makeLive]);
+
   const answer = useCallback(async () => {
     if (started.current) return;
     started.current = true;
     stopRing();
     setPhase("connecting");
-    const r = await voiceCall(supabase, "answer", { call_id: id });
-    if (!r.ok) { setError(r.error || L("কল ধরা যায়নি", "Could not answer")); setPhase("error"); await load(); return; }
-    const lc = new LiveCall({
-      session: r.session, maxSeconds: r.max_seconds || 300,
-      onState: (s) => { if (s === "talking") setPhase("talking"); },
-      onTranscript: (t) => setTranscript(t),
-      onFinish: finish,
-    });
+    let lc = warm.current;
+    const r = await voiceCall(supabase, "answer", { call_id: id, have_session: !!lc });
+    if (!r.ok) { setError(r.error || L("কল ধরা যায়নি", "Could not answer")); setPhase("error"); warm.current?.dispose(); await load(); return; }
+    if (!lc) lc = makeLive(r.session, r.max_seconds);
     live.current = lc;
     try {
-      await lc.start();
+      try {
+        await lc.start();
+      } catch (e) {
+        if (e?.name === "NotAllowedError") throw e;
+        // The warm/first session failed: one fresh session (the fallback voice model) for the same call.
+        lc.dispose();
+        const again = await voiceCall(supabase, "reconnect", { call_id: id, fallback: true });
+        if (!again.ok) throw e;
+        lc = makeLive(again.session, r.max_seconds);
+        live.current = lc;
+        await lc.start();
+      }
     } catch (e) {
       lc.closed = true;
       for (const t of lc.stream?.getTracks() || []) t.stop();
@@ -73,10 +99,11 @@ export default function AiCallScreen() {
       await voiceCall(supabase, "fail", { call_id: id, error: msg });
       setError(msg); setPhase("error");
     }
-  }, [supabase, id, L, finish, load]);
+  }, [supabase, id, L, load, makeLive]);
 
   const decline = useCallback(async () => {
     stopRing();
+    warm.current?.dispose();
     await voiceCall(supabase, "decline", { call_id: id });
     await load();
     setPhase("over");
@@ -94,24 +121,25 @@ export default function AiCallScreen() {
         if (params.get("answer") === "1") { answer(); return; }
         setPhase("ringing");
         ring.current = startRingtone();
+        prepare();
       } else {
         setResult(c);
         setPhase("over");
       }
     })();
-    return () => { alive = false; stopRing(); };
+    return () => { alive = false; stopRing(); if (!started.current) warm.current?.dispose(); };
   }, [supabase, user, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ringing ends after 60 s (the server marks it missed).
   useEffect(() => {
     if (phase !== "ringing" || !call?.ring_expires_at) return;
     const left = new Date(call.ring_expires_at).getTime() - Date.now();
-    const t = setTimeout(async () => { stopRing(); await load(); setPhase("over"); }, Math.max(0, left) + 1500);
+    const t = setTimeout(async () => { stopRing(); warm.current?.dispose(); await load(); setPhase("over"); }, Math.max(0, left) + 1500);
     return () => clearTimeout(t);
   }, [phase, call?.ring_expires_at, load]);
 
   useEffect(() => {
-    if (phase !== "talking") return;
+    if (phase !== "talking" && phase !== "reconnecting") return;
     const t = setInterval(() => setSecs((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [phase]);
@@ -141,7 +169,7 @@ export default function AiCallScreen() {
         <p className="font-mono text-sm text-brand-200">09000000000</p>
         {shown?.title && <p className="mt-2 text-brand-50">{shown.title}</p>}
 
-        {phase === "loading" && <p className="mt-6 text-brand-100">{L("লোড হচ্ছে…", "Loading…")}</p>}
+        {phase === "loading" && <p className="mt-6 text-brand-100">{L("কল আসছে…", "Incoming call…")}</p>}
         {phase === "ringing" && (
           <>
             <p className="mt-2 text-brand-100">{shown?.call_kind === "prayer"
@@ -160,6 +188,7 @@ export default function AiCallScreen() {
           </>
         )}
         {phase === "connecting" && <p className="mt-6 text-brand-100">{L("সংযোগ হচ্ছে…", "Connecting…")}</p>}
+        {phase === "reconnecting" && <p className="mt-6 text-brand-100">{L("লাইন কেটে গেছে — আবার যুক্ত হচ্ছে…", "Line dropped — reconnecting…")}</p>}
         {phase === "talking" && (
           <>
             <p className="mt-2 font-mono text-brand-100">{fmt(secs)}</p>

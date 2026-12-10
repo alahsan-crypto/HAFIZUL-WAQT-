@@ -13,7 +13,7 @@ describe("AI voice call setup", () => {
     expect(s).toContain("finish_call");
   });
   it("English reminders speak English", () => {
-    expect(voiceInstruction({ ...task, language: "en" })).toContain("Speak clear English");
+    expect(voiceInstruction({ ...task, language: "en" })).toContain("Speak natural, simple English");
     expect(openingTurn({ language: "en" })).toMatch(/Greet/);
   });
   it("Live API setup: audio out, transcripts, finish tool, model name", () => {
@@ -41,8 +41,8 @@ describe("call outcome", () => {
     expect(normalizeOutcome(null)).toEqual({ outcome: {}, summary: "" });
   });
   it("transcript is cleaned and bounded", () => {
-    const t = normalizeTranscript([{ role: "user", text: " hi " }, { role: "x", text: "hello" }, { role: "user", text: "" }, ...Array(100).fill({ role: "ai", text: "a" })]);
-    expect(t.length).toBe(80);
+    const t = normalizeTranscript([{ role: "user", text: " hi " }, { role: "x", text: "hello" }, { role: "user", text: "" }, ...Array(250).fill({ role: "ai", text: "a" })]);
+    expect(t.length).toBe(200);
     expect(normalizeTranscript("nope")).toEqual([]);
     expect(normalizeTranscript([{ role: "x", text: "hello" }])[0].role).toBe("ai");
   });

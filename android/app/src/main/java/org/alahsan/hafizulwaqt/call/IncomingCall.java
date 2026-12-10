@@ -89,6 +89,7 @@ public final class IncomingCall {
             return; // notifications not allowed: nothing can ring (documented limitation)
         }
         HwTelecom.incoming(c, id, t);
+        CallPrep.prepare(c, id); // get the AI ready while it rings
     }
 
     public static void stopRinging(Context c, String id) {
@@ -99,6 +100,7 @@ public final class IncomingCall {
     public static void decline(Context ctx, String id) {
         Context c = ctx.getApplicationContext();
         stopRinging(c, id);
+        CallPrep.cancel(id);
         HwTelecom.declined(id);
         IncomingCallActivity.closeFor(id);
         new Thread(() -> {
@@ -109,6 +111,7 @@ public final class IncomingCall {
     /** Unanswered after 60 s: stop ringing here; the server's sweep records the missed call. */
     public static void missed(Context c, String id) {
         stopRinging(c, id);
+        CallPrep.cancel(id);
         HwTelecom.missed(id);
     }
 

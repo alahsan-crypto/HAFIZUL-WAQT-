@@ -565,7 +565,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       body: p.call_kind === "prayer"
         ? (lang === "en" ? `${p.title} begins in ${p.minutes_before || 15} minutes. Tap to answer.` : `${bnDigits(p.minutes_before || 15)} মিনিট পর ${p.title}-এর ওয়াক্ত। ধরতে চাপুন।`)
         : (lang === "en" ? `"${p.title}" starts in one minute. Tap to answer.` : `"${p.title}" এক মিনিট পর শুরু। ধরতে চাপুন।`),
-      url: `/call/ai/${p.call_id}`, tag: `aicall:${p.call_id}`, requireInteraction: true,
+      // "hw-calls:" in front: the Android app rings it on its call channel (ringtone + vibration).
+      url: `/call/ai/${p.call_id}`, tag: categoryTag("calls", `aicall:${p.call_id}`, !soundOn("calls", chatSettingsFor(job.user_id))), requireInteraction: true,
       silent: !soundOn("calls", chatSettingsFor(job.user_id)),
       vibrate: [800, 400, 800, 400, 800, 400, 800],
       actions: lang === "en" ? [{ action: "aicall-answer", title: "Answer" }, { action: "aicall-decline", title: "Decline" }]

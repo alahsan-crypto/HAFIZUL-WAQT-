@@ -66,7 +66,7 @@ public class CallSetupActivity extends Activity {
             if (r.ok() && body.optString("device_id").length() > 0 && body.optString("secret").length() > 0) {
                 CallStore.save(this, body.optString("device_id"), body.optString("secret"));
                 CallSyncWorker.schedule(this);
-                runOnUiThread(() -> { Toast.makeText(this, "ফোন যুক্ত হয়েছে ✅", Toast.LENGTH_LONG).show(); render(); });
+                runOnUiThread(() -> { Toast.makeText(this, "ফোন যুক্ত হয়েছে ✅", Toast.LENGTH_LONG).show(); render(); askMissing(); });
             } else {
                 runOnUiThread(() -> Toast.makeText(this, "যুক্ত করা যায়নি: " + r.error(), Toast.LENGTH_LONG).show());
             }
@@ -116,6 +116,18 @@ public class CallSetupActivity extends Activity {
         list.addView(CallUi.text(this, "ফোন বন্ধ থাকলে, ইন্টারনেট না থাকলে, অ্যাপ Force stop করা হলে বা নোটিফিকেশন/মাইক্রোফোনের অনুমতি বন্ধ থাকলে কল আসার নিশ্চয়তা নেই। মেসেজ ও অন্যান্য রিমাইন্ডার যথারীতি আসবে।", 12, false, Color.parseColor("#B9D4F5")));
     }
 
+    /** Right after linking: the app asks for the call permissions itself (one system dialog). */
+    private void askMissing() {
+        java.util.List<String> need = new java.util.ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ);
+        else if (!CallScheduler.canExact(this) && Build.VERSION.SDK_INT >= 31) {
+            Toast.makeText(this, "১ মিনিট আগে ঠিক সময়ে কল বাজাতে \"Alarms & reminders\" চালু করুন", Toast.LENGTH_LONG).show();
+            open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+        }
+    }
+
     private LinearLayout.LayoutParams full() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, CallUi.dp(this, 8), 0, 0);
@@ -134,5 +146,14 @@ public class CallSetupActivity extends Activity {
     }
 
     @Override
-    public void onRequestPermissionsResult(int code, String[] p, int[] r) { render(); if (CallStore.linked(this)) CallSyncWorker.now(this); }
+    public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        render();
+        if (CallStore.linked(this)) {
+            CallSyncWorker.now(this);
+            if (!CallScheduler.canExact(this) && Build.VERSION.SDK_INT >= 31) {
+                Toast.makeText(this, "১ মিনিট আগে ঠিক সময়ে কল বাজাতে \"Alarms & reminders\" চালু করুন", Toast.LENGTH_LONG).show();
+                open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+            }
+        }
+    }
 }

@@ -132,22 +132,52 @@ public class VoiceCallService extends Service implements GeminiLiveSession.Liste
     }
 
     private void answer() {
+        GeminiLiveSession warm = CallPrep.take(callId);
         CallApi.Result r;
-        try { r = CallApi.post(this, "answer", new JSONObject().put("call_id", callId)); }
+        try { r = CallApi.post(this, "answer", new JSONObject().put("call_id", callId).put("have_session", warm != null)); }
         catch (JSONException e) { onError("bad request"); return; }
         if (!r.ok()) {
+            if (warm != null) warm.dispose();
             emit("error", r.status == 0 ? "ইন্টারনেট সংযোগ নেই" : r.error());
             done();
             return;
         }
-        JSONObject session = r.body.optJSONObject("session");
-        if (session == null) { emit("error", "no session"); done(); return; }
         HwTelecom.answered(callId);
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
-        live = new GeminiLiveSession(session, r.body.optInt("max_seconds", 300), this);
-        live.start();
+        int max = r.body.optInt("max_seconds", 900);
+        GeminiLiveSession s = warm;
+        if (s != null) {
+            s.setListener(this);
+            if (s.awaitReady(6000) != null) { s.dispose(); s = null; }
+        }
+        if (s == null) {
+            JSONObject session = r.body.optJSONObject("session");
+            s = session == null ? null : connected(session, max);
+        }
+        if (s == null) {
+            // One fresh session with the fallback voice model for the same call.
+            try {
+                CallApi.Result again = CallApi.post(this, "reconnect", new JSONObject().put("call_id", callId).put("fallback", true));
+                JSONObject session = again.ok() ? again.body.optJSONObject("session") : null;
+                s = session == null ? null : connected(session, max);
+            } catch (JSONException ignored) { }
+        }
+        if (s == null) { onError("could not connect the call"); return; }
+        live = s;
+        s.begin();
     }
+
+    /** A new session for this call, connected; null when it could not connect. */
+    private GeminiLiveSession connected(JSONObject session, int max) {
+        GeminiLiveSession s = new GeminiLiveSession(this, callId, session, max, this);
+        s.connect();
+        if (s.awaitReady(12000) == null) return s;
+        s.dispose();
+        return null;
+    }
+
+    @Override public void onReconnecting() { emit("reconnecting", ""); }
 
     @Override public void onTalking() { talkingSince = System.currentTimeMillis(); emit("talking", ""); }
 

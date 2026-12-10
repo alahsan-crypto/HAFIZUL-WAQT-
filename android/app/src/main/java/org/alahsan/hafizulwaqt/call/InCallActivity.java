@@ -66,7 +66,7 @@ public class InCallActivity extends Activity implements VoiceCallService.Ui {
         end.setOnClickListener(v -> {
             String s = VoiceCallService.state();
             if (callId.equals(VoiceCallService.activeId())) VoiceCallService.hangup(this, "user ended");
-            else if (!"talking".equals(s) && !"connecting".equals(s)) finish();
+            else if (!"talking".equals(s) && !"connecting".equals(s) && !"reconnecting".equals(s)) finish();
         });
 
         if (getIntent().getBooleanExtra("answer", false) && VoiceCallService.activeId() == null) {
@@ -112,6 +112,7 @@ public class InCallActivity extends Activity implements VoiceCallService.Ui {
             switch (state) {
                 case "connecting": status.setText("সংযোগ হচ্ছে…"); break;
                 case "talking": status.setText("কথা চলছে — বাংলা বা ইংরেজিতে উত্তর দিন"); break;
+                case "reconnecting": status.setText("লাইন কেটে গেছে — আবার যুক্ত হচ্ছে…"); break;
                 case "saving": status.setText("কথোপকথন সংরক্ষণ হচ্ছে…"); break;
                 case "ended":
                     status.setText("কল শেষ হয়েছে");
