@@ -106,6 +106,10 @@ export class CallMesh {
 
 /** Short ringing tone made in the browser (no audio file needed). */
 export function startRingtone({ outgoing = false } = {}) {
+  // The user switched the call ringtone off (Messenger settings): vibrate only.
+  let muted = false;
+  try { muted = !outgoing && localStorage.getItem("hw-sound-call") === "0"; } catch { /* private mode */ }
+  if (muted) { try { navigator.vibrate?.([800, 400, 800]); } catch { /* not supported */ } return () => {}; }
   let ctx, timer, stopped = false;
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();

@@ -13,7 +13,7 @@
 //   finish (user|dev)     outcome + transcript; summary made on the server when the AI gave none
 // The Gemini API key never leaves the server.
 import { adminClient, corsHeaders } from "../_shared/server.ts";
-import { DEFAULT_LIVE_MODEL, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
+import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
 
 const cors = { ...corsHeaders, "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"] || "authorization, x-client-info, apikey, content-type"}, x-hw-device, x-hw-device-secret` };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -109,6 +109,7 @@ Deno.serve(async (req) => {
       if (!c) return reply({ ok: false, error: "not found" }, 404);
       return reply({ ok: true, call: {
         id: c.id, status: c.status, title: c.title, planned_start: c.planned_start, scheduled_at: c.scheduled_at,
+        call_kind: c.call_kind || "task", prayer: c.prayer || null, minutes_before: c.minutes_before || 1,
         timezone: c.timezone, language: c.language, ring_started_at: c.ring_started_at,
         ring_expires_at: c.ring_started_at ? new Date(new Date(c.ring_started_at).getTime() + 60000).toISOString() : null,
         answered_at: c.answered_at, ended_at: c.ended_at, summary: c.summary, outcome: c.outcome,
@@ -138,9 +139,9 @@ Deno.serve(async (req) => {
       if (!ans?.ok) return reply(ans, 409);
       if (!key) {
         await db.rpc("hw_voice_fail", { _call: b.call_id, _user: who.userId, _error: "GEMINI_API_KEY is not set" });
-        return reply({ ok: false, error: "AI voice is not configured yet (GEMINI_API_KEY missing)" }, 503);
+        return reply({ ok: false, error: "Voice calls are not configured yet (GEMINI_API_KEY missing)" }, 503);
       }
-      const setup = voiceSetup(ans.task, { model: Deno.env.get("GEMINI_LIVE_MODEL") || DEFAULT_LIVE_MODEL, voice: Deno.env.get("GEMINI_LIVE_VOICE") || "Kore" });
+      const setup = voiceSetup(ans.task, { model: Deno.env.get("GEMINI_LIVE_MODEL") || DEFAULT_LIVE_MODEL, voice: Deno.env.get("GEMINI_LIVE_VOICE") || DEFAULT_VOICE });
       const now = Date.now();
       const res = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
         method: "POST",
@@ -155,7 +156,7 @@ Deno.serve(async (req) => {
       if (!res.ok) {
         const detail = (await res.text().catch(() => "")).slice(0, 300);
         await db.rpc("hw_voice_fail", { _call: b.call_id, _user: who.userId, _error: `Gemini token ${res.status}: ${detail}` });
-        return reply({ ok: false, error: "AI voice service is not reachable right now" }, 502);
+        return reply({ ok: false, error: "The voice service is not reachable right now" }, 502);
       }
       const tok = await res.json();
       return reply({
@@ -174,7 +175,7 @@ Deno.serve(async (req) => {
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${Deno.env.get("GEMINI_SUMMARY_MODEL") || "gemini-2.5-flash"}:generateContent`, {
             method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
             body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: summaryPrompt({ title: c.title, language: c.language }, transcript) }] }],
+              contents: [{ role: "user", parts: [{ text: summaryPrompt({ title: c.title, language: c.language, kind: c.call_kind }, transcript) }] }],
               generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
             }),
           });

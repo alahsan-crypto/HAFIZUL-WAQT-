@@ -520,7 +520,8 @@ export function soundOn(category, settings) {
   if (!settings) return true;
   if (category === "prayer") return settings.sound_prayer !== false;
   if (category === "routine") return settings.sound_routine !== false;
-  if (category === "messages" || category === "calls") return settings.sound !== false;
+  if (category === "calls") return settings.sound_call !== false;
+  if (category === "messages") return settings.sound !== false;
   return settings.sound_system !== false; // official / system / alert
 }
 
@@ -552,4 +553,43 @@ const ANSWER_TEXT = {
 export function answerText(action, lang = "bn") {
   const t = ANSWER_TEXT[lang === "en" ? "en" : "bn"];
   return t[String(action || "")] || "";
+}
+
+/** Prayers that get the automatic HAFIZUL WAQT voice call (Friday Dhuhr = Jumu'ah). */
+export const PRAYER_CALL_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+
+/**
+ * Automatic prayer calls for one user: one call `minutes` before every prayer whose call
+ * time falls in the window. Pure: the times come from the same computeDay() as every other
+ * prayer reminder. The database (hw_voice_plan_prayer) checks the user's switch, keeps one
+ * call per user/day/prayer and replaces a call whose prayer time moved.
+ * @param {any} adhan
+ * @param {Record<string, any>} opts
+ */
+export function planPrayerCallsForUser(adhan, { user, prefs, location, settings, overrides = [], now = new Date(), lookaheadHours = 6, minutes = 15 }) {
+  if (!location || !prefs || prefs.prayer_voice_call === false || prefs.admin_paused) return [];
+  const tz = settings?.timezone_override || location.timezone || "UTC";
+  const from = now.getTime() - 30000;
+  const to = now.getTime() + lookaheadHours * 3600000;
+  const today = zonedDateString(now, tz);
+  const out = [];
+  for (const date of [today, addDays(today, 1)]) {
+    const times = computeDay(adhan, {
+      latitude: location.latitude, longitude: location.longitude, date, settings, overrides, timeZone: tz,
+      locationKey: location.location_key || null,
+    });
+    const [y, m, d] = date.split("-").map(Number);
+    const friday = new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 5;
+    for (const p of PRAYER_CALL_PRAYERS) {
+      const t = times[p];
+      if (!t) continue;
+      const callAt = t.getTime() - minutes * 60000;
+      if (callAt < from || callAt > to) continue;
+      out.push({
+        user_id: user.id, prayer: p === "dhuhr" && friday ? "jumuah" : p, prayer_date: date,
+        planned_start: new Date(t.getTime()).toISOString(), timezone: tz, language: prefs.language === "en" ? "en" : "bn",
+      });
+    }
+  }
+  return out;
 }

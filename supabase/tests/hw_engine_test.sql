@@ -20,11 +20,11 @@ values ('00000000-0000-0000-0000-0000000000a1', 'https://push.example/hw-a', 'k'
 
 do $$ begin
   assert (select count(*) from public.hw_preferences where user_id in ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1')) = 2, 'signup creates hw_preferences';
-  assert public.hw_before_offsets('{30,15,10,5}', 5, 8) = '{30,25,20,15,10,5}', 'repeats fill the gaps';
-  assert public.hw_before_offsets('{30,15,10,5}', 5, 4) = '{30,15,10,5}', 'user picks always stay within the limit';
-  assert public.hw_before_offsets('{30}', 5, 3) = '{30,10,5}', 'repeats closest to the start are kept';
-  assert public.hw_before_offsets('{}', 0, 5) = '{}', 'no reminders before';
-  assert public.hw_before_offsets('{}', 10, 2) = '{20,10}'::int[] or public.hw_before_offsets('{}', 10, 2) = '{10}'::int[], 'repeat without advance';
+  assert public.hw_before_offsets('{30,15,10,5}', 5, 8) = '{30,25,20,15,10,5,1}', 'repeats fill the gaps (+ one minute before, always)';
+  assert public.hw_before_offsets('{30,15,10,5}', 5, 4) = '{30,15,10,5,1}', 'user picks always stay within the limit';
+  assert public.hw_before_offsets('{30}', 5, 3) = '{30,10,5,1}', 'repeats closest to the start are kept';
+  assert public.hw_before_offsets('{}', 0, 5) = '{1}', 'only the one-minute message';
+  assert public.hw_before_offsets('{}', 10, 2) = '{20,10,1}'::int[] or public.hw_before_offsets('{}', 10, 2) = '{10,1}'::int[], 'repeat without advance';
   raise notice 'PASS helpers';
 end $$;
 
@@ -47,14 +47,14 @@ begin
   select id into _occ from public.hw_occurrences where activity_id = '10000000-0000-0000-0000-000000000001';
   assert _occ is not null, 'occurrence planned on insert';
   select count(*) into n from public.notification_jobs where payload->>'occurrence_id' = _occ::text;
-  assert n = 22, format('22 jobs expected (11 per channel × push, in_app), got %s', n);
-  assert (select count(*) from public.notification_jobs where payload->>'occurrence_id' = _occ::text and kind = 'hw_before' and channel = 'push') = 6, '6 reminders before the start';
+  assert n = 26, format('26 jobs expected (13 per channel × push, in_app: 7 before incl. 1 min, start, follow-ups, progress, end), got %s', n);
+  assert (select count(*) from public.notification_jobs where payload->>'occurrence_id' = _occ::text and kind = 'hw_before' and channel = 'push') = 7, '7 reminders before the start (incl. one minute before)';
   assert (select array_agg((payload->>'minutes')::int order by scheduled_at) from public.notification_jobs
-           where payload->>'occurrence_id' = _occ::text and kind = 'hw_before' and channel = 'push') = '{30,25,20,15,10,5}', 'reminder minutes in order';
+           where payload->>'occurrence_id' = _occ::text and kind = 'hw_before' and channel = 'push') = '{30,25,20,15,10,5,1}', 'reminder minutes in order';
   assert (select count(*) from public.notification_jobs where payload->>'occurrence_id' = _occ::text and kind = 'hw_start') = 2, 'start question on both channels';
   assert (select count(*) from public.notification_jobs where payload->>'occurrence_id' = _occ::text and kind = 'hw_end') = 2, 'end question on both channels';
   perform public.hw_plan_mine();
-  assert (select count(*) from public.notification_jobs where payload->>'occurrence_id' = _occ::text) = 22, 're-plan adds nothing (idempotent)';
+  assert (select count(*) from public.notification_jobs where payload->>'occurrence_id' = _occ::text) = 26, 're-plan adds nothing (idempotent)';
   raise notice 'PASS planning';
 end $$;
 

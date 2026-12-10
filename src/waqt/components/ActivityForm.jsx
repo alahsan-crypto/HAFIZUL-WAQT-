@@ -115,7 +115,7 @@ export default function ActivityForm({ initial, onSave, onCancel, onDelete, savi
     if (f.voice_call || initial?.voice_call) setTimeout(nativeCallSync, 2500);
   };
   const E = (k) => (showErr ? errors[k] : null);
-  const kindLabel = { hw_before: L("আগাম রিমাইন্ডার", "Advance reminder"), hw_start: L("শুরু — হাজিরা", "Start — check-in"), hw_start_followup: L("শুরু না হলে আবার", "Follow-up if not started"), hw_end: L("শেষ — রিপোর্ট চাওয়া", "End — report request"), hw_end_followup: L("রিপোর্ট না দিলে আবার", "Report follow-up") };
+  const kindLabel = { hw_before: L("আগাম রিমাইন্ডার", "Advance reminder"), hw_start: L("শুরু — হাজিরা", "Start — check-in"), hw_progress: L("মাঝপথে অগ্রগতি", "Progress check"), hw_start_followup: L("শুরু না হলে আবার", "Follow-up if not started"), hw_end: L("শেষ — রিপোর্ট চাওয়া", "End — report request"), hw_end_followup: L("রিপোর্ট না দিলে আবার", "Report follow-up") };
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
@@ -248,8 +248,8 @@ export default function ActivityForm({ initial, onSave, onCancel, onDelete, savi
             label={L("মেসেঞ্জার নোটিফিকেশন", "Messenger notifications")}
             description={L("প্রতিটি রিমাইন্ডার HAFIZUL WAQT (09000000000) চ্যাটে মেসেজ হিসেবে আসবে", "Every reminder arrives as a message from HAFIZUL WAQT (09000000000)")} />
           <Toggle checked={f.voice_call === true} onChange={(v) => set({ voice_call: v })}
-            label={<span className="inline-flex items-center gap-1"><FaPhone className="text-primary" />{L("AI ইন্টারঅ্যাকটিভ ভয়েস কল", "AI interactive voice call")}</span>}
-            description={L("শুরুর ১ মিনিট আগে AI কল করবে; কথা বলে উত্তর দিন (ডিফল্ট: বন্ধ)", "The AI calls 1 minute before the start; answer by voice (default: off)")} />
+            label={<span className="inline-flex items-center gap-1"><FaPhone className="text-primary" />{L("ভয়েস কল", "Voice call")}</span>}
+            description={L("শুরুর ১ মিনিট আগে হাফিজুল ওয়াক্ত থেকে কল আসবে; কথা বলে উত্তর দিন (শুরুতে বন্ধ)", "HAFIZUL WAQT calls 1 minute before the start; answer by voice (off by default)")} />
         </div>
       </Section>
 

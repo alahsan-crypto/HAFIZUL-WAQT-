@@ -75,6 +75,10 @@ export default function SettingsTab({ settings, reload, L }) {
     currentSubscription().then((s) => setPush(s && Notification.permission === "granted" ? "on" : "off")).catch(() => setPush("off"));
   }, []);
 
+  // The call ringtone switch is also read on this device by the incoming-call screens.
+  useEffect(() => {
+    if (settings && "sound_call" in settings) { try { localStorage.setItem("hw-sound-call", settings.sound_call === false ? "0" : "1"); } catch { /* private mode */ } }
+  }, [settings]);
   const save = async (patch) => {
     try { await rpc(supabase, "chat_update_settings", { _patch: patch }); reload(); } catch (e) { toast.error(e.message); reload(); }
   };
@@ -126,6 +130,7 @@ export default function SettingsTab({ settings, reload, L }) {
       <Toggle label={L("নামাজের রিমাইন্ডারের শব্দ", "Prayer reminder sound")} checked={settings.sound_prayer !== false} onChange={(v) => save({ sound_prayer: v })} />
       <Toggle label={L("রুটিন ও রিমাইন্ডারের শব্দ", "Routine & reminder sound")} checked={settings.sound_routine !== false} onChange={(v) => save({ sound_routine: v })} />
       <Toggle label={L("HAFIZUL WAQT অফিসিয়াল মেসেজের শব্দ", "HAFIZUL WAQT official message sound")} checked={settings.sound_system !== false} onChange={(v) => save({ sound_system: v })} />
+      <Toggle label={L("কলের রিংটোন (ধরা/কাটা পর্যন্ত বাজবে)", "Call ringtone (rings until answered or declined)")} checked={settings.sound_call !== false} onChange={(v) => save({ sound_call: v })} />
       {isAndroidApp() && (
         <a href="hafizulwaqt://notification-sounds" className="mx-4 mt-2 btn btn-sm btn-outline w-[calc(100%-2rem)] border-brand-600 text-brand-700">
           {L("অ্যান্ড্রয়েডে রিংটোন / সাউন্ড বেছে নিন", "Choose ringtones on Android")}

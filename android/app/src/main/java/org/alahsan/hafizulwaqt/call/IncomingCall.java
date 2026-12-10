@@ -35,8 +35,8 @@ public final class IncomingCall {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel(CHANNEL) != null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "AI ভয়েস কল (HAFIZUL WAQT)", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("রিমাইন্ডারের ১ মিনিট আগে HAFIZUL WAQT-এর AI কল");
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "ভয়েস কল (HAFIZUL WAQT)", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("নামাজের ১৫ মিনিট আগে ও রিমাইন্ডারের ১ মিনিট আগে HAFIZUL WAQT-এর কল");
         ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -68,7 +68,7 @@ public final class IncomingCall {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(CallStore.CALLER_NAME + " · AI ভয়েস কল")
+                .setContentTitle(CallStore.CALLER_NAME + " · ভয়েস কল")
                 .setContentText(t.isEmpty() ? "এক মিনিট পর আপনার কাজ শুরু" : "\"" + t + "\" এক মিনিট পর শুরু")
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)

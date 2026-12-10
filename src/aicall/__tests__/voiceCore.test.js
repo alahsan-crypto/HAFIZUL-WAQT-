@@ -13,7 +13,7 @@ describe("AI voice call setup", () => {
     expect(s).toContain("finish_call");
   });
   it("English reminders speak English", () => {
-    expect(voiceInstruction({ ...task, language: "en" })).toContain("Speak English");
+    expect(voiceInstruction({ ...task, language: "en" })).toContain("Speak clear English");
     expect(openingTurn({ language: "en" })).toMatch(/Greet/);
   });
   it("Live API setup: audio out, transcripts, finish tool, model name", () => {
