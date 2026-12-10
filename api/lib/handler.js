@@ -185,7 +185,13 @@ export async function handleApiRequest(req, res) {
       const pkg = (process.env.ANDROID_PACKAGE || "org.alahsan.hafizulwaqt").trim();
       // Default: fingerprint of the release key used by the "Android APK" workflow (public, not a secret).
       const prints = (process.env.ANDROID_CERT_SHA256 || "F5:A9:78:D9:87:C2:CC:D3:CE:E6:C8:02:9A:09:76:83:FC:40:AC:C8:A9:E7:3C:E8:F0:AE:CD:BC:88:73:53:24").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x));
-      const body = prints.length ? [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: pkg, sha256_cert_fingerprints: prints } }] : [];
+      const fp = (v) => String(v || "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x));
+      const entry = (name, sha) => ({ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: name, sha256_cert_fingerprints: sha } });
+      const body = prints.length ? [entry(pkg, prints)] : [];
+      // AL AHSAN MESSAGE (independent Messenger app): listed once its signing fingerprint is set on Vercel
+      // (ANDROID_MESSAGE_CERT_SHA256, printed by the "AL AHSAN MESSAGE APK" workflow).
+      const msgPrints = fp(process.env.ANDROID_MESSAGE_CERT_SHA256);
+      if (msgPrints.length) body.push(entry((process.env.ANDROID_MESSAGE_PACKAGE || "bd.org.alahsan.message").trim(), msgPrints));
       return send(body, 200, { "Cache-Control": "public, max-age=300" });
     }
 

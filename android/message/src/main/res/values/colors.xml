@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AL AHSAN MESSAGE: same logo as HAFIZUL WAQT, its own deep-blue Messenger frame. -->
+    <color name="brand">#2A7BE4</color>
+    <color name="brandDark">#0F4C9E</color>
+    <color name="white">#FFFFFF</color>
+</resources>

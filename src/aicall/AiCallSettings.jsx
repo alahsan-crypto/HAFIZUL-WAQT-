@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { FaMobileAlt, FaPhone, FaTrash } from "react-icons/fa";
 import { useNamazOptional } from "../namaz/context/NamazContext";
 import { Button, Card } from "../waqt/components/kit";
-import { inAndroidApp, voiceCall } from "./api";
+import { hwAppDevices, inAndroidApp, voiceCall } from "./api";
 
 const STATUS = {
   scheduled: ["নির্ধারিত", "Scheduled"], ringing: ["বাজছে", "Ringing"], answered: ["কথা চলছে", "In call"], completed: ["সম্পন্ন", "Completed"],
@@ -31,7 +31,7 @@ export default function AiCallSettings() {
   const load = useCallback(async () => {
     if (!supabase) return;
     const [{ data: d }, { data: c }, { data: pr }, { data: wp }] = await Promise.all([
-      supabase.from("hw_call_devices").select("id,model,app_version,os_version,can_exact_alarm,can_full_screen,can_notify,last_seen_at,created_at").is("revoked_at", null).order("created_at", { ascending: false }),
+      hwAppDevices(supabase),
       supabase.from("hw_voice_calls").select("id,title,status,scheduled_at,summary,end_reason").order("scheduled_at", { ascending: false }).limit(10),
       ctx?.user ? supabase.from("notification_preferences").select("prayer_voice_call").eq("user_id", ctx.user.id).maybeSingle() : Promise.resolve({ data: null }),
       ctx?.user ? supabase.from("hw_preferences").select("voice_calls_enabled,call_dnd_enabled,daily_voice_call_limit").eq("user_id", ctx.user.id).maybeSingle() : Promise.resolve({ data: null }),
@@ -40,9 +40,10 @@ export default function AiCallSettings() {
     setTaskCalls(wp ? wp.voice_calls_enabled !== false : true);
     setCallDnd(wp ? wp.call_dnd_enabled !== false : true);
     setDailyCallLimit(wp?.daily_voice_call_limit || 4);
-    setDevices(d || []);
+    const hwDevices = d || [];
+    setDevices(hwDevices);
     setCalls(c || []);
-    if (app) localStorage.setItem("hw-native-call-linked", (d || []).length ? "1" : "0");
+    if (app) localStorage.setItem("hw-native-call-linked", hwDevices.length ? "1" : "0");
   }, [supabase, app, ctx?.user]);
   useEffect(() => { load(); }, [load]);
 

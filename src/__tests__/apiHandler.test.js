@@ -86,5 +86,18 @@ describe("Android app links", () => {
     expect(r.body[0].target.package_name).toBe("org.alahsan.hafizulwaqt");
     expect(r.body[0].target.sha256_cert_fingerprints[0]).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
     expect(r.body[0].relation).toContain("delegate_permission/common.handle_all_urls");
+    expect(r.body).toHaveLength(1);
+  });
+
+  it("adds AL AHSAN MESSAGE only when its signing fingerprint is configured", async () => {
+    const fp = Array.from({ length: 32 }, (_, i) => (i + 16).toString(16).toUpperCase().padStart(2, "0")).join(":");
+    process.env.ANDROID_MESSAGE_CERT_SHA256 = `${fp.toLowerCase()}, not-a-fingerprint`;
+    try {
+      const r = await call("assetlinks");
+      expect(r.body.map((e) => e.target.package_name)).toEqual(["org.alahsan.hafizulwaqt", "bd.org.alahsan.message"]);
+      expect(r.body[1].target.sha256_cert_fingerprints).toEqual([fp]);
+    } finally {
+      delete process.env.ANDROID_MESSAGE_CERT_SHA256;
+    }
   });
 });

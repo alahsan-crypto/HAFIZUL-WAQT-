@@ -12,6 +12,7 @@ import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrain
 import { emailVerifiedMap } from "./scheduler.ts";
 import { makeReceipt } from "./receipt.js";
 import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay } from "./waqtCore.js";
+import { isChatJob, nativeTargets, webTargets } from "./deviceRouting.js";
 import { firebaseConfigured, sendFcm } from "./firebase.ts";
 
 type Job = Record<string, any>;
@@ -70,7 +71,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     db.from("chat_settings").select("user_id,sound").in("user_id", userIds),
     db.from("chat_sound_settings").select("user_id,sound_prayer,sound_routine,sound_system,sound_call").in("user_id", userIds),
   ]);
-  const { data: nativeDevices } = await db.from("hw_call_devices").select("id,user_id,fcm_token").in("user_id", userIds).is("revoked_at", null).not("fcm_token", "is", null);
+  const { data: nativeDevices } = await db.from("hw_call_devices").select("id,user_id,fcm_token,app").in("user_id", userIds).is("revoked_at", null).not("fcm_token", "is", null);
   const chatSettingsFor = (uid: string) => {
     const base = (chatSettingsRows || []).find((r: any) => r.user_id === uid);
     const cat = (soundRows || []).find((r: any) => r.user_id === uid);
@@ -432,8 +433,11 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     },
     push: async (job: Job, msg: any, ctx: any) => {
       if (!pushReady && !fcmReady) return { ok: false, permanent: true, provider: "push", error: "neither VAPID nor FCM is configured" };
-      const devices = ctx.pushSubs || [];
-      const native = (nativeDevices || []).filter((d: any) => d.user_id === job.user_id && d.fcm_token).map((d: any) => d.fcm_token);
+      // Native app routing: chats to AL AHSAN MESSAGE, prayer/routine/system to HAFIZUL WAQT (see deviceRouting.js).
+      const chatJob = isChatJob(job, pushCategory(job));
+      const targets = nativeTargets(nativeDevices, job.user_id, chatJob);
+      const native = targets.map((d: any) => d.fcm_token);
+      const devices = webTargets(ctx.pushSubs || [], targets, chatJob);
       if (!devices.length && !native.length) return { ok: false, permanent: true, provider: "push", error: "no active push devices" };
       const en = job.payload?.language === "en";
       const isNow = Number(job.payload?.minutes) === 0;
@@ -465,7 +469,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         // Incoming call: stays on screen with Answer / Decline until the call stops ringing.
         ? {
           title: msg.title, body: msg.body, url: msg.link, tag: `call:${job.payload?.call_id || job.id}`, module: "call",
-          call_id: job.payload?.call_id, requireInteraction: true, vibrate: [1000, 500, 1000, 500, 1000, 500, 1000],
+          call_id: job.payload?.call_id, call_kind: job.payload?.kind === "video" ? "video" : "audio", requireInteraction: true, vibrate: [1000, 500, 1000, 500, 1000, 500, 1000],
           actions: (job.payload?.language === "en")
             ? [{ action: "call-answer", title: "Answer" }, { action: "call-decline", title: "Decline" }]
             : [{ action: "call-answer", title: "ধরুন" }, { action: "call-decline", title: "কেটে দিন" }],
@@ -528,7 +532,9 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         try {
           const fcm = await sendFcm(native, fcmData, job.kind === "chat_call" ? 60 : 1800);
           if (fcm.sent) { anyOk = true; allGone = false; logs.push({ status: "sent", provider: "fcm", provider_response: { devices: fcm.sent } }); }
-          if (fcm.failed) logs.push({ status: "failed", provider: "fcm", error: `${fcm.failed} device(s) rejected` });
+          if (fcm.failed) logs.push({ status: "failed", provider: "fcm", error: `${fcm.failed} device(s) rejected`, provider_response: { removed_tokens: fcm.invalid.length } });
+          // Uninstalled / reset apps: forget their tokens so later jobs are not sent to them.
+          if (fcm.invalid.length) await db.from("hw_call_devices").update({ fcm_token: null, push_provider: "none" }).in("fcm_token", fcm.invalid);
         } catch (e) { logs.push({ status: "failed", provider: "fcm", error: String(e).slice(0, 500) }); }
       }
       for (const s of devices) {
@@ -567,10 +573,11 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     // A linked phone that synced in the last 20 minutes has this call on its exact alarm and rings
     // natively; otherwise (phone off for a while, app not linked) the Web Push call is sent as well.
     const since = new Date(Date.now() - 20 * 60000).toISOString();
-    const { data: phones } = await db.from("hw_call_devices").select("id").eq("user_id", job.user_id).is("revoked_at", null).gte("last_seen_at", since).limit(1);
+    const { data: phones } = await db.from("hw_call_devices").select("id").eq("user_id", job.user_id).eq("app", "hafizul_waqt").is("revoked_at", null).gte("last_seen_at", since).limit(1);
     const prefs = ctx?.prefs || {};
     const subs = ctx?.pushSubs || [];
-    const native = (nativeDevices || []).filter((d: any) => d.user_id === job.user_id && d.fcm_token).map((d: any) => d.fcm_token);
+    // AI voice calls are answered in HAFIZUL WAQT only (AL AHSAN MESSAGE has no AI call screen).
+    const native = (nativeDevices || []).filter((d: any) => d.user_id === job.user_id && d.fcm_token && (d.app || "hafizul_waqt") === "hafizul_waqt").map((d: any) => d.fcm_token);
     // A call back planned minutes ago is not on the phone's alarm yet (it syncs every 15 minutes): web push too.
     const nativeRings = Boolean(phones?.length) && !(p.call_kind === "assistant" && p.quick);
     if ((nativeRings && !native.length) || (!pushReady && !fcmReady) || !prefs.push_enabled || !prefs.push_consent_at || (!subs.length && !native.length)) {

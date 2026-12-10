@@ -60,23 +60,31 @@ public final class HwFirebaseMessagingService extends FirebaseMessagingService {
         Map<String, String> d = message.getData();
         if (d == null || d.isEmpty()) return;
         String module = value(d, "module");
-        if ("call".equals(module) || "aicall".equals(module) || "chat_call".equals(value(d, "kind"))) {
-            String id = value(d, "call_id", value(d, "ai_call_id"));
+        // Only HAFIZUL WAQT's own AI voice calls use the native AI call screen. A person-to-person Messenger call
+        // (module "call") used to be rung here as an AI call with the HAFIZUL WAQT caller identity and could not be
+        // answered; it now shows a call notification that opens the call in the portal's Messenger.
+        if ("aicall".equals(module)) {
+            String id = value(d, "ai_call_id", value(d, "call_id"));
             if (!id.isEmpty()) IncomingCall.ring(this, id, value(d, "title"));
             return;
         }
-        showMessage(d);
+        if ("call".equals(module) || "chat_call".equals(value(d, "kind"))) {
+            showMessage(d, true);
+            return;
+        }
+        showMessage(d, false);
     }
 
-    private void showMessage(Map<String, String> d) {
+    private void showMessage(Map<String, String> d, boolean call) {
         HwChannels.ensure(this);
         String category = value(d, "category");
-        String channel = "calls".equals(category) ? HwChannels.CALLS : "messages".equals(category) ? HwChannels.MESSAGES : HwChannels.SYSTEM;
+        String channel = call || "calls".equals(category) ? HwChannels.CALLS : "messages".equals(category) ? HwChannels.MESSAGES : HwChannels.SYSTEM;
         String tag = value(d, "tag");
         int id = tag.isEmpty() ? (int) System.currentTimeMillis() : tag.hashCode();
         String url = value(d, "url", "/namaz");
         if (!url.startsWith("/")) url = "/" + url;
         Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.TWA_HOST + url));
+        open.setPackage(getPackageName());
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent tap = PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, channel)
@@ -85,6 +93,11 @@ public final class HwFirebaseMessagingService extends FirebaseMessagingService {
                 .setContentText(value(d, "body"))
                 .setContentIntent(tap).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+        if (call) {
+            b.setCategory(NotificationCompat.CATEGORY_CALL).setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setTimeoutAfter(45000)
+                    .setFullScreenIntent(tap, true);
+        }
         try { NotificationManagerCompat.from(this).notify(id, b.build()); } catch (SecurityException ignored) { }
     }
 

@@ -1,0 +1,72 @@
+// AL AHSAN MESSAGE: the independent Messenger app (package bd.org.alahsan.message).
+// A Trusted Web Activity that opens straight into https://<host>/messages, with its own name, icon, launcher,
+// notification channels, call notifications and release workflow. It shares HAFIZUL WAQT's login (same site,
+// same Supabase project), database and messaging backend; it does not replace or change the HAFIZUL WAQT app.
+plugins {
+    id "com.android.application"
+}
+// Firebase (FCM) only when its config is present: the module still builds without it (CI warns), and the
+// HAFIZUL WAQT app's build never depends on this module's Firebase file.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
+def twaHost = project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
+def startPath = project.findProperty("msgStartPath") ?: "/messages?source=al-ahsan-message"
+def voiceApi = project.findProperty("hwVoiceApi") ?: "https://gjzqigkreguggzcdaxyk.supabase.co/functions/v1/voice-call"
+def vCode = (project.findProperty("versionCode") ?: System.getenv("APP_VERSION_CODE") ?: "1").toString().toInteger()
+def vName = (project.findProperty("versionName") ?: System.getenv("APP_VERSION_NAME") ?: "1.0.0").toString()
+
+android {
+    namespace "bd.org.alahsan.message"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "bd.org.alahsan.message"
+        minSdk 23
+        targetSdk 35
+        versionCode vCode
+        versionName vName
+        manifestPlaceholders = [
+            hostName    : twaHost,
+            defaultUrl  : "https://${twaHost}${startPath}",
+            launcherName: "AL AHSAN MESSAGE",
+        ]
+        resValue "string", "assetStatements", "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twaHost}\\\"}}]"
+        resValue "string", "providerAuthority", "bd.org.alahsan.message.fileprovider"
+        buildConfigField "String", "HW_VOICE_API", "\"${voiceApi}\""
+        buildConfigField "String", "TWA_HOST", "\"${twaHost}\""
+        buildConfigField "boolean", "HAS_FIREBASE", file("google-services.json").exists() ? "true" : "false"
+    }
+
+    signingConfigs {
+        release {
+            // Its own release key (ANDROID_MESSAGE_KEYSTORE_*), never committed. Falls back to debug signing.
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            signingConfig = (ks && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { resValues true; buildConfig true }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+    implementation "androidx.core:core:1.13.1"
+    implementation "com.google.firebase:firebase-messaging:24.1.0"
+}

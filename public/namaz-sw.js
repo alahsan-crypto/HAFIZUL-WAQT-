@@ -133,16 +133,45 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(openUrl(data.url));
 });
 
-// When the browser rotates the subscription: subscribe again right away with the same server key
-// (so the phone keeps receiving), and the portal stores the new endpoint on its next start
-// (MainLayout re-saves the current subscription). The old endpoint answers 410 and is retired.
+// Rotated subscriptions are re-registered by the worker itself, so the phone keeps receiving even if the
+// site is not opened again. The page stores { endpoint, auth, renew_url, key } here after each save
+// (rememberPushIdentity in src/namaz/lib/push.js); the old endpoint + its auth secret prove ownership.
+const IDENTITY_CACHE = "hw-push-identity-v1";
+const IDENTITY_KEY = "/__hw_push_identity";
+const readIdentity = () => caches.open(IDENTITY_CACHE)
+  .then((c) => c.match(IDENTITY_KEY)).then((r) => (r ? r.json() : null)).catch(() => null);
+const writeIdentity = (v) => caches.open(IDENTITY_CACHE)
+  .then((c) => c.put(IDENTITY_KEY, new Response(JSON.stringify(v), { headers: { "Content-Type": "application/json" } }))).catch(() => {});
+const b64urlToBytes = (s) => {
+  const pad = "=".repeat((4 - (s.length % 4)) % 4);
+  const raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+};
+
+self.addEventListener("message", (event) => {
+  const d = event.data || {};
+  if (d.type === "push-identity" && d.endpoint && d.auth && d.renew_url) {
+    event.waitUntil(writeIdentity({ endpoint: d.endpoint, auth: d.auth, renew_url: d.renew_url, key: d.key || null }));
+  }
+});
+
 self.addEventListener("pushsubscriptionchange", (event) => {
-  const key = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
-  if (!key) return;
-  event.waitUntil(
-    self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
-      .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
-      .then((all) => all.forEach((c) => c.postMessage({ type: "push-resubscribed" })))
-      .catch(() => {}),
-  );
+  event.waitUntil((async () => {
+    const id = await readIdentity();
+    const oldKey = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
+    const key = oldKey || (id && id.key ? b64urlToBytes(id.key) : null);
+    if (!key) return;
+    const sub = event.newSubscription || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    const oldEndpoint = (event.oldSubscription && event.oldSubscription.endpoint) || (id && id.endpoint);
+    if (id && id.renew_url && oldEndpoint && id.auth) {
+      const res = await fetch(id.renew_url, {
+        method: "POST", headers: { "Content-Type": "text/plain" }, keepalive: true,
+        body: JSON.stringify({ action: "renew", old_endpoint: oldEndpoint, old_auth: id.auth, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }),
+      }).catch(() => null);
+      if (res && res.ok) await writeIdentity({ ...id, endpoint: j.endpoint, auth: j.keys.auth });
+    }
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    all.forEach((c) => c.postMessage({ type: "push-resubscribed" }));
+  })().catch(() => {}));
 });

@@ -1,3 +1,4 @@
+import { isDeadFcmToken } from "./deviceRouting.js";
 // FCM HTTP v1 sender. Configure FCM_SERVICE_ACCOUNT_JSON as a Supabase secret;
 // never put a Firebase private key in the repository or APK.
 let cached: { token: string; exp: number } | null = null;
@@ -24,16 +25,25 @@ async function accessToken(account: any) {
 export function firebaseConfigured() { return Boolean(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")); }
 
 export async function sendFcm(tokens: string[], data: Record<string, string>, ttlSeconds = 1800) {
-  if (!tokens.length || !firebaseConfigured()) return { sent: 0, failed: 0, configured: false };
+  if (!tokens.length || !firebaseConfigured()) return { sent: 0, failed: 0, configured: false, invalid: [] as string[] };
   const account = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!);
   const token = await accessToken(account);
   let sent = 0, failed = 0;
-  for (const deviceToken of tokens) {
-    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
-      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ message: { token: deviceToken, data, android: { priority: "HIGH", ttl: `${ttlSeconds}s` } } }),
-    });
-    if (res.ok) sent++; else failed++;
-  }
-  return { sent, failed, configured: true };
+  const invalid: string[] = [];
+  // All devices in parallel; one quick retry with backoff on 429/5xx (FCM's own advice), dead tokens reported.
+  await Promise.all(tokens.map(async (deviceToken) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ message: { token: deviceToken, data, android: { priority: "HIGH", ttl: `${ttlSeconds}s` } } }),
+      }).catch(() => null);
+      if (res?.ok) { sent++; return; }
+      const status = res?.status || 0;
+      const body = res ? await res.text().catch(() => "") : "";
+      if (isDeadFcmToken(status, body)) { invalid.push(deviceToken); failed++; return; }
+      if (attempt === 0 && (status === 0 || status === 429 || status >= 500)) { await new Promise((r) => setTimeout(r, 400)); continue; }
+      failed++; return;
+    }
+  }));
+  return { sent, failed, configured: true, invalid };
 }
