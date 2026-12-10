@@ -232,10 +232,10 @@ public final class GeminiLiveSession {
         }
         JSONObject tc = msg.optJSONObject("toolCall");
         JSONArray calls = tc == null ? null : tc.optJSONArray("functionCalls");
+        runActions(calls);
         for (int i = 0; calls != null && i < calls.length(); i++) {
             JSONObject fc = calls.optJSONObject(i);
             if (fc == null || !"finish_call".equals(fc.optString("name"))) continue;
-            toolPending = true;
             JSONObject args = fc.optJSONObject("args");
             boolean end = args != null && args.optBoolean("end_call", false);
             try {
@@ -247,13 +247,51 @@ public final class GeminiLiveSession {
                 WebSocket w = ws;
                 if (w != null) w.send(new JSONObject().put("toolResponse", new JSONObject().put("functionResponses", new JSONArray().put(resp))).toString());
             } catch (JSONException ignored) { }
-            toolPending = false;
             if (end) {
                 endRequested = true;
                 if (byeTimer != null) byeTimer.cancel(false);
                 byeTimer = timers.schedule(() -> hangup("ai ended"), 10, TimeUnit.SECONDS);
             }
         }
+    }
+
+    /**
+     * Support assistant calls: the AI asked for app actions (attendance, reminders, call back…).
+     * Each one runs on the server (voice-call "tool", for this linked device's own user) and the
+     * honest result goes back to the AI. Off the WebSocket thread; the microphone pauses meanwhile.
+     */
+    private void runActions(JSONArray calls) {
+        if (calls == null) return;
+        final JSONArray actions = new JSONArray();
+        for (int i = 0; i < calls.length(); i++) {
+            JSONObject fc = calls.optJSONObject(i);
+            if (fc != null && !"finish_call".equals(fc.optString("name"))) actions.put(fc);
+        }
+        if (actions.length() == 0) return;
+        toolPending = true;
+        final WebSocket socket = ws;
+        new Thread(() -> {
+            JSONArray responses = new JSONArray();
+            for (int i = 0; i < actions.length(); i++) {
+                JSONObject fc = actions.optJSONObject(i);
+                try {
+                    JSONObject args = fc.optJSONObject("args");
+                    JSONObject req = new JSONObject().put("call_id", callId).put("name", fc.optString("name"))
+                            .put("args", args == null ? new JSONObject() : args);
+                    CallApi.Result r = CallApi.post(ctx, "tool", req);
+                    JSONObject result = r.body.optJSONObject("result");
+                    if (result == null) result = new JSONObject().put("ok", false).put("error", r.error());
+                    responses.put(new JSONObject().put("id", fc.optString("id")).put("name", fc.optString("name"))
+                            .put("response", new JSONObject().put("result", result)));
+                } catch (JSONException ignored) { }
+            }
+            toolPending = false;
+            WebSocket w = ws;
+            if (!closed && w != null && w == socket) {
+                try { w.send(new JSONObject().put("toolResponse", new JSONObject().put("functionResponses", responses)).toString()); }
+                catch (JSONException ignored) { }
+            }
+        }, "hw-call-actions").start();
     }
 
     private synchronized void addT(String role, String text) {

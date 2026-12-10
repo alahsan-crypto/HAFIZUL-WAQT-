@@ -40,13 +40,14 @@ export function finishIntent(args) {
 }
 
 export class LiveCall {
-  constructor({ session, onState, onTranscript, onFinish, onError, onReconnect, maxSeconds = 900 }) {
+  constructor({ session, onState, onTranscript, onFinish, onError, onReconnect, onTool, maxSeconds = 900 }) {
     this.session = session;
     this.onState = onState || (() => {});
     this.onTranscript = onTranscript || (() => {});
     this.onFinish = onFinish || (() => {});
     this.onError = onError || (() => {});
     this.onReconnect = onReconnect || null; // async () => fresh session (server "reconnect")
+    this.onTool = onTool || null; // async (name, args) => result: the assistant's actions, run on the server
     this.maxSeconds = maxSeconds;
     this.transcript = [];
     this.outcome = null;
@@ -196,14 +197,14 @@ export class LiveCall {
       }
     }
     const calls = msg.toolCall?.functionCalls || [];
+    const actions = calls.filter((fc) => fc.name !== "finish_call");
+    if (actions.length) this.runTools(actions);
     for (const fc of calls) {
       if (fc.name === "finish_call") {
-        this.toolPending = true;
         const { outcome, hangup } = finishIntent(fc.args);
         this.outcome = { ...(this.outcome || {}), ...outcome };
         delete this.outcome.end_call;
         this.ws?.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { result: hangup ? "saved; the call will end after your goodbye" : "saved; stay on the call and keep talking with the user" } }] } }));
-        this.toolPending = false;
         if (hangup) {
           this.endRequested = true;
           clearTimeout(this.byeTimer);
@@ -211,6 +212,22 @@ export class LiveCall {
         }
       }
     }
+  }
+
+  /** The AI asked for app actions: run them on the server and give the AI the honest results. */
+  async runTools(actions) {
+    this.toolPending = true;
+    const ws = this.ws;
+    const responses = await Promise.all(actions.map(async (fc) => {
+      let result;
+      if (!this.onTool) result = { ok: false, error: "actions are not available on this call" };
+      else {
+        try { result = await this.onTool(fc.name, fc.args || {}); } catch (e) { result = { ok: false, error: String(e?.message || e) }; }
+      }
+      return { id: fc.id, name: fc.name, response: { result: result ?? { ok: false, error: "no answer" } } };
+    }));
+    this.toolPending = false;
+    if (!this.closed && ws === this.ws && this.ws?.readyState === 1) this.ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
   }
 
   addT(role, text) {

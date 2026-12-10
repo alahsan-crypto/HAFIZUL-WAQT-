@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet";
 import toast from "react-hot-toast";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FaAddressBook, FaBell, FaCog, FaCommentDots, FaHeadset, FaLock, FaPhoneAlt } from "react-icons/fa";
+import { FaAddressBook, FaBell, FaCog, FaCommentDots, FaHeadset, FaInbox, FaLock, FaPhoneAlt } from "react-icons/fa";
 import { useNamaz } from "../namaz/context/NamazContext";
 import { rpc } from "./api";
 import { normalizeMemberId } from "./lib";
@@ -93,10 +93,14 @@ export default function Messenger() {
                 <p className="text-[11px] text-brand-100">{L("HAFIZUL WAQT · মেসেজ ও নোটিফিকেশন", "HAFIZUL WAQT · messages and notifications")}</p>
               </div>
               {isAdmin && (
-                <Link to="/messages/support" className="btn btn-ghost btn-sm gap-1 text-white" title={L("সাপোর্ট ইনবক্স", "Support inbox")}>
-                  <FaHeadset /> <span className="hidden sm:inline">{L("সাপোর্ট", "Support")}</span>
+                <Link to="/messages/support" className="btn btn-ghost btn-sm gap-1 text-white" title={L("সাপোর্ট ইনবক্স", "Support inbox")} aria-label={L("সাপোর্ট ইনবক্স", "Support inbox")}>
+                  <FaInbox /> <span className="hidden sm:inline">{L("ইনবক্স", "Inbox")}</span>
                 </Link>
               )}
+              {/* Headset: call HAFIZUL WAQT support right away (the assistant can act in the app). */}
+              <Link to="/call/ai/new" className="btn btn-ghost btn-sm btn-circle text-lg text-white" title={L("HAFIZUL WAQT-কে কল করুন", "Call HAFIZUL WAQT")} aria-label={L("HAFIZUL WAQT সাপোর্টে কল করুন", "Call HAFIZUL WAQT support")}>
+                <FaHeadset />
+              </Link>
             </div>
             <MyIdCard memberId={profile?.member_id || settings?.member_id} />
           </header>
