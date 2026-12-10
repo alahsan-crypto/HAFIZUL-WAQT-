@@ -168,6 +168,7 @@ do $$ begin
 end $$;
 
 -- ---------- skip and reschedule outcomes cancel the old follow-up chain ----------
+select pg_temp.as_server();
 insert into public.hw_activities (id, user_id, title, start_date, start_time, timezone, advance_minutes, channels, voice_call)
 select '20000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000c1', 'Skip outcome',
        ((now() + interval '45 minutes') at time zone 'Asia/Dhaka')::date,
