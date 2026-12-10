@@ -76,10 +76,6 @@ language sql stable security definer set search_path = public as $$
    where o.status = 'scheduled' and o.start_response is null
      and o.planned_start - interval '5 minutes' between _now - interval '30 seconds' and _until
      and public.hw_voice_policy_allows(o.user_id, o.planned_start - interval '5 minutes')
-     and not exists (select 1 from public.hw_voice_calls existing
-       where existing.status <> 'cancelled' and existing.planned_start = o.planned_start
-         and (existing.occurrence_id = o.id or exists (select 1 from public.hw_voice_calls root
-           where root.id = existing.root_call_id and root.occurrence_id = o.id)))
      and (_user is null or o.user_id = _user)
      and (_activity is null or o.activity_id = _activity)
 $$;
