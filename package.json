@@ -12,9 +12,10 @@
     "test:db": "bash supabase/tests/run_db_tests.sh"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "@supabase/supabase-js": "^2.119.2",
     "adhan": "^4.4.3",
-    "aos": "^2.3.4",
     "localforage": "^1.10.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

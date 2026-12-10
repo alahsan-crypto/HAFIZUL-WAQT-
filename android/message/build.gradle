@@ -1,6 +1,6 @@
 // AL AHSAN MESSAGE: the independent Messenger app (package bd.org.alahsan.message).
-// A Trusted Web Activity that opens straight into https://<host>/messages, with its own name, icon, launcher,
-// notification channels, call notifications and release workflow. It shares HAFIZUL WAQT's login (same site,
+// Runs the Messenger (https://<host>/messages) in its own Capacitor WebView (no Chrome / TWA), with its own name,
+// launcher, notification channels, call notifications and release workflow; same icon as HAFIZUL WAQT. It shares HAFIZUL WAQT's login (same site,
 // same Supabase project), database and messaging backend; it does not replace or change the HAFIZUL WAQT app.
 plugins {
     id "com.android.application"
@@ -11,7 +11,7 @@ if (file("google-services.json").exists()) {
     apply plugin: "com.google.gms.google-services"
 }
 
-def twaHost = project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
+def webHost = project.findProperty("webHost") ?: project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
 def startPath = project.findProperty("msgStartPath") ?: "/messages?source=al-ahsan-message"
 def voiceApi = project.findProperty("hwVoiceApi") ?: "https://gjzqigkreguggzcdaxyk.supabase.co/functions/v1/voice-call"
 def vCode = (project.findProperty("versionCode") ?: System.getenv("APP_VERSION_CODE") ?: "1").toString().toInteger()
@@ -28,20 +28,18 @@ android {
         versionCode vCode
         versionName vName
         manifestPlaceholders = [
-            hostName    : twaHost,
-            defaultUrl  : "https://${twaHost}${startPath}",
+            hostName    : webHost,
             launcherName: "AL AHSAN MESSAGE",
         ]
-        resValue "string", "assetStatements", "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twaHost}\\\"}}]"
-        resValue "string", "providerAuthority", "bd.org.alahsan.message.fileprovider"
         buildConfigField "String", "HW_VOICE_API", "\"${voiceApi}\""
-        buildConfigField "String", "TWA_HOST", "\"${twaHost}\""
+        buildConfigField "String", "WEB_HOST", "\"${webHost}\""
+        buildConfigField "String", "START_PATH", "\"${startPath}\""
         buildConfigField "boolean", "HAS_FIREBASE", file("google-services.json").exists() ? "true" : "false"
     }
 
     signingConfigs {
         release {
-            // Its own release key (ANDROID_MESSAGE_KEYSTORE_*), never committed. Falls back to debug signing.
+            // Its own release key (ANDROID_MESSAGE_KEYSTORE_*), never committed. No debug-signing fallback.
             def ks = System.getenv("ANDROID_KEYSTORE_FILE")
             if (ks && file(ks).exists()) {
                 storeFile file(ks)
@@ -54,8 +52,10 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            // Signed with the release key only. Without the key the release APK is left unsigned (CI fails the
+            // run instead of shipping a debug-signed build).
             def ks = System.getenv("ANDROID_KEYSTORE_FILE")
-            signingConfig = (ks && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+            if (ks && file(ks).exists()) signingConfig = signingConfigs.release
         }
     }
     compileOptions {
@@ -66,7 +66,10 @@ android {
 }
 
 dependencies {
-    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+    // Capacitor: the app's own WebView + JS bridge (replaces the Trusted Web Activity / Chrome).
+    implementation project(":capacitor-android")
+    implementation "androidx.appcompat:appcompat:1.7.0"
+    implementation "androidx.webkit:webkit:1.12.1"
     implementation "androidx.core:core:1.13.1"
     implementation "com.google.firebase:firebase-messaging:24.1.0"
 }

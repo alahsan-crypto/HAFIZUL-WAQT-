@@ -632,6 +632,45 @@ function AdhanAdmin() {
   );
 }
 
+// ---------------------------------------------------------------- Settings → AL AHSAN MESSAGE app sounds
+const APP_SOUNDS = [
+  ["msg_chime", "চাইম", "Chime"], ["msg_bell", "বেল", "Bell"], ["msg_soft", "নরম", "Soft"], ["msg_drop", "ড্রপ", "Drop"],
+  ["msg_pulse", "পালস", "Pulse"], ["ring_classic", "ক্লাসিক রিং", "Classic ring"], ["ring_soft", "নরম রিং", "Soft ring"],
+  ["ring_bright", "উজ্জ্বল রিং", "Bright ring"], ["default", "ফোনের ডিফল্ট", "Phone default"],
+];
+const APP_SOUND_KINDS = [
+  ["messages", "মেসেজ", "Messages"], ["calls", "ইনকামিং কল (ধরা/কাটা পর্যন্ত বাজবে)", "Incoming calls (rings until answered)"],
+  ["system", "রিমাইন্ডার ও অফিসিয়াল নোটিফিকেশন", "Reminders & official notifications"],
+];
+function AppSoundsAdmin() {
+  const { isSuperAdmin } = useNamaz();
+  const L = useL();
+  const [settings, save] = usePlatform();
+  const cur = { messages: "msg_chime", calls: "ring_classic", system: "msg_soft", ...(settings.app_sounds || {}) };
+  const [form, setForm] = useState(null);
+  const f = form || cur;
+  const play = (id) => { if (id !== "default") new Audio(`/sounds/app/${id}.ogg`).play().catch(() => toast.error(L("চালানো যায়নি", "Could not play"))); };
+  return (
+    <Card>
+      <SectionTitle>{L("AL AHSAN MESSAGE অ্যাপের শব্দ", "AL AHSAN MESSAGE app sounds")}</SectionTitle>
+      <p className="mb-3 text-xs text-gray-500">{L("অ্যাপ বন্ধ থাকলেও নোটিফিকেশন এলে ফোনে কোন শব্দ বাজবে, এখান থেকে ঠিক হয়। পরের নোটিফিকেশন থেকেই নতুন শব্দ বাজবে। ব্যবহারকারী নিজে ফোনের সেটিংসে শব্দ বদলালে সেটিই প্রাধান্য পায় (অ্যান্ড্রয়েডের নিয়ম)।",
+        "Chooses the sound the phone plays for notifications, even when the app is closed. Applies from the next notification. If a user changed a sound in Android settings, Android keeps theirs.")}</p>
+      <div className="space-y-3">
+        {APP_SOUND_KINDS.map(([k, bn, en]) => (
+          <div key={k} className="flex flex-wrap items-center gap-2">
+            <span className="min-w-[220px] flex-1 text-sm font-medium">{L(bn, en)}</span>
+            <select className={inputCls + " max-w-[220px]"} disabled={!isSuperAdmin} value={f[k]} onChange={(e) => setForm({ ...f, [k]: e.target.value })} aria-label={L(bn, en)}>
+              {APP_SOUNDS.map(([id, sbn, sen]) => <option key={id} value={id}>{L(sbn, sen)}</option>)}
+            </select>
+            <Button variant="outline" onClick={() => play(f[k])} disabled={f[k] === "default"}><FiPlay aria-hidden /> {L("শুনুন", "Play")}</Button>
+          </div>
+        ))}
+      </div>
+      {isSuperAdmin && <div className="mt-3"><Button onClick={async () => { if (await save("app_sounds", { messages: f.messages, calls: f.calls, system: f.system }, true)) setForm(null); }}>{L("সংরক্ষণ", "Save")}</Button></div>}
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- Settings → notification switches (one place)
 function NotifyControls() {
   const { supabase } = useNamaz();
@@ -853,7 +892,7 @@ function Platform() {
 
 // ---------------------------------------------------------------- Settings (sub-tabs)
 const SETTINGS_TABS = [
-  ["prayer", "নামাজের সময় হিসাব"], ["adhan", "আজান"], ["notify", "নোটিফিকেশন সুইচ"],
+  ["prayer", "নামাজের সময় হিসাব"], ["adhan", "আজান"], ["notify", "নোটিফিকেশন সুইচ"], ["sounds", "অ্যাপের শব্দ"],
   ["templates", "পুরনো ডিফল্ট লেখা"], ["platform", "প্ল্যাটফর্ম ও নিরাপত্তা"], ["advanced", "উন্নত"],
 ];
 // Tools most admins never need; kept here so nothing is lost.
@@ -889,6 +928,7 @@ function Settings() {
         <Route path="waqt-calendar" element={<Navigate to="/namaz/admin/calendar/waqt" replace />} />
         <Route path="adhan" element={<AdhanAdmin />} />
         <Route path="notify" element={<NotifyControls />} />
+        <Route path="sounds" element={<AppSoundsAdmin />} />
         <Route path="templates" element={<Templates />} />
         <Route path="platform" element={<Platform />} />
         <Route path="advanced" element={<Advanced />} />

@@ -39,7 +39,7 @@ const About = () => {
   return (
     <div
       className="card my-12 bg-white rounded-3xl p-6 sm:p-9 lg:p-12 border border-gray-100 shadow-sm transition-all duration-300"
-      data-aos="fade-up"
+     
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center max-w-6xl mx-auto w-full">
         {/* Left Column: Information & Features */}

@@ -19,7 +19,7 @@ import org.json.JSONObject;
 import java.util.Map;
 
 /**
- * Native FCM transport for AL AHSAN MESSAGE. The dispatcher sends data-only messages:
+ * Native FCM transport for AL AHSAN MESSAGE (works while the app is closed: data messages wake this service). The dispatcher sends data-only messages:
  *   module "call"  -> incoming Messenger call (CallStyle notification with Answer / Decline, full screen)
  *   anything else  -> chat or official notification that opens the conversation in the app
  */
@@ -53,7 +53,7 @@ public final class MsgFirebaseService extends FirebaseMessagingService {
         MsgChannels.ensure(this);
         if ("call".equals(v(d, "module")) || "chat_call".equals(v(d, "kind"))) {
             String id = v(d, "call_id");
-            if (!id.isEmpty()) CallNotify.ring(this, id, v(d, "title"), v(d, "body"), v(d, "url"), "video".equals(v(d, "call_kind")));
+            if (!id.isEmpty()) CallNotify.ring(this, id, v(d, "title"), v(d, "body"), v(d, "url"), "video".equals(v(d, "call_kind")), v(d, "sound"));
             return;
         }
         show(this, d);
@@ -66,7 +66,7 @@ public final class MsgFirebaseService extends FirebaseMessagingService {
             url = (u.getPath() == null ? "/messages" : u.getPath()) + (u.getQuery() == null ? "" : "?" + u.getQuery());
         }
         if (!url.startsWith("/")) url = "/" + url;
-        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.TWA_HOST + url));
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.WEB_HOST + url));
         open.setPackage(c.getPackageName());
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         return open;
@@ -75,7 +75,8 @@ public final class MsgFirebaseService extends FirebaseMessagingService {
     private static void show(Context c, Map<String, String> d) {
         String category = v(d, "category");
         boolean chat = "messages".equals(category);
-        String channel = chat ? MsgChannels.MESSAGES : MsgChannels.SYSTEM;
+        // Sound chosen in the admin panel (Admin > App sounds), sent by the dispatcher as "sound".
+        String channel = MsgChannels.forSound(c, chat ? "messages" : "system", v(d, "sound"));
         String tag = v(d, "tag");
         int id = tag.isEmpty() ? (int) System.currentTimeMillis() : tag.hashCode();
         PendingIntent tap = PendingIntent.getActivity(c, id, openIntent(c, v(d, "url")), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

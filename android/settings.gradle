@@ -2,10 +2,17 @@ pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // PREFER_SETTINGS: Capacitor's Android library (from node_modules) declares its own google()/mavenCentral();
+    // the repositories below win, so builds stay reproducible.
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "HAFIZUL-WAQT"
+// HAFIZUL WAQT (package org.alahsan.hafizulwaqt)
 include ":app"
 // AL AHSAN MESSAGE (independent Messenger app, package bd.org.alahsan.message)
 include ":message"
+// Capacitor: both apps run the portal in their OWN WebView (no Chrome, no Trusted Web Activity, no Custom Tabs).
+// The library comes from the npm package @capacitor/android (run `npm ci` in the repository root first).
+include ":capacitor-android"
+project(":capacitor-android").projectDir = new File(settingsDir, "../node_modules/@capacitor/android/capacitor")

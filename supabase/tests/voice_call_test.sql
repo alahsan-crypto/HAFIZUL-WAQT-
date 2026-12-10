@@ -82,10 +82,8 @@ begin
    update public.hw_preferences set timezone = 'Asia/Dhaka', call_dnd_enabled = true, sleep_time = _sleep, wake_time = _wake
    where user_id = '00000000-0000-0000-0000-0000000000c1';
   assert (select status from public.hw_voice_calls where occurrence_id =
-    (select id from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000001') and root_call_id is null order by created_at desc limit 1) = 'cancelled',
-    'changing quiet hours immediately cancels the root call scheduled inside sleep time';
-  assert not exists (select 1 from public.hw_voice_calls where activity_id = '20000000-0000-0000-0000-000000000001' and status in ('scheduled', 'ringing')),
-    'all stages inside quiet hours are cancelled';
+    (select id from public.hw_occurrences where activity_id = '20000000-0000-0000-0000-000000000001') and root_call_id is null order by created_at desc limit 1) = 'scheduled',
+    '24-hour calls: sleep time no longer cancels a waiting call';
   update public.hw_preferences set call_dnd_enabled = false, sleep_time = time '23:00', wake_time = time '06:00'
    where user_id = '00000000-0000-0000-0000-0000000000c1';
   perform public.hw_plan('00000000-0000-0000-0000-0000000000c1', null, 36);
@@ -103,8 +101,8 @@ begin
    where user_id = '00000000-0000-0000-0000-0000000000c1';
   update public.hw_preferences set timezone = 'UTC'
    where user_id = '00000000-0000-0000-0000-0000000000c1';
-  assert not exists (select 1 from public.hw_voice_calls where occurrence_id = _occ and root_call_id is null and status in ('scheduled', 'ringing')),
-    'changing only the timezone immediately applies quiet hours';
+  assert exists (select 1 from public.hw_voice_calls where occurrence_id = _occ and root_call_id is null and status in ('scheduled', 'ringing')),
+    '24-hour calls: a timezone change does not block calls';
   update public.hw_preferences set timezone = 'Asia/Dhaka', call_dnd_enabled = false, sleep_time = time '23:00', wake_time = time '06:00'
    where user_id = '00000000-0000-0000-0000-0000000000c1';
   perform public.hw_plan('00000000-0000-0000-0000-0000000000c1', null, 36);
@@ -114,7 +112,7 @@ end $$;
 update public.hw_preferences set timezone = 'Asia/Dhaka', call_dnd_enabled = true, sleep_time = time '23:00', wake_time = time '06:00', daily_voice_call_limit = 10
  where user_id = '00000000-0000-0000-0000-0000000000c1';
 do $$ begin
-  assert not public.hw_voice_policy_allows('00000000-0000-0000-0000-0000000000c1', '2026-06-15 23:30:00'::timestamp at time zone 'Asia/Dhaka'), 'DND blocks calls during sleep';
+  assert public.hw_voice_policy_allows('00000000-0000-0000-0000-0000000000c1', '2026-06-15 23:30:00'::timestamp at time zone 'Asia/Dhaka'), '24-hour calls: night calls allowed';
   assert public.hw_voice_policy_allows('00000000-0000-0000-0000-0000000000c1', '2026-06-15 12:00:00'::timestamp at time zone 'Asia/Dhaka'), 'DND permits daytime calls';
 end $$;
 update public.hw_preferences set call_dnd_enabled = false, daily_voice_call_limit = 1

@@ -1,5 +1,3 @@
-import AOS from "aos";
-import "aos/dist/aos.css";
 import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Footer from "../components/Footer";
@@ -10,6 +8,8 @@ import AiCallWatcher from "../aicall/AiCallWatcher";
 import AppSetupPrompt from "../aicall/AppSetupPrompt";
 import { useNamaz } from "../namaz/context/NamazContext";
 import { pushSupported, pushTurnedOff, registerServiceWorker, subscribePush } from "../namaz/lib/push";
+import { ensureNativeLinked, isNativeApp } from "../native/nativeApp";
+import { useScrollReveal } from "../motion/scrollReveal";
 
 const MainLayout = () => {
   const { pathname } = useLocation();
@@ -20,8 +20,20 @@ const MainLayout = () => {
   // Installable PWA + keep this device's push subscription fresh on every page, so
   // messages ring and pop up even when the site is closed (browsers rotate subscriptions).
   // Also repairs devices subscribed with an old VAPID key or on the old /namaz worker.
+  const native = isNativeApp();
+
+  // Inside the Android apps (own WebView): notifications come through Firebase to the native code. Link the
+  // phone to the signed-in account automatically (no code to type) and keep it linked after account changes.
   useEffect(() => {
-    if (!pushSupported()) return;
+    if (!native || !user || !supabase) return;
+    ensureNativeLinked(supabase, user).catch(() => {});
+    const again = () => { if (document.visibilityState === "visible") ensureNativeLinked(supabase, user).catch(() => {}); };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, [native, user, supabase]);
+
+  useEffect(() => {
+    if (native || !pushSupported()) return;
     registerServiceWorker().then(async () => {
       if (!user || !supabase || Notification.permission !== "granted" || pushTurnedOff()) return;
       // Permission is granted: make sure this device has a live subscription saved for this user.
@@ -29,23 +41,13 @@ const MainLayout = () => {
       // browser dropped stayed silent until the user found the settings button again.)
       await subscribePush(supabase, user.id);
     }).catch(() => {});
-  }, [user, supabase]);
+  }, [user, supabase, native]);
 
-  useEffect(() => {
-    AOS.init({
-      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700,
-      easing: "ease-out-cubic",
-      once: true,
-      offset: 40,
-    });
-  }, []);
-
-  // New page: start at the top and let AOS pick up the new sections.
+  // New page: start at the top; sections fade in and rise as they scroll into view.
   useEffect(() => {
     if (!messenger) window.scrollTo(0, 0);
-    const id = requestAnimationFrame(() => AOS.refresh());
-    return () => cancelAnimationFrame(id);
   }, [pathname, messenger]);
+  useScrollReveal(pathname, messenger);
 
   return (
     <CallProvider>
@@ -61,7 +63,7 @@ const MainLayout = () => {
           </main>
           <InboxLiveAlert />
           <AiCallWatcher />
-          <AppSetupPrompt />
+          {!native && <AppSetupPrompt />}
         </div>
       ) : (
         <div className="min-h-screen flex flex-col bg-slate-50">
@@ -77,7 +79,7 @@ const MainLayout = () => {
           {/* New message on any page: pops up at the top with a sound (adhan for adhan time). */}
           <InboxLiveAlert />
           <AiCallWatcher />
-          <AppSetupPrompt />
+          {!native && <AppSetupPrompt />}
         </div>
       )}
     </CallProvider>

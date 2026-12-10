@@ -113,7 +113,7 @@ public class CallSetupActivity extends Activity {
         }
         Button back = CallUi.round(this, "পোর্টালে ফিরে যান", Color.parseColor("#16A34A"));
         back.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.TWA_HOST + "/routine/settings?source=android#ai-call")).setPackage(getPackageName());
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.WEB_HOST + "/routine/settings?source=android#ai-call")).setPackage(getPackageName());
             open(i);
             finish();
         });

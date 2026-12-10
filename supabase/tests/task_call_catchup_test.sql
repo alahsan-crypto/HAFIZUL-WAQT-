@@ -66,10 +66,10 @@ declare _root public.hw_voice_calls; _start timestamptz;
 begin
   select o.planned_start into _start from public.hw_occurrences o where o.activity_id = '40000000-0000-0000-0000-000000000002';
   select * into _root from public.hw_voice_calls where activity_id = '40000000-0000-0000-0000-000000000002' and root_call_id is null and status = 'scheduled';
-  assert _root.id is not null, 'quiet hours do not erase every call of a task that starts as they end';
-  assert _root.scheduled_at = _start + interval '5 minutes' and _root.call_stage = 2, 'first allowed stage (T+5) becomes the first call';
-  assert (select count(*) from public.hw_voice_calls where root_call_id = _root.id and status = 'scheduled') = 1, 'only T+20 follows';
-  raise notice 'PASS quiet hours keep the allowed follow-up stages';
+  assert _root.id is not null, 'a task during old sleep time still gets calls (24 hours)';
+  assert _root.scheduled_at = _start - interval '5 minutes' and _root.call_stage = 0, '24-hour calls: T-5 is kept even inside sleep time';
+  assert (select count(*) from public.hw_voice_calls where root_call_id = _root.id and status = 'scheduled') = 3, 'T-2, T+5, T+20 follow';
+  raise notice 'PASS 24-hour calls ignore the old sleep window';
 end $$;
 
 -- Re-planning after the first call rang must not start the series again.
@@ -95,6 +95,42 @@ begin
   assert not exists (select 1 from public.notification_jobs j join public.hw_voice_calls c on j.payload->>'call_id' = c.id::text
                       where c.root_call_id = _root.id and j.status in ('pending', 'retry')), 'their queue jobs are cancelled';
   raise notice 'PASS cancelled first call cancels follow-ups';
+end $$;
+
+-- Custom call times: the owner sets this reminder's calls to 10 minutes before and 15 minutes after.
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d2');
+set role authenticated;
+update public.hw_activities set call_offsets = '{15,-10}' where id = '40000000-0000-0000-0000-000000000002';
+reset role;
+select pg_temp.as_server();
+do $$
+declare _root public.hw_voice_calls; _start timestamptz; _ok boolean := false;
+begin
+  select o.planned_start into _start from public.hw_occurrences o where o.activity_id = '40000000-0000-0000-0000-000000000002';
+  select * into _root from public.hw_voice_calls where activity_id = '40000000-0000-0000-0000-000000000002' and root_call_id is null and status = 'scheduled';
+  assert _root.id is not null and _root.scheduled_at = _start - interval '10 minutes' and _root.call_stage = 0, 'custom first call at T-10';
+  assert (select count(*) from public.hw_voice_calls where root_call_id = _root.id and status = 'scheduled') = 1, 'one custom follow-up';
+  assert (select scheduled_at from public.hw_voice_calls where root_call_id = _root.id and status = 'scheduled') = _start + interval '15 minutes', 'follow-up at T+15';
+  assert (select count(*) from public.notification_jobs where kind = 'hw_call' and status = 'pending'
+           and payload->>'call_id' in (select id::text from public.hw_voice_calls where activity_id = '40000000-0000-0000-0000-000000000002' and status = 'scheduled')) = 2,
+    'one queue job per custom call';
+  begin
+    update public.hw_activities set call_offsets = '{1,2,3,4,5}' where id = '40000000-0000-0000-0000-000000000002';
+  exception when check_violation then _ok := true; end;
+  assert _ok, 'more than four call times is rejected';
+  raise notice 'PASS custom call times re-plan the series';
+end $$;
+
+-- Prayer call minutes are per user.
+update public.notification_preferences set prayer_call_minutes = 25 where user_id = '00000000-0000-0000-0000-0000000000d1';
+do $$
+declare _r jsonb; _c public.hw_voice_calls;
+begin
+  _r := public.hw_voice_plan_prayer(jsonb_build_array(jsonb_build_object('user_id', '00000000-0000-0000-0000-0000000000d1', 'prayer', 'isha',
+          'prayer_date', current_date + 1, 'planned_start', now() + interval '1 day', 'timezone', 'Asia/Dhaka', 'language', 'bn')), 15);
+  select * into _c from public.hw_voice_calls where user_id = '00000000-0000-0000-0000-0000000000d1' and call_kind = 'prayer' and status = 'scheduled';
+  assert _c.minutes_before = 25, 'prayer call uses the user''s minutes';
+  raise notice 'PASS prayer call minutes are per user';
 end $$;
 
 select 'TASK CALL CATCHUP TESTS PASSED' as result;

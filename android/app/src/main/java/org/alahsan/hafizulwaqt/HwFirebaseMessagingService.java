@@ -83,7 +83,7 @@ public final class HwFirebaseMessagingService extends FirebaseMessagingService {
         int id = tag.isEmpty() ? (int) System.currentTimeMillis() : tag.hashCode();
         String url = value(d, "url", "/namaz");
         if (!url.startsWith("/")) url = "/" + url;
-        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.TWA_HOST + url));
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.WEB_HOST + url));
         open.setPackage(getPackageName());
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent tap = PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

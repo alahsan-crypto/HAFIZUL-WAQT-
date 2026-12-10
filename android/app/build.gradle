@@ -5,7 +5,7 @@ plugins {
 }
 
 // Host and start page of the web portal (override with -PtwaHost=... for staging).
-def twaHost = project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
+def webHost = project.findProperty("webHost") ?: project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
 def startPath = project.findProperty("twaStartPath") ?: "/namaz?source=android"
 // AI voice calls: the voice-call Edge Function of the same Supabase project the portal uses.
 def voiceApi = project.findProperty("hwVoiceApi") ?: "https://gjzqigkreguggzcdaxyk.supabase.co/functions/v1/voice-call"
@@ -27,15 +27,12 @@ android {
         versionCode vCode
         versionName vName
         manifestPlaceholders = [
-            hostName        : twaHost,
-            defaultUrl      : "https://${twaHost}${startPath}",
+            hostName        : webHost,
             launcherName    : "HAFIZUL WAQT",
         ]
-        // Digital Asset Links: this app may open https://<host> full screen (verified by /.well-known/assetlinks.json).
-        resValue "string", "assetStatements", "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twaHost}\\\"}}]"
-        resValue "string", "providerAuthority", "org.alahsan.hafizulwaqt.fileprovider"
         buildConfigField "String", "HW_VOICE_API", "\"${voiceApi}\""
-        buildConfigField "String", "TWA_HOST", "\"${twaHost}\""
+        buildConfigField "String", "WEB_HOST", "\"${webHost}\""
+        buildConfigField "String", "START_PATH", "\"${startPath}\""
         buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseAppId}\""
         buildConfigField "String", "FIREBASE_PROJECT_ID", "\"${firebaseProjectId}\""
     }
@@ -56,8 +53,10 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            // Signed with the release key only. Without the key the release APK is left unsigned (CI fails the
+            // run instead of shipping a debug-signed build).
             def ks = System.getenv("ANDROID_KEYSTORE_FILE")
-            signingConfig = (ks && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+            if (ks && file(ks).exists()) signingConfig = signingConfigs.release
         }
     }
     compileOptions {
@@ -69,7 +68,10 @@ android {
 }
 
 dependencies {
-    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+    // Capacitor: the app's own WebView + JS bridge (replaces the Trusted Web Activity / Chrome).
+    implementation project(":capacitor-android")
+    implementation "androidx.appcompat:appcompat:1.7.0"
+    implementation "androidx.webkit:webkit:1.12.1"
     implementation "androidx.core:core:1.13.1"
     // Native AI voice calls: Core-Telecom (self-managed VoIP call), WorkManager (call sync),
     // OkHttp WebSocket (Gemini Live two-way audio).

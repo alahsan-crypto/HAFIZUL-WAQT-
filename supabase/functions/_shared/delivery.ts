@@ -11,7 +11,7 @@ import { healthLog, platformSettings } from "./server.ts";
 import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrainMessage, renderReportMessage, streaks } from "./brainCore.js";
 import { emailVerifiedMap } from "./scheduler.ts";
 import { makeReceipt } from "./receipt.js";
-import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay } from "./waqtCore.js";
+import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay, taskCallBody, taskCallOffset } from "./waqtCore.js";
 import { isChatJob, nativeTargets, webTargets } from "./deviceRouting.js";
 import { firebaseConfigured, sendFcm } from "./firebase.ts";
 
@@ -37,6 +37,20 @@ async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
  * Claims jobs due now or within `ahead` seconds (one shard of the users),
  * waits until each job's exact second and sends them in parallel.
  */
+export const APP_SOUND_IDS = ["msg_chime", "msg_bell", "msg_soft", "msg_drop", "msg_pulse", "ring_classic", "ring_soft", "ring_bright"];
+const APP_SOUND_DEFAULTS = { messages: "msg_chime", calls: "ring_classic", system: "msg_soft" };
+export function normalizeAppSounds(v: any) {
+  const out: Record<string, string> = { ...APP_SOUND_DEFAULTS };
+  for (const k of Object.keys(APP_SOUND_DEFAULTS)) {
+    const s = v && typeof v === "object" ? String(v[k] || "") : "";
+    if (APP_SOUND_IDS.includes(s) || s === "default") out[k] = s;
+  }
+  return out;
+}
+export function appSoundFor(sounds: Record<string, string>, category: string) {
+  return category === "calls" ? sounds.calls : category === "messages" ? sounds.messages : sounds.system;
+}
+
 /**
  * Sends due jobs. `sender` (Messenger): send only the new chat rings / incoming-call rings this
  * user just created, right away, instead of waiting for the next dispatcher round.
@@ -44,6 +58,9 @@ async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
 export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 12, shard = 0, shards = 1, concurrency = 40, sender = null }: { batch?: number; ahead?: number; shard?: number; shards?: number; concurrency?: number; sender?: string | null } = {}) {
   const settings = await platformSettings(db);
   const global = settings.notifications_global || {};
+  // AL AHSAN MESSAGE app sounds chosen in the admin panel (platform_settings.app_sounds); the app plays the
+  // matching bundled sound through its own Android notification channel.
+  const appSounds = normalizeAppSounds(settings.app_sounds);
   const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
   const manageUrl = `${siteUrl}/namaz/notifications`;
   const pushReady = configurePush();
@@ -529,6 +546,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         for (const [k, v] of Object.entries(payloadObj)) {
           if (v !== undefined && v !== null && ["string", "number", "boolean"].includes(typeof v)) fcmData[k] = String(v);
         }
+        if (!fcmData.sound) fcmData.sound = appSoundFor(appSounds, String(payloadObj.category || (job.kind === "chat_call" ? "calls" : "")));
         try {
           const fcm = await sendFcm(native, fcmData, job.kind === "chat_call" ? 60 : 1800);
           if (fcm.sent) { anyOk = true; allGone = false; logs.push({ status: "sent", provider: "fcm", provider_response: { devices: fcm.sent } }); }
@@ -585,16 +603,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       return { ok: true, provider: "aicall", logs };
     }
     const lang = p.language === "en" ? "en" : "bn";
-    const stage = Number(r?.call?.call_stage ?? p.call_stage ?? 0);
-    const taskTiming = lang === "en"
-      ? stage === 1 ? `"${p.title}" starts in about two minutes.`
-        : stage === 2 ? `Checking in: "${p.title}" was scheduled to start five minutes ago.`
-        : stage >= 3 ? `Following up: "${p.title}" was scheduled to start twenty minutes ago.`
-        : `"${p.title}" starts in about five minutes.`
-      : stage === 1 ? `"${p.title}" প্রায় ${bnDigits(2)} মিনিট পর শুরু।`
-        : stage === 2 ? `খোঁজ নিচ্ছি: "${p.title}" পাঁচ মিনিট আগে শুরু হওয়ার কথা ছিল।`
-        : stage >= 3 ? `আবার খোঁজ নিচ্ছি: "${p.title}" বিশ মিনিট আগে শুরু হওয়ার কথা ছিল।`
-        : `"${p.title}" প্রায় ${bnDigits(5)} মিনিট পর শুরু।`;
+    const offset = taskCallOffset({ planned_start: r?.call?.planned_start ?? p.planned_start, scheduled_at: r?.call?.scheduled_at ?? job.scheduled_at, call_stage: r?.call?.call_stage ?? p.call_stage });
+    const taskTiming = taskCallBody(p.title, offset, lang).replace(/^(Voice call|Check-in call|Follow-up call|ভয়েস কল|খোঁজের কল|ফলো-আপ কল): /, "");
     const payload = JSON.stringify({
       module: "aicall", ai_call_id: p.call_id, category: "calls", sender: "HAFIZUL WAQT",
       title: lang === "en" ? "📞 HAFIZUL WAQT · 09000000000" : "📞 HAFIZUL WAQT · ০৯০০০০০০০০০",

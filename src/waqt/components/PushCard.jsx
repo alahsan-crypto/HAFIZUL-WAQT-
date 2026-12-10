@@ -9,6 +9,7 @@ import { VAPID_PUBLIC_KEY, currentSubscription, pushSupported, subscribePush, un
 import { Badge, Button, Card } from "./kit";
 import { useL } from "../lib/useL";
 import { useWaqt } from "../context/WaqtContext";
+import { HwNative, ensureNativeLinked, isNativeApp, nativeStatus } from "../../native/nativeApp";
 
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 const isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
@@ -44,7 +45,82 @@ export async function enableDevicePush(supabase, user) {
   await supabase.rpc("hw_plan_mine");
 }
 
+/**
+ * Inside the Android apps (own WebView): notifications are native (Firebase), so there is no browser
+ * subscription to make. Shows what Android has allowed and opens the right settings page for anything missing.
+ */
+function NativePushCard({ compact }) {
+  const { supabase, user } = useNamaz();
+  const { L } = useL();
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState("");
+  const load = useCallback(async () => setSt(await nativeStatus()), []);
+  useEffect(() => {
+    load();
+    const again = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, [load]);
+  if (!st) return null;
+  const isHw = st.app === "hafizul_waqt";
+  const rows = [
+    [L("নোটিফিকেশন", "Notifications"), st.notifications],
+    [L("এই অ্যাকাউন্টে যুক্ত", "Linked to this account"), st.linked],
+    [L("Firebase (অ্যাপ বন্ধ থাকলেও বার্তা)", "Firebase (delivery when the app is closed)"), st.firebase],
+    [L("মাইক্রোফোন", "Microphone"), st.microphone],
+    [L("ক্যামেরা", "Camera"), st.camera],
+    ...(isHw ? [[L("সময়মতো অ্যালার্ম", "Exact alarms"), st.exactAlarm]] : []),
+    [L("লক স্ক্রিনে ফুল-স্ক্রিন কল", "Full-screen call on the lock screen"), st.fullScreen],
+    [L("ব্যাটারি সীমাবদ্ধতা বন্ধ", "Battery restriction off"), st.batteryUnrestricted],
+  ];
+  const ready = st.notifications && st.linked && st.firebase;
+  if (compact && ready) return null;
+  const relink = async () => {
+    setBusy("link");
+    const r = await ensureNativeLinked(supabase, user, { force: true });
+    setBusy("");
+    if (r.ok) toast.success(L("এই ফোন অ্যাকাউন্টে যুক্ত হয়েছে", "This phone is linked to your account"));
+    else toast.error(r.reason || "error");
+    load();
+  };
+  const call = async (m) => { try { await HwNative[m](); } catch { /* plugin missing */ } };
+  return (
+    <Card className={compact ? "border-sky-300 bg-blue-50 dark:border-sky-500/30 dark:bg-slate-800" : ""}>
+      <div className="flex flex-wrap items-start gap-4">
+        <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-xl ${ready ? "bg-blue-100 text-blue-700" : "bg-sky-100 text-sky-600"}`}>
+          {ready ? <FaBell /> : <FaBellSlash />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-semibold text-gray-900 dark:text-white">{L("এই ফোনে অ্যাপের নোটিফিকেশন", "App notifications on this phone")}</h2>
+            {ready ? <Badge tone="green"><FaCheckCircle />{L("চালু", "On")}</Badge> : <Badge tone="amber">{L("অসম্পূর্ণ", "Incomplete")}</Badge>}
+          </div>
+          <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+            {rows.map(([label, on]) => (
+              <li key={label} className="flex items-center gap-2">
+                {on ? <FaCheckCircle className="text-emerald-600" /> : <FaExclamationTriangle className="text-amber-600" />}{label}
+              </li>
+            ))}
+          </ul>
+          {!st.firebase && <p className="mt-2 text-sm text-red-600">{L("এই APK Firebase কনফিগারেশন ছাড়া তৈরি হয়েছে; অ্যাপ বন্ধ থাকলে বার্তা আসবে না।", "This APK was built without the Firebase configuration; nothing arrives while the app is closed.")}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={() => call("openSetup")}><FaBell />{L("অনুমতিগুলো দিন", "Grant permissions")}</Button>
+            <Button variant="outline" onClick={() => call("openBatterySettings")}>{L("ব্যাটারি সেটিংস", "Battery settings")}</Button>
+            {!st.linked && <Button variant="outline" onClick={relink} disabled={Boolean(busy)}><FaMobileAlt />{L("আবার যুক্ত করুন", "Link again")}</Button>}
+            <Button variant="ghost" onClick={() => call("openAppSettings")}>{L("অ্যাপ সেটিংস", "App settings")}</Button>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export default function PushCard({ compact = false }) {
+  if (isNativeApp()) return <NativePushCard compact={compact} />;
+  return <WebPushCard compact={compact} />;
+}
+
+function WebPushCard({ compact = false }) {
   const { supabase, user } = useNamaz();
   const { reload } = useWaqt();
   const { L } = useL();

@@ -15,4 +15,14 @@
     <string name="decline">কেটে দিন</string>
     <string name="incomingAudio">ইনকামিং অডিও কল</string>
     <string name="incomingVideo">ইনকামিং ভিডিও কল</string>
+    <!-- First start: permissions and special access (FirstRunSetup). -->
+    <string name="setupTitle">AL AHSAN MESSAGE ঠিকমতো চালু রাখতে</string>
+    <string name="setupRuntime">নোটিফিকেশন, মাইক্রোফোন ও ক্যামেরার অনুমতি একবার দিন। এরপর অ্যাপ বন্ধ থাকলেও নোটিফিকেশন আসবে, কলে কথা বলা ও ভিডিও দেখা যাবে। আর কখনো আটকাবে না।</string>
+    <string name="setupExact">রিমাইন্ডার ও কল যেন ঠিক সময়ে আসে, পরের স্ক্রিনে "Alarms &amp; reminders" চালু করুন।</string>
+    <string name="setupFullScreen">ফোন লক থাকলেও কল এলে পুরো স্ক্রিনে কল দেখাতে, পরের স্ক্রিনে "Full screen notifications" চালু করুন।</string>
+    <string name="setupBattery">ব্যাকগ্রাউন্ডে রিমাইন্ডার ও কল যেন বন্ধ না হয়, পরের স্ক্রিনে "Allow" দিন (ব্যাটারি অপটিমাইজেশন বন্ধ)। Xiaomi, OPPO, Vivo, Samsung-এ Autostart / Background activity-ও চালু রাখুন।</string>
+    <string name="setupAllow">অনুমতি দিন</string>
+    <string name="setupOpen">সেটিংস খুলুন</string>
+    <string name="setupSkip">এড়িয়ে যান</string>
+    <string name="setupLater">পরে</string>
 </resources>

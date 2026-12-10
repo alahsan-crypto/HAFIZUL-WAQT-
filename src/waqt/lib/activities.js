@@ -237,14 +237,14 @@ export function newActivity(prefs = {}, { date, time = "07:00", category = "stud
     questions: normalizeQuestions(QUESTION_PRESETS[category] || []),
     sound: prefs.sound ?? true, vibrate: prefs.vibrate ?? true, status: "active",
     // Every reminder also arrives as a message from HAFIZUL WAQT (09000000000); the AI call is opt-in.
-    messenger_enabled: true, voice_call: false,
+    messenger_enabled: true, voice_call: false, call_offsets: null,
   };
 }
 
 const FIELDS = ["title", "description", "category", "priority", "color", "start_date", "start_time", "duration_minutes", "timezone",
   "repeat_type", "repeat_days", "repeat_interval", "repeat_until", "advance_minutes", "repeat_every_minutes", "max_reminders",
   "channels", "ask_on_start", "ask_on_end", "followup_every_minutes", "followup_max", "questions", "sound", "vibrate", "status",
-  "messenger_enabled", "voice_call"];
+  "messenger_enabled", "voice_call", "call_offsets"];
 
 /** Only the columns the database accepts, with clean values. */
 export function toRow(a) {
@@ -265,6 +265,11 @@ export function toRow(a) {
   row.questions = normalizeQuestions(a.questions);
   row.messenger_enabled = a.messenger_enabled !== false;
   row.voice_call = a.voice_call === true;
+  // Custom AI call times for this reminder (minutes from the start, negative = before); null = the user's default.
+  row.call_offsets = Array.isArray(a.call_offsets) && a.call_offsets.length
+    ? [...new Set(a.call_offsets.map((v) => Math.round(Number(v))).filter((v) => Number.isFinite(v) && v >= -180 && v <= 180))].sort((x, y) => x - y).slice(0, 4)
+    : null;
+  if (row.call_offsets && !row.call_offsets.length) row.call_offsets = null;
   row.color = /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : null;
   return row;
 }

@@ -206,6 +206,7 @@ export default function AiCallScreen() {
     scheduled: L("কলটি এখনো আসেনি", "This call has not started yet"), answered: L("অন্য ডিভাইসে কথা চলছে", "Answered on another device"),
   };
   const shown = result || call;
+  const taskLate = Math.round((Date.now() - new Date(shown?.planned_start || Date.now()).getTime()) / 60000);
   const taskMinutes = Math.max(1, Math.round((new Date(shown?.planned_start || Date.now()).getTime() - Date.now()) / 60000));
 
   if (!user) return <div className="p-10 text-center">{L("আগে লগইন করুন।", "Please sign in first.")}</div>;
@@ -230,8 +231,8 @@ export default function AiCallScreen() {
               ? L("ভয়েস কল আসছে — আপনি আবার কল করতে বলেছিলেন", "Incoming call — the call back you asked for")
               : shown?.call_kind === "prayer"
               ? L(`ভয়েস কল আসছে — ${String(shown.minutes_before || 15).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d])} মিনিট পর নামাজের ওয়াক্ত`, `Incoming call — prayer time in ${shown.minutes_before || 15} minutes`)
-              : Number(shown?.call_stage || 0) >= 2
-                ? L(`কাজ শুরুর ${bnDigits(Number(shown.call_stage) === 2 ? 5 : 20)} মিনিট পর খোঁজ নেওয়া হচ্ছে`, `Checking in ${Number(shown.call_stage) === 2 ? 5 : 20} minutes after the task start`)
+              : taskLate > 0
+                ? L(`কাজ শুরুর ${bnDigits(taskLate)} মিনিট পর খোঁজ নেওয়া হচ্ছে`, `Checking in ${taskLate} minutes after the task start`)
                 : L(`ভয়েস কল আসছে — কাজ ${bnDigits(taskMinutes)} মিনিট পর শুরু`, `Incoming call — your task starts in ${taskMinutes} minutes`)}</p>
             <div className="mt-8 flex items-center justify-around">
               <button type="button" onClick={decline} className="flex flex-col items-center gap-2" aria-label={L("কেটে দিন", "Decline")}>

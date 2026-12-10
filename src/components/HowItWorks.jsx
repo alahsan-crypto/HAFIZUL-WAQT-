@@ -17,7 +17,7 @@ const HowItWorks = () => {
   return (
     <div
       className="bg-white my-16 rounded-3xl max-w-6xl mx-auto p-6 sm:p-9 border border-gray-100 shadow-sm"
-      data-aos="fade-up"
+      data-reveal
     >
       {/* Heading */}
       <div className="text-center mb-10">

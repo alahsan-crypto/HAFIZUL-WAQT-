@@ -14,7 +14,7 @@ const TestimonialSlider = () => {
   const items = Array.isArray(testData.items) && testData.items.length > 0 ? testData.items : DEFAULT_TESTIMONIALS.items;
 
   return (
-    <div data-aos="fade-right" className="my-16 max-w-6xl mx-auto px-4 sm:px-0">
+    <div className="my-16 max-w-6xl mx-auto px-4 sm:px-0">
       <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-center text-gray-900 mb-8">
         {testData.title || "মানুষের অভিজ্ঞতা"}
       </h2>
