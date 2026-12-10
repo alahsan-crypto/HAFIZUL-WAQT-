@@ -64,7 +64,7 @@ begin
   perform public.hw_plan(null, null, 36);
   assert (select count(*) from public.hw_voice_calls where occurrence_id = _occ) = 1, 're-planning adds no second call';
   assert (select count(*) from public.hw_voice_calls where root_call_id = _c.id and status = 'scheduled') = 3, 're-planning preserves the three intentional child stages';
-  assert (select count(*) from public.notification_jobs where kind = 'hw_call' and payload->>'occurrence_id' = _occ::text) = 1, 're-planning adds no second job';
+  assert (select count(*) from public.notification_jobs where kind = 'hw_call' and payload->>'occurrence_id' = _occ::text and status = 'pending') = 4, 're-planning preserves one pending job per stage';
   raise notice 'PASS planning: Messenger copy for every reminder, AI call only where switched on';
 end $$;
 
