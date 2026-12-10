@@ -1,6 +1,7 @@
 plugins {
     id "com.android.application"
     id "org.jetbrains.kotlin.android"
+    id "com.google.gms.google-services"
 }
 
 // Host and start page of the web portal (override with -PtwaHost=... for staging).
@@ -8,6 +9,9 @@ def twaHost = project.findProperty("twaHost") ?: "hafizul-waqt.vercel.app"
 def startPath = project.findProperty("twaStartPath") ?: "/namaz?source=android"
 // AI voice calls: the voice-call Edge Function of the same Supabase project the portal uses.
 def voiceApi = project.findProperty("hwVoiceApi") ?: "https://gjzqigkreguggzcdaxyk.supabase.co/functions/v1/voice-call"
+// Firebase public app values are supplied by CI/local Gradle properties; no secrets are committed.
+def firebaseAppId = project.findProperty("firebaseAppId") ?: System.getenv("FIREBASE_APP_ID") ?: ""
+def firebaseProjectId = project.findProperty("firebaseProjectId") ?: System.getenv("FIREBASE_PROJECT_ID") ?: ""
 // versionCode / versionName come from CI (GitHub run number / tag); local builds use 1 / 1.0.0.
 def vCode = (project.findProperty("versionCode") ?: System.getenv("APP_VERSION_CODE") ?: "1").toString().toInteger()
 def vName = (project.findProperty("versionName") ?: System.getenv("APP_VERSION_NAME") ?: "1.0.0").toString()
@@ -32,6 +36,8 @@ android {
         resValue "string", "providerAuthority", "org.alahsan.hafizulwaqt.fileprovider"
         buildConfigField "String", "HW_VOICE_API", "\"${voiceApi}\""
         buildConfigField "String", "TWA_HOST", "\"${twaHost}\""
+        buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseAppId}\""
+        buildConfigField "String", "FIREBASE_PROJECT_ID", "\"${firebaseProjectId}\""
     }
 
     signingConfigs {
@@ -70,4 +76,5 @@ dependencies {
     implementation "androidx.core:core-telecom:1.0.0"
     implementation "androidx.work:work-runtime:2.9.1"
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    implementation "com.google.firebase:firebase-messaging:24.1.0"
 }

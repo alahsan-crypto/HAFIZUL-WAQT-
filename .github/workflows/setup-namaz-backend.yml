@@ -45,6 +45,7 @@ jobs:
           VAPID_SUBJECT_IN: ${{ inputs.vapid_subject }}
           METERED_DOMAIN: ${{ secrets.METERED_DOMAIN }}
           METERED_API_KEY: ${{ secrets.METERED_API_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON_IN: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
         run: |
           set -euo pipefail
           curl -sS --fail-with-body "$API/secrets" -H "Authorization: Bearer $TOKEN" | jq -r '.[].name' > /tmp/have.txt
@@ -62,6 +63,7 @@ jobs:
           # Optional free TURN relay (Metered Open Relay) for calls: copied from GitHub secrets when present.
           if [ -n "${METERED_DOMAIN:-}" ]; then add METERED_DOMAIN "$METERED_DOMAIN"; fi
           if [ -n "${METERED_API_KEY:-}" ]; then echo "::add-mask::$METERED_API_KEY"; add METERED_API_KEY "$METERED_API_KEY"; fi
+          if [ -n "${FCM_SERVICE_ACCOUNT_JSON_IN:-}" ]; then echo "::add-mask::$FCM_SERVICE_ACCOUNT_JSON_IN"; add FCM_SERVICE_ACCOUNT_JSON "$FCM_SERVICE_ACCOUNT_JSON_IN"; fi
           if ! has VAPID_PRIVATE_KEY; then
             npx --yes web-push generate-vapid-keys --json > /tmp/vapid.json
             PRIV=$(jq -r .privateKey /tmp/vapid.json); PUB=$(jq -r .publicKey /tmp/vapid.json)
