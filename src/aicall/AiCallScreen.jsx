@@ -119,7 +119,8 @@ export default function AiCallScreen() {
     started.current = true;
     setPhase("connecting");
     ring.current = startRingtone({ outgoing: true });
-    const r = await voiceCall(supabase, "assistant_start", {});
+    // ?admin=1 (Intelligence Center): the server checks the admin role and adds the Central Engine tools.
+    const r = await voiceCall(supabase, "assistant_start", params.get("admin") === "1" ? { admin: true } : {});
     if (!r.ok) { stopRing(); setError(r.error || L("কল করা যায়নি", "Could not call")); setPhase("error"); return; }
     if (cancelled.current) { await voiceCall(supabase, "finish", { call_id: r.call.id, reason: "user cancelled", transcript: [] }); return; }
     idRef.current = r.call.id;
@@ -150,7 +151,7 @@ export default function AiCallScreen() {
       await voiceCall(supabase, "fail", { call_id: r.call.id, error: msg });
       setError(msg); setPhase("error");
     }
-  }, [supabase, L, makeLive]);
+  }, [supabase, L, makeLive, params]);
 
   const decline = useCallback(async () => {
     stopRing();

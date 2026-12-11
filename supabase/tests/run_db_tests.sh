@@ -44,4 +44,5 @@ for mode in default strict; do
   run_suite "$mode" supabase/tests/assistant_test.sql
   run_suite "$mode" supabase/tests/task_call_catchup_test.sql
   run_suite "$mode" supabase/tests/ops_monitoring_test.sql
+  run_suite "$mode" supabase/tests/central_engine_test.sql
 done

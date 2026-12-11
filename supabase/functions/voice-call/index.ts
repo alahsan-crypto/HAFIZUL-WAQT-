@@ -21,7 +21,8 @@
 //                         this call's own user (hw_assistant_tool) and returns the honest result
 // The Gemini API key never leaves the server.
 import { adminClient, corsHeaders } from "../_shared/server.ts";
-import { ASSISTANT_TOOL_NAMES, DEFAULT_LIVE_MODEL, DEFAULT_VOICE, FALLBACK_LIVE_MODEL, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, reconnectTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
+import { adminBrief, bridgeLog, runAdminTool } from "../_shared/centralBrain.ts";
+import { ADMIN_TOOL_NAMES, ASSISTANT_TOOL_NAMES, DEFAULT_LIVE_MODEL, DEFAULT_VOICE, FALLBACK_LIVE_MODEL, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, reconnectTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
 
 const cors = { ...corsHeaders, "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"] || "authorization, x-client-info, apikey, content-type"}, x-hw-device, x-hw-device-secret` };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -158,8 +159,22 @@ Deno.serve(async (req) => {
     const { data } = await db.from("hw_voice_calls").select("*").eq("id", String(id)).maybeSingle();
     return data && data.user_id === who!.userId ? data : null;
   };
+  /** Admin voice mode: only a signed-in web session whose user the database says is an admin.
+   *  Checked on the server for every start, reconnect and tool call — never from the voice. */
+  const verifiedAdmin = async () => {
+    if (who!.device !== "web") return false;
+    const { data } = await db.rpc("is_admin", { _user_id: who!.userId });
+    return data === true;
+  };
+  const isAdminCall = async (c: any) => c?.call_kind === "assistant" && c?.assistant_state?.admin === true && await verifiedAdmin();
+  const withAdmin = async (task: any, lang?: string) => ({ ...task, admin: true, admin_brief: await adminBrief(db, lang === "en" ? "en" : "bn") });
+
   /** Build the same trusted context for prewarming, answer and reconnect. */
   const taskOf = async (c: any) => {
+    if (await isAdminCall(c)) {
+      const { data: t } = await db.rpc("hw_assistant_task_for", { _call: c.id });
+      return withAdmin(t || { title: c.title, language: c.language, kind: "assistant", origin: "direct", purpose: c.purpose }, c.language);
+    }
     const { data: prof } = await db.from("profiles").select("full_name").eq("id", c.user_id).maybeSingle();
     const base = { title: c.title, planned_start: c.planned_start, timezone: c.timezone, clock: clockOf(c), language: c.language, user_name: prof?.full_name ?? null };
     if (c.call_kind === "assistant") {
@@ -324,19 +339,42 @@ Deno.serve(async (req) => {
       return reply(data);
     }
     case "assistant_start": {
+      const adminMode = b.admin === true;
+      if (adminMode && !(await verifiedAdmin())) return reply({ ok: false, error: "admin sign-in required" }, 403);
       const { data: st, error } = await db.rpc("hw_voice_assistant_start", { _user: who.userId, _device: who.device });
       if (error) return reply({ ok: false, error: error.message }, 500);
       if (!st?.ok) return reply({ ok: false, error: st?.reason || "could not start the call" }, 429);
       const cap = capFor(st.call?.call_kind || "assistant");
-      const minted = await mintSession(st.task, !!b.fallback, cap);
+      let task = st.task;
+      if (adminMode) {
+        // Merge (never overwrite) the call's assistant state, so the reconnect path rebuilds admin mode.
+        const { data: row } = await db.from("hw_voice_calls").select("assistant_state").eq("id", st.call.id).maybeSingle();
+        await db.from("hw_voice_calls").update({ assistant_state: { ...(row?.assistant_state || {}), admin: true } }).eq("id", st.call.id);
+        task = await withAdmin(st.task, st.task?.language);
+      }
+      const t0 = performance.now();
+      const minted = await mintSession(task, !!b.fallback, cap);
+      const ms = performance.now() - t0;
+      await db.rpc("ce_record_traces", { _rows: [{ source: "voice_call", target: "gemini_live", operation: adminMode ? "admin_session" : "assistant_session",
+        status: minted.ok ? (ms > 4000 ? "slow" : "ok") : "failed", duration_ms: Math.round(ms * 10) / 10, error: minted.ok ? null : minted.detail.slice(0, 300) }] }).then(() => {}, () => {});
+      await db.rpc("ce_agent_seen", { _id: "gemini_live", _ok: minted.ok, _error: minted.ok ? null : minted.detail.slice(0, 300), _details: { last_session_ms: Math.round(ms) }, _model: minted.ok ? String((minted.session as any).model || "") : null }).then(() => {}, () => {});
       if (!minted.ok) {
         await db.rpc("hw_voice_fail", { _call: st.call.id, _user: who.userId, _error: minted.detail });
         return reply({ ok: false, error: minted.error }, minted.status);
       }
-      return reply({ ok: true, call: st.call, caller: OFFICIAL_CALLER, max_seconds: cap, session: minted.session });
+      if (adminMode) await bridgeLog(db, { source: "admin", destination: "gemini_live", kind: "report", topic: "admin_voice_session", status: "delivered", latency: ms, actor: who.userId, call: st.call.id });
+      return reply({ ok: true, call: st.call, caller: OFFICIAL_CALLER, max_seconds: cap, admin: adminMode, session: minted.session });
     }
     case "tool": {
       const name = String(b.name || "");
+      if (ADMIN_TOOL_NAMES.includes(name)) {
+        const c = await callOf(b.call_id);
+        if (!c) return reply({ ok: false, error: "not found" }, 404);
+        if (!(await isAdminCall(c))) return reply({ result: { ok: false, error: "admin access is not verified for this call" } }, 403);
+        const args = b.args && typeof b.args === "object" && !Array.isArray(b.args) ? b.args : {};
+        if (JSON.stringify(args).length > 4000) return reply({ ok: false, error: "too long" }, 400);
+        return reply({ result: await runAdminTool(db, { name, args, actor: who.userId, callId: c.id, lang: c.language }) });
+      }
       if (!ASSISTANT_TOOL_NAMES.includes(name)) return reply({ ok: false, error: "unknown action" }, 400);
       const args = b.args && typeof b.args === "object" && !Array.isArray(b.args) ? b.args : {};
       if (JSON.stringify(args).length > 4000) return reply({ ok: false, error: "too long" }, 400);
