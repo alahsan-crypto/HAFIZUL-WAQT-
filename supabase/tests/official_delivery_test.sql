@@ -1,7 +1,6 @@
--- Official HAFIZUL WAQT account delivery (20261215000100): every engine message is saved as a
--- Messenger message from the system account, once per event, with a deep link for the push;
--- notification answers land in the same chat as the user's reply; nobody can post as the system;
--- per-category sound switches.
+-- Official HAFIZUL WAQT account (20261215000100, changed by 20261223000100): engine messages are
+-- saved once in the Notification Center and never copied into the official chat; nobody can post
+-- as the system; per-category sound switches.
 -- Run after supabase_stub.sql + all migrations (see run_db_tests.sh).
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
@@ -17,40 +16,44 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000f2', 'od-b@example.com', '{"full_name":"Official Beta"}')
 on conflict do nothing;
 
--- ---------- prayer reminder recorded by the engine -> one official chat message ----------
+-- ---------- prayer reminder: one Notification Center row, no copy in the official chat (20261223000100) ----------
 do $$
-declare _u uuid := '00000000-0000-0000-0000-0000000000f1'; _n uuid; _n2 uuid; _cid uuid; _mid uuid; r record;
+declare _u uuid := '00000000-0000-0000-0000-0000000000f1'; _n uuid; _n2 uuid; _cid uuid;
 begin
   _n := public.inbox_record(_u, _u || ':prayer:2026-12-15:fajr:10', 'prayer_reminder', 'ফজরের নামাজ', '১০ মিনিট পরে ফজরের আজান', '/namaz', null, null,
                             '{"prayer":"fajr"}'::jsonb, '[{"label":"নামাজ পড়েছি","url":"/namaz/tracker"}]'::jsonb);
-  -- Same event again (push delivered, then in-app): still one message.
   _n2 := public.inbox_record(_u, _u || ':prayer:2026-12-15:fajr:10', 'prayer_reminder', 'ফজরের নামাজ', '১০ মিনিট পরে ফজরের আজান', '/namaz', 'push', null, '{}'::jsonb, '[]'::jsonb);
   assert _n = _n2, 'same inbox row';
-  assert (select count(*) from public.chat_system_outbox where user_id = _u) = 1, 'one outbox row';
-  assert (select status from public.chat_system_outbox where user_id = _u) = 'delivered', 'delivered at once';
-  select conversation_id, message_id into _cid, _mid from public.chat_system_link(_n);
-  assert _cid is not null and _mid is not null, 'deep link';
-  assert (select kind from public.chat_conversations where id = _cid) = 'system', 'official conversation';
-  assert (select system_user_id from public.chat_conversations where id = _cid) = _u, 'owned by the user';
-  select * into r from public.chat_messages where id = _mid;
-  assert r.sender_kind = 'system' and r.sender_id is null, 'sent by the system account';
-  assert r.body like 'ফজরের নামাজ%', 'title + body';
-  assert jsonb_array_length(r.meta->'actions') = 1, 'buttons kept';
-  assert (select count(*) from public.chat_messages where conversation_id = _cid and sender_kind = 'system') = 1, 'no duplicate message';
+  assert (select count(*) from public.in_app_notifications where user_id = _u) = 1, 'one notification';
+  assert jsonb_array_length((select actions from public.in_app_notifications where id = _n)) = 1, 'buttons kept';
+  assert (select count(*) from public.chat_system_outbox where user_id = _u) = 0, 'not queued for chat';
+  assert not exists (select 1 from public.chat_system_link(_n)), 'no chat deep link (push opens the notification link)';
+  _cid := public.chat_system_conversation(_u);          -- the official chat still exists for support messages
+  assert (select count(*) from public.chat_messages where conversation_id = _cid and notify_key like 'outbox:%') = 0, 'no chat copy';
   perform set_config('test.cid', _cid::text, false);
-  raise notice 'PASS engine message saved once in the official chat';
+  raise notice 'PASS engine message saved once (Notification Center only)';
 end $$;
 
--- ---------- notification answer -> user's reply in the same chat, once ----------
+-- ---------- notification answer stays in attendance/routine, no chat copy ----------
+do $$ begin
+  assert public.chat_system_record_answer('00000000-0000-0000-0000-0000000000f1', '✅ সম্পন্ন হয়েছে', 'hw:occ-1:done', '{"action":"done"}'::jsonb) is null, 'no chat copy';
+  assert not exists (select 1 from public.chat_messages where notify_key like 'answer:%'), 'nothing saved in chat';
+  raise notice 'PASS notification answer not copied to chat';
+end $$;
+
+-- ---------- existing copies are hidden by the migration (re-run on purpose) ----------
 do $$
-declare _u uuid := '00000000-0000-0000-0000-0000000000f1'; _a uuid; _b uuid;
+declare _u uuid := '00000000-0000-0000-0000-0000000000f2'; _cid uuid; _m uuid;
 begin
-  _a := public.chat_system_record_answer(_u, '✅ সম্পন্ন হয়েছে', 'hw:occ-1:done', '{"action":"done"}'::jsonb);
-  _b := public.chat_system_record_answer(_u, '✅ সম্পন্ন হয়েছে', 'hw:occ-1:done', '{"action":"done"}'::jsonb);
-  assert _a is not null and _b is null, 'answer saved once';
-  assert (select sender_id from public.chat_messages where id = _a) = _u, 'sent as the user';
-  assert (select conversation_id from public.chat_messages where id = _a) = current_setting('test.cid')::uuid, 'same official chat';
-  raise notice 'PASS notification answer saved in the official chat';
+  _cid := public.chat_system_conversation(_u);
+  insert into public.chat_messages (conversation_id, sender_id, sender_kind, kind, body, notify_key)
+  values (_cid, null, 'system', 'system', 'old copy', 'outbox:inbox:' || _u || ':legacy') returning id into _m;
+  insert into public.chat_hidden_messages (user_id, message_id)
+  select c.system_user_id, m.id from public.chat_messages m join public.chat_conversations c on c.id = m.conversation_id
+   where c.kind = 'system' and m.notify_key like 'outbox:inbox:%' on conflict do nothing;
+  assert exists (select 1 from public.chat_hidden_messages where user_id = _u and message_id = _m), 'old copy hidden';
+  assert exists (select 1 from public.chat_messages where id = _m), 'not deleted';
+  raise notice 'PASS old copies hidden, not deleted';
 end $$;
 
 -- ---------- privacy and protection ----------

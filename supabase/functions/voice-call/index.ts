@@ -21,7 +21,7 @@
 //                         this call's own user (hw_assistant_tool) and returns the honest result
 // The Gemini API key never leaves the server.
 import { adminClient, corsHeaders } from "../_shared/server.ts";
-import { adminBrief, bridgeLog, runAdminTool } from "../_shared/centralBrain.ts";
+import { adminBrief, bridgeLog, DEFAULT_BRAIN_MODEL, runAdminTool } from "../_shared/centralBrain.ts";
 import { ADMIN_TOOL_NAMES, ASSISTANT_TOOL_NAMES, DEFAULT_LIVE_MODEL, DEFAULT_VOICE, FALLBACK_LIVE_MODEL, LIVE_WS_URL, MAX_CALL_SECONDS, OFFICIAL_CALLER, normalizeOutcome, normalizeTranscript, openingTurn, reconnectTurn, summaryPrompt, voiceSetup } from "../_shared/voiceCore.js";
 
 const cors = { ...corsHeaders, "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"] || "authorization, x-client-info, apikey, content-type"}, x-hw-device, x-hw-device-secret` };
@@ -316,7 +316,7 @@ Deno.serve(async (req) => {
       const key = Deno.env.get("GEMINI_API_KEY") || "";
       if (!summary && transcript.some((t) => t.role === "user") && key) {
         try {
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${Deno.env.get("GEMINI_SUMMARY_MODEL") || "gemini-2.5-flash"}:generateContent`, {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${Deno.env.get("GEMINI_SUMMARY_MODEL") || Deno.env.get("GEMINI_BRAIN_MODEL") || DEFAULT_BRAIN_MODEL}:generateContent`, {
             method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ text: summaryPrompt({ title: c.title, language: c.language, kind: c.call_kind }, transcript) }] }],

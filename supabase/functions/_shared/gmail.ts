@@ -42,7 +42,11 @@ async function accessToken(): Promise<string> {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.access_token) {
-    throw new Error(`Gmail token refresh failed: ${body.error_description || body.error || res.status}`);
+    // Keep Google's error code (e.g. invalid_grant = refresh token revoked/expired) — never the token.
+    const code = String(body.error || "").replace(/[^a-z_]/gi, "").slice(0, 40);
+    const desc = String(body.error_description || "").replace(/[A-Za-z0-9_\-.\/]{30,}/g, "[redacted]").slice(0, 160);
+    const hint = code === "invalid_grant" ? " (refresh token expired or revoked — reconnect Gmail)" : "";
+    throw new Error(`Gmail token refresh failed: HTTP ${res.status}${code ? " " + code : ""}${desc ? ": " + desc : ""}${hint}`);
   }
   cachedToken = { value: body.access_token, expiresAt: Date.now() + (Number(body.expires_in) || 3600) * 1000 };
   return cachedToken.value;

@@ -128,9 +128,9 @@ begin
   assert not (r->>'ok')::boolean, 'other user cannot answer';
   r := public.hw_voice_answer(_cb, '00000000-0000-0000-0000-0000000000e1', 'web');
   assert (r->>'ok')::boolean and r->'task'->>'origin' = 'callback' and r->'task'->>'purpose' = 'পড়া শুরু হলো কিনা', 'answered: ' || r::text;
-  assert exists (select 1 from public.chat_messages m join public.chat_conversations c on c.id = m.conversation_id
-                  where c.kind = 'system' and c.system_user_id = '00000000-0000-0000-0000-0000000000e1' and m.notify_key = 'aicall:' || _cb || ':ring'),
-    'ring notice in the official chat';
+  assert exists (select 1 from public.in_app_notifications
+                  where user_id = '00000000-0000-0000-0000-0000000000e1' and mirror_key = 'aicall:' || _cb || ':ring'),
+    'ring notice in the Notification Center';
 
   -- admin request goes to the support inbox
   r := public.hw_assistant_tool(_cb, '00000000-0000-0000-0000-0000000000e1', 'send_admin_request', '{"message":"আমার নামাজের সময় ভুল দেখাচ্ছে"}');
