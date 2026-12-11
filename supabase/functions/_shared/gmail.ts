@@ -16,6 +16,18 @@ export function gmailConfigured(): boolean {
   return REQUIRED.every((name) => Boolean(Deno.env.get(name)));
 }
 
+/** Health probe for the Central Engine: a fresh Gmail OAuth refresh, timed. The token is never returned. */
+export async function probeGmail(): Promise<{ ok: boolean; ms: number; error?: string }> {
+  const t0 = performance.now();
+  try {
+    cachedToken = null;
+    await accessToken();
+    return { ok: true, ms: performance.now() - t0 };
+  } catch (e) {
+    return { ok: false, ms: performance.now() - t0, error: String((e as Error)?.message || e).slice(0, 200) };
+  }
+}
+
 async function accessToken(): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
   const res = await fetch(TOKEN_URL, {

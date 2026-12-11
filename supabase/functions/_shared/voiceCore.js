@@ -146,8 +146,8 @@ export function voiceSetup(task = {}, { model = DEFAULT_LIVE_MODEL, voice = DEFA
       responseModalities: ["AUDIO"],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || DEFAULT_VOICE } } },
     },
-    systemInstruction: { parts: [{ text: task.kind === "assistant" ? assistantInstruction(task) : voiceInstruction(task) }] },
-    tools: [{ functionDeclarations: task.kind === "assistant" ? [FINISH_TOOL, ...ASSISTANT_TOOLS] : [FINISH_TOOL] }],
+    systemInstruction: { parts: [{ text: task.kind === "assistant" ? (task.admin ? adminInstruction(task) : assistantInstruction(task)) : voiceInstruction(task) }] },
+    tools: [{ functionDeclarations: task.kind === "assistant" ? [FINISH_TOOL, ...ASSISTANT_TOOLS, ...(task.admin ? ADMIN_TOOLS : [])] : [FINISH_TOOL] }],
     // Listening: barge-in on (the AI stops when the user talks), and the user's turn ends only
     // after a natural pause, so the AI doesn't cut the user off mid-sentence.
     realtimeInputConfig: {
@@ -164,6 +164,11 @@ export function voiceSetup(task = {}, { model = DEFAULT_LIVE_MODEL, voice = DEFA
 
 /** The first turn that makes the AI speak first when the call connects. */
 export function openingTurn(task = {}) {
+  if (task.kind === "assistant" && task.admin) {
+    return task.language === "en"
+      ? `[The admin is on the line. Greet them now with "${ADMIN_GREETING_EN}"]`
+      : `[অ্যাডমিন লাইনে আছেন। এখনই "${ADMIN_GREETING_BN}" বলে শুরু করুন।]`;
+  }
   if (task.kind === "assistant") {
     if (task.origin === "callback") {
       return task.language === "en"
@@ -342,5 +347,61 @@ export function assistantInstruction(task = {}) {
     `LISTENING: say one or two short sentences, then stop and listen. If the user talks while you speak, stop and listen. If you did not understand, ask again politely in simpler words.`,
     `Never introduce yourself as an AI or a robot. If asked, answer honestly: "আমি হাফিজুল ওয়াক্তের স্বয়ংক্রিয় সহকারী" (HAFIZUL WAQT's automatic assistant). Never claim to be a human. Never ask for passwords, codes or money.`,
     `THE USER DECIDES WHEN THE CALL ENDS. After helping, ask if there is anything else. When the user clearly wants to end ("আর কিছু না", "রাখি", "আল্লাহ হাফেজ", "bye"): say a short goodbye ("আল্লাহ হাফেজ") and call finish_call with end_call = true and a one-sentence summary of what you did.`,
+  ].filter(Boolean).join("\n");
+}
+
+// ---------------------------------------------------------------- admin voice (Central Engine bridge)
+// Added to the assistant only on calls a signed-in admin started from the admin panel. The server
+// re-checks the admin role on every one of these tool calls; the AI never decides who is an admin.
+const S2 = (description) => ({ type: "STRING", description });
+export const ADMIN_TOOLS = [
+  {
+    name: "brain_status",
+    description: "Ask the HAFIZUL WAQT Central Intelligence Engine for live, measured system facts. Use it for every admin question about the system before answering.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        topic: { type: "STRING", description: "overview | engines | failures | pending_reminders | notifications_today | gmail | slow_links | bridge | incidents | voice_calls | routine | policy",
+          enum: ["overview", "engines", "failures", "pending_reminders", "notifications_today", "gmail", "slow_links", "bridge", "incidents", "voice_calls", "routine", "policy"] },
+        question: S2("The admin's question in their words"),
+      },
+      required: ["topic"],
+    },
+  },
+  {
+    name: "report_to_brain",
+    description: "Send a problem or observation the admin told you to the Central Engine (it is logged and shown in the Intelligence Center).",
+    parameters: { type: "OBJECT", properties: { summary: S2("What happened, short"), severity: { type: "STRING", enum: ["info", "warning", "critical"] } }, required: ["summary"] },
+  },
+  {
+    name: "propose_admin_action",
+    description: "Propose a system action. It does NOT run: the admin must approve it in the Intelligence Center.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        action: { type: "STRING", enum: ["requeue_dead_letters", "release_stale_jobs", "resolve_incident", "run_health_check", "pause_notifications", "resume_notifications"] },
+        reason: S2("Why, short"),
+        rule: S2("Incident rule key (only for resolve_incident)"),
+        channel: S2("push | email | in_app (optional, for requeue_dead_letters)"),
+      },
+      required: ["action", "reason"],
+    },
+  },
+];
+export const ADMIN_TOOL_NAMES = ADMIN_TOOLS.map((t) => t.name);
+export const ADMIN_GREETING_BN = "আসসালামু আলাইকুম। হাফিজুল ওয়াক্ত কেন্দ্রীয় ইঞ্জিন থেকে বলছি। সিস্টেমের কোন বিষয়টি জানতে চান?";
+export const ADMIN_GREETING_EN = "Assalamu Alaikum. HAFIZUL WAQT Central Engine here. What would you like to know about the system?";
+
+/** System instruction for an admin call: the support assistant plus the Central Engine bridge. */
+export function adminInstruction(task = {}) {
+  const lang = task.language === "en" ? "en" : "bn";
+  return [
+    assistantInstruction({ ...task, origin: "direct" }).replace(/Your first words must be exactly: "[^"]*"/, `Your first words must be exactly: "${lang === "en" ? ADMIN_GREETING_EN : ADMIN_GREETING_BN}"`),
+    ``,
+    `ADMIN MODE: the server verified that the caller is a signed-in HAFIZUL WAQT admin. You are also the voice of the Central Intelligence Engine.`,
+    `For EVERY question about the system (engines, notifications, Gmail, reminders, calls, failures, slow links, incidents) call brain_status first and answer only from what it returns. Say numbers simply. If a value is missing or "NOT AVAILABLE", say so; never guess.`,
+    `If the admin reports a problem, call report_to_brain. If an action would help (requeue failed messages, release stuck jobs, resolve an incident, run a health check, pause/resume notifications), call propose_admin_action and tell the admin it is waiting for their approval in the Intelligence Center — never say it is done.`,
+    `Never read out keys, tokens, emails or phone numbers. Users are only known by a short user_ref.`,
+    task.admin_brief ? `CURRENT BRIEF FROM THE CENTRAL ENGINE (may be a minute old; call brain_status for fresh numbers):\n${clean(task.admin_brief, 2500)}` : "",
   ].filter(Boolean).join("\n");
 }

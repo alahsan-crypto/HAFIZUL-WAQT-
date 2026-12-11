@@ -24,6 +24,19 @@ async function accessToken(account: any) {
 
 export function firebaseConfigured() { return Boolean(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")); }
 
+/** Health probe for the Central Engine: a fresh FCM OAuth token request, timed. The token is never returned. */
+export async function probeFcm(): Promise<{ ok: boolean; ms: number; error?: string }> {
+  const t0 = performance.now();
+  try {
+    const account = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON") || "{}");
+    cached = null;
+    await accessToken(account);
+    return { ok: true, ms: performance.now() - t0 };
+  } catch (e) {
+    return { ok: false, ms: performance.now() - t0, error: String((e as Error)?.message || e).slice(0, 200) };
+  }
+}
+
 export async function sendFcm(tokens: string[], data: Record<string, string>, ttlSeconds = 1800) {
   if (!tokens.length || !firebaseConfigured()) return { sent: 0, failed: 0, configured: false, invalid: [] as string[] };
   const account = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON")!);

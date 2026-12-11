@@ -49,3 +49,8 @@ verify_jwt = false
 # (the function verifies the admin JWT itself, so the gateway JWT check is off).
 [functions.ops-health]
 verify_jwt = false
+
+# Central Intelligence Engine: every minute from pg_cron (x-cron-secret) and admin questions
+# (the function verifies the admin JWT itself, so the gateway JWT check is off).
+[functions.central-engine]
+verify_jwt = false

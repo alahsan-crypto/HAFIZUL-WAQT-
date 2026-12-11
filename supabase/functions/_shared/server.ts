@@ -53,12 +53,23 @@ export async function enqueue(db: SupabaseClient, rows: any[]) {
   // Same columns on every row (see normalizeJobRows): one row without
   // max_attempts must not turn the column NULL for the whole batch.
   const all = normalizeJobRows(rows);
-  for (let i = 0; i < all.length; i += 500) {
-    const chunk = all.slice(i, i + 500);
-    const { data, error } = await db.from("notification_jobs")
-      .upsert(chunk, { onConflict: "idempotency_key", ignoreDuplicates: true }).select("id");
-    if (error) throw error;
-    inserted += data?.length || 0;
+  if (!all.length) return 0;
+  const t0 = performance.now();
+  let failure: string | null = null;
+  try {
+    for (let i = 0; i < all.length; i += 500) {
+      const chunk = all.slice(i, i + 500);
+      const { data, error } = await db.from("notification_jobs")
+        .upsert(chunk, { onConflict: "idempotency_key", ignoreDuplicates: true }).select("id");
+      if (error) { failure = error.message; throw error; }
+      inserted += data?.length || 0;
+    }
+    return inserted;
+  } finally {
+    // Central Engine live network: scheduler -> queue link, measured (never blocks or fails the enqueue).
+    const ms = Math.round((performance.now() - t0) * 10) / 10;
+    db.rpc("ce_record_traces", { _rows: [{ source: "scheduler", target: "notification_queue", operation: "enqueue",
+      status: failure ? "failed" : ms > 3000 ? "slow" : "ok", duration_ms: ms, error: failure ? failure.slice(0, 300) : null,
+      details: { rows: all.length, inserted } }] }).then(() => {}, () => {});
   }
-  return inserted;
 }

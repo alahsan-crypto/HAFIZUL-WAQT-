@@ -14,6 +14,8 @@ import { makeReceipt } from "./receipt.js";
 import { HW_ACTIONS, HW_BRAND, HW_KINDS, hwPushOptions, hwSkipReason, makeActivityToken, renderAiCall, renderWaqtMessage, summarizeDay, taskCallBody, taskCallOffset } from "./waqtCore.js";
 import { isChatJob, nativeTargets, webTargets } from "./deviceRouting.js";
 import { firebaseConfigured, sendFcm } from "./firebase.ts";
+import { applyRetryPolicy, deliveryTarget, makeTrace } from "./centralCore.js";
+import { recordTraces } from "./centralBrain.ts";
 
 type Job = Record<string, any>;
 
@@ -69,12 +71,34 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
   const { data: siteRow } = await db.from("site_settings").select("value").eq("key", "settings").maybeSingle();
   const brand = emailBrand({ site: (siteRow as any)?.value || {}, platform: settings.branding || {}, siteUrl });
 
+  // Central Engine: every claim and every provider call is timed (ce_traces) for the live network.
+  const ceTraces: any[] = [];
+  const claimT0 = performance.now();
   const { data: claimed, error } = sender
     ? await db.rpc("chat_claim_push_jobs", { _sender: sender })
     : await db.rpc("claim_notification_jobs_window", { _batch: batch, _ahead_seconds: ahead, _shard: shard, _shards: shards });
-  if (error) throw error;
-  const jobs: Job[] = claimed || [];
-  if (!jobs.length) return { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 };
+  ceTraces.push(makeTrace("notification_queue", "database", sender ? "claim_chat" : "claim", performance.now() - claimT0, !error,
+    { error: error?.message, slowMs: 2000, details: { claimed: (claimed || []).length, shard } }));
+  if (error) { await recordTraces(db, ceTraces); throw error; }
+  let jobs: Job[] = claimed || [];
+  if (!jobs.length) { await recordTraces(db, ceTraces); return { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 }; }
+
+  // Admin delivery policy (per-user day/week/month limits, quiet hours, attempts). The gate updates
+  // the jobs it holds back; if it cannot run (e.g. before the migration), delivery continues as before.
+  let cePolicy: any = null;
+  try {
+    const [{ data: held, error: gateErr }, { data: pol }] = await Promise.all([
+      db.rpc("ce_policy_gate", { _ids: jobs.map((j) => j.id) }),
+      db.rpc("ce_policy"),
+    ]);
+    cePolicy = pol || null;
+    if (gateErr) console.warn("ce_policy_gate", gateErr.message);
+    else if (held?.length) {
+      const heldIds = new Set((held as any[]).map((h) => h.id));
+      jobs = jobs.filter((j) => !heldIds.has(j.id));
+    }
+  } catch (e) { console.warn("delivery policy unavailable", String((e as Error)?.message || e)); }
+  if (!jobs.length) { await recordTraces(db, ceTraces); return { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0, held: claimed.length }; }
 
   const [{ data: templates }, { data: emailTemplates }] = await Promise.all([
     db.from("notification_templates").select("*"), db.from("email_templates").select("*"),
@@ -684,6 +708,23 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     };
   }
 
+  // Time each provider call (outermost wrapper, so it measures the whole send for that job).
+  const sendTimes = new Map<string, { ms: number; provider: string | null; ok: boolean; error: string | null }>();
+  for (const ch of Object.keys(send)) {
+    const inner = send[ch];
+    send[ch] = async (job: Job, msg: any, ctx: any) => {
+      const t0 = performance.now();
+      try {
+        const r = await inner(job, msg, ctx);
+        sendTimes.set(job.id, { ms: performance.now() - t0, provider: r?.provider || null, ok: Boolean(r?.ok), error: r?.ok ? null : (r?.error || null) });
+        return r;
+      } catch (e) {
+        sendTimes.set(job.id, { ms: performance.now() - t0, provider: null, ok: false, error: String((e as Error)?.message || e) });
+        throw e;
+      }
+    };
+  }
+
   const counts: Record<string, number> = { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 };
   await pool(jobs, concurrency, async (job: Job) => {
     // Claimed a few seconds early: wait for the exact second it is planned for.
@@ -707,7 +748,15 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         chatReason: chatReason(job),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
+    outcome.update = applyRetryPolicy(job, outcome.update, cePolicy);
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);
+    const st = sendTimes.get(job.id);
+    if (st) {
+      const startedAt = Date.now() - st.ms;
+      const queued = Math.max(0, startedAt - new Date(job.scheduled_at).getTime());
+      ceTraces.push(makeTrace("notification_queue", deliveryTarget(job, st.provider), `${job.channel}:${job.kind}`.slice(0, 60), st.ms, st.ok,
+        { error: st.error, processing: st.ms, queue: queued, slowMs: 5000, details: { provider: st.provider, attempt: job.attempts, result: outcome.update.status } }));
+    }
     if (outcome.update.status === "sent" && dedupeKey(job)) sentKeys.add(dedupeKey(job));
     if (outcome.logs.length) {
       await db.from("notification_logs").insert(outcome.logs.map((l: any) => ({
@@ -717,5 +766,6 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     counts.processed++; counts[outcome.update.status] = (counts[outcome.update.status] || 0) + 1;
   });
   if (counts.failed > 0) await healthLog(db, "dispatcher", "warning", `${counts.failed} job(s) failed permanently`, counts);
+  await recordTraces(db, ceTraces);
   return counts;
 }
