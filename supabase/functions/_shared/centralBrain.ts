@@ -5,7 +5,17 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import { brainPrompt, factsForTopic, factsSummary, guessTopic, makeTrace, pickKnowledge, PROPOSABLE_ACTIONS, scrub, BRAIN_TOPICS } from "./centralCore.js";
 
-export const brainModel = () => Deno.env.get("GEMINI_BRAIN_MODEL") || "gemini-2.5-flash";
+// gemini-2.5-flash was retired for this key (live 404, 11 Dec 2026); Google's error named this one.
+export const DEFAULT_BRAIN_MODEL = "gemini-3.5-flash-lite";
+let modelOverride: string | null = null;
+export const brainModel = () => modelOverride || Deno.env.get("GEMINI_BRAIN_MODEL") || DEFAULT_BRAIN_MODEL;
+
+/** When Google answers 404 "model no longer available ... use models/X", returns X. */
+export function suggestedModel(status: number, body: string): string | null {
+  if (status !== 404) return null;
+  const m = /use\s+(?:models\/)?(gemini-[a-z0-9.\-]+)/i.exec(body || "");
+  return m ? m[1].replace(/[.\-]+$/, "") : null;
+}
 
 export async function recordTraces(db: SupabaseClient, rows: any[]) {
   if (!rows.length) return;
@@ -56,7 +66,14 @@ export async function geminiText(prompt: string, traces: any[], source = "centra
     });
     const ms = performance.now() - t0;
     if (!r.ok) {
-      const detail = (await r.text().catch(() => "")).slice(0, 200);
+      const raw = await r.text().catch(() => "");
+      const next = suggestedModel(r.status, raw);
+      if (next && next !== brainModel() && !modelOverride) {
+        traces.push(makeTrace(source, "gemini_api", "generate", ms, false, { error: `HTTP 404 model retired: ${brainModel()} -> ${next}`, slowMs: 8000 }));
+        modelOverride = next;           // one retry with the model Google named, for this instance
+        return geminiText(prompt, traces, source);
+      }
+      const detail = raw.slice(0, 200);
       traces.push(makeTrace(source, "gemini_api", "generate", ms, false, { error: `HTTP ${r.status} ${detail}`, slowMs: 8000 }));
       return { ok: false as const, error: `Gemini HTTP ${r.status}` };
     }

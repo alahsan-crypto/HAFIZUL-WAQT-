@@ -126,65 +126,33 @@ reset role;
 
 select pg_temp.as_user(null);   -- server context (cron / Edge Functions)
 reset role;
--- ---------- engine delivery (the engine records each message in the bell inbox) ----------
+-- ---------- engine delivery: one canonical record (Notification Center), never a chat copy ----------
 do $$
-declare _n int; _id uuid;
+declare _n int;
 begin
-  -- Five prayers and a routine reminder for A, one prayer for B.
   perform public.inbox_record('00000000-0000-0000-0000-0000000000d1'::uuid, 'd1:rule:fajr:2026-12-13', 'rule_reminder', 'ফজরের সময় হয়েছে', 'নামাজের প্রস্তুতি নিন', '/namaz', 'push', null, '{}'::jsonb, '[]'::jsonb);
-  perform public.inbox_record('00000000-0000-0000-0000-0000000000d1'::uuid, 'd1:rule:dhuhr:2026-12-13', 'rule_reminder', 'যোহরের সময় হয়েছে', '', '/namaz', 'push', null, '{}'::jsonb, '[]'::jsonb);
-  perform public.inbox_record('00000000-0000-0000-0000-0000000000d1'::uuid, 'd1:rule:asr:2026-12-13', 'rule_reminder', 'আসরের সময় হয়েছে', '', '/namaz', 'push', null, '{}'::jsonb, '[]'::jsonb);
-  perform public.inbox_record('00000000-0000-0000-0000-0000000000d1'::uuid, 'd1:rule:maghrib:2026-12-13', 'rule_reminder', 'মাগরিবের সময় হয়েছে', '', '/namaz', 'push', null, '{}'::jsonb, '[]'::jsonb);
   perform public.inbox_record('00000000-0000-0000-0000-0000000000d1'::uuid, 'd1:rule:isha:2026-12-13', 'rule_reminder', 'এশার সময় হয়েছে', '', '/namaz', 'push', null, '{}'::jsonb,
     '[{"label":"নামাজ পড়েছি","url":"https://example.com/x"}]'::jsonb);
   perform public.inbox_record('00000000-0000-0000-0000-0000000000d1'::uuid, 'd1:hw:physics:-30', 'hw_before', 'ফিজিক্স পড়ার সময় আসছে', '৩০ মিনিট বাকি', '/routine', 'push', null, '{}'::jsonb, '[]'::jsonb);
   perform public.inbox_record('00000000-0000-0000-0000-0000000000d2'::uuid, 'd2:rule:fajr:2026-12-13', 'rule_reminder', 'ফজরের সময় হয়েছে', '', '/namaz', 'push', null, '{}'::jsonb, '[]'::jsonb);
   -- The same reminder again (push + Gmail of one reminder share the key): no duplicate.
   perform public.inbox_record('00000000-0000-0000-0000-0000000000d1'::uuid, 'd1:rule:fajr:2026-12-13', 'rule_reminder', 'ফজরের সময় হয়েছে', 'নামাজের প্রস্তুতি নিন', '/namaz', 'gmail', null, '{}'::jsonb, '[]'::jsonb);
-  select count(*) into _n from public.chat_messages m join public.chat_conversations c on c.id = m.conversation_id
-   where c.kind = 'system' and c.system_user_id = '00000000-0000-0000-0000-0000000000d1' and m.sender_kind = 'system';
-  assert _n = 6, format('A got 5 prayers + 1 routine reminder, got %s', _n);
-  select count(*) into _n from public.chat_messages m join public.chat_conversations c on c.id = m.conversation_id
-   where c.kind = 'system' and c.system_user_id = '00000000-0000-0000-0000-0000000000d2';
-  assert _n = 1, 'B got only its own reminder';
-  assert (select count(*) from public.chat_system_outbox where status = 'delivered') = 7, 'delivery receipts';
-  assert (select meta->'actions'->0->>'label' from public.chat_messages where body like 'এশার%') = 'নামাজ পড়েছি', 'buttons carried over';
-  raise notice 'PASS engine delivery';
+  select count(*) into _n from public.in_app_notifications where user_id = '00000000-0000-0000-0000-0000000000d1';
+  assert _n = 3, format('A has 3 notifications, got %s', _n);
+  assert (select count(*) from public.in_app_notifications where user_id = '00000000-0000-0000-0000-0000000000d2') = 1, 'B only its own';
+  assert (select actions->0->>'label' from public.in_app_notifications where title like 'এশার%') = 'নামাজ পড়েছি', 'buttons kept';
+  assert not exists (select 1 from public.chat_messages where sender_kind = 'system' and notify_key like 'outbox:inbox:%'), 'no chat copy';
+  assert not exists (select 1 from public.chat_system_outbox), 'nothing queued for chat';
+  -- Even if an admin flips the old switch back, the trigger is gone.
+  update public.platform_settings set value = value || '{"engine_delivery":"mirror"}' where key = 'messenger';
+  perform public.inbox_record('00000000-0000-0000-0000-0000000000d2'::uuid, 'd2:mirror:1', 'announcement', 'MIRRORTRY', '', null, 'push', null, '{}'::jsonb, '[]'::jsonb);
+  assert not exists (select 1 from public.chat_messages where body like 'MIRRORTRY%'), 'never copied to chat';
+  assert (select count(*) from public.in_app_notifications where title = 'MIRRORTRY') = 1, 'notification saved once';
+  update public.platform_settings set value = value || '{"engine_delivery":"off"}' where key = 'messenger';
+  assert (public.chat_system_flush(100)->>'delivered')::int = 0, 'flush is a no-op';
+  assert public.chat_system_record_answer('00000000-0000-0000-0000-0000000000d1'::uuid, 'নামাজ পড়েছি', 'k1') is null, 'answers not copied to chat';
+  raise notice 'PASS canonical delivery (no notification copies in chat)';
 end $$;
-
--- A messenger failure never stops the engine; the message is retried later.
-create function pg_temp.fail_trigger() returns trigger language plpgsql as $$
-begin if new.body like 'FAILME%' then raise exception 'simulated outage'; end if; return new; end $$;
-create trigger trg_test_fail before insert on public.chat_messages for each row execute function pg_temp.fail_trigger();
-do $$
-declare _inbox uuid;
-begin
-  _inbox := public.inbox_record('00000000-0000-0000-0000-0000000000d2'::uuid, 'd2:announce:1', 'announcement', 'FAILME ঘোষণা', 'বিস্তারিত', null, 'push', null, '{}'::jsonb, '[]'::jsonb);
-  assert _inbox is not null, 'engine inbox write still succeeded';
-  assert (select status from public.chat_system_outbox where source_key like '%d2:announce:1') = 'pending', 'queued for retry';
-  assert (select attempts from public.chat_system_outbox where source_key like '%d2:announce:1') = 1, 'attempt counted';
-  assert (select last_error from public.chat_system_outbox where source_key like '%d2:announce:1') like '%simulated outage%', 'error logged';
-  raise notice 'PASS engine isolated from messenger failure';
-end $$;
-drop trigger trg_test_fail on public.chat_messages;
-update public.chat_system_outbox set next_attempt_at = now() where source_key like '%d2:announce:1';
-do $$ begin
-  perform public.chat_system_flush(100);
-  assert (select status from public.chat_system_outbox where source_key like '%d2:announce:1') = 'delivered', 'retry delivered';
-  assert (select count(*) from public.chat_messages where body like 'FAILME%') = 1, 'delivered once';
-  perform public.chat_system_flush(100);
-  assert (select count(*) from public.chat_messages where body like 'FAILME%') = 1, 'no duplicate after another flush';
-  raise notice 'PASS retry';
-end $$;
--- Mode "off" stops mirroring (the bell inbox and push keep working).
-update public.platform_settings set value = value || '{"engine_delivery":"off"}' where key = 'messenger';
-select public.inbox_record('00000000-0000-0000-0000-0000000000d2'::uuid, 'd2:off:1', 'announcement', 'OFFMODE', '', null, 'push', null, '{}'::jsonb, '[]'::jsonb);
-do $$ begin
-  assert not exists (select 1 from public.chat_messages where body = 'OFFMODE'), 'off mode does not mirror';
-  assert exists (select 1 from public.in_app_notifications where title = 'OFFMODE'), 'old delivery untouched';
-  raise notice 'PASS delivery switch';
-end $$;
-update public.platform_settings set value = value || '{"engine_delivery":"mirror"}' where key = 'messenger';
 
 -- ---------- direct chat: media, reply, edit, react, hide, receipts ----------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');

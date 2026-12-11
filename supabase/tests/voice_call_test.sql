@@ -265,8 +265,8 @@ begin
   assert (r->>'ring')::boolean and (r->>'already')::boolean, 'phone and server together: same ringing call';
   assert (select ring_attempts from public.hw_voice_calls where id = _c.id) = 1, 'rung once';
   select id into _cid from public.chat_conversations where kind = 'system' and system_user_id = _c.user_id;
-  assert (select count(*) from public.chat_messages where conversation_id = _cid and notify_key = 'aicall:' || _c.id || ':ring') = 1, 'one ring notice in the official chat';
-  assert (select sender_kind from public.chat_messages where notify_key = 'aicall:' || _c.id || ':ring') = 'system', 'sent by the system account';
+  assert (select count(*) from public.in_app_notifications where user_id = _c.user_id and mirror_key = 'aicall:' || _c.id || ':ring') = 1, 'one ring notice in the Notification Center';
+  assert (select kind from public.in_app_notifications where mirror_key = 'aicall:' || _c.id || ':ring') = 'hw_call', 'call notice kind';
 
   r := public.hw_voice_answer(_c.id, '00000000-0000-0000-0000-0000000000c2', 'x');
   assert not (r->>'ok')::boolean, 'another user cannot answer';
@@ -283,10 +283,10 @@ begin
   select * into _c from public.hw_voice_calls where id = _c.id;
   assert _c.status = 'completed' and _c.summary like 'User is ready%' and jsonb_array_length(_c.transcript) = 2, 'outcome stored';
   assert (select start_response from public.hw_occurrences where id = _occ) = 'started', 'spoken answer updates the routine';
-  assert (select count(*) from public.chat_messages where notify_key = 'aicall:' || _c.id || ':completed') = 1, 'summary in the official chat';
+  assert (select count(*) from public.in_app_notifications where mirror_key = 'aicall:' || _c.id || ':completed') = 1, 'summary in the Notification Center';
   r := public.hw_voice_finish(_c.id, _c.user_id, '{}', 'again', '[]', 'x');
   assert (r->>'unchanged')::boolean, 'finishing twice changes nothing';
-  assert (select count(*) from public.chat_messages where notify_key like 'aicall:' || _c.id || ':%') = 2, 'no duplicate notices';
+  assert (select count(*) from public.in_app_notifications where mirror_key like 'aicall:' || _c.id || ':%') = 2, 'no duplicate notices';
   raise notice 'PASS ring once, answer on one device, outcome saved and applied';
 end $$;
 
@@ -298,7 +298,7 @@ begin
   values (_u, 'Decline me', now() + interval '1 minute', now(), 'ringing', now()) returning id into _id;
   r := public.hw_voice_decline(_id, _u);
   assert (r->>'ok')::boolean and (select status from public.hw_voice_calls where id = _id) = 'declined', 'declined';
-  assert (select count(*) from public.chat_messages where notify_key = 'aicall:' || _id || ':declined') = 1, 'decline notice';
+  assert (select count(*) from public.in_app_notifications where mirror_key = 'aicall:' || _id || ':declined') = 1, 'decline notice';
   r := public.hw_voice_answer(_id, _u, 'web');
   assert not (r->>'ok')::boolean, 'cannot answer a declined call';
 
@@ -306,9 +306,9 @@ begin
   values (_u, 'Miss me', now(), now() - interval '2 minutes', 'ringing', now() - interval '2 minutes') returning id into _id;
   perform public.hw_voice_expire();
   assert (select status from public.hw_voice_calls where id = _id) = 'missed', 'unanswered for 60 s: missed';
-  assert (select count(*) from public.chat_messages where notify_key = 'aicall:' || _id || ':missed') = 1, 'missed-call notice';
+  assert (select count(*) from public.in_app_notifications where mirror_key = 'aicall:' || _id || ':missed') = 1, 'missed-call notice';
   perform public.hw_voice_expire();
-  assert (select count(*) from public.chat_messages where notify_key = 'aicall:' || _id || ':missed') = 1, 'missed notice once';
+  assert (select count(*) from public.in_app_notifications where mirror_key = 'aicall:' || _id || ':missed') = 1, 'missed notice once';
 
   insert into public.hw_voice_calls (user_id, title, planned_start, scheduled_at)
   values (_u, 'Never rung', now() - interval '4 minutes', now() - interval '5 minutes') returning id into _id;

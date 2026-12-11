@@ -220,4 +220,14 @@ begin
   assert has_function_privilege('authenticated', 'public.ce_network_snapshot(int)', 'execute'), 'admins (checked inside) can';
   raise notice 'PASS central engine grants';
 end $$;
+-- ---------- phase 1 live fixes (20261223000100) ----------
+reset role;
+do $$ begin
+  assert not exists (select 1 from public.notification_templates where (title || body) ~* '(আল[- ]?আহসান নামাজ|Al[- ]?Ahsan Namaz)'), 'old name gone from templates';
+  assert exists (select 1 from public.notification_templates where body like '%HAFIZUL WAQT%'), 'new name in templates';
+  assert public.ce_cron_history_cleanup() >= 0, 'history cleanup runs';
+  assert not has_function_privilege('authenticated', 'public.ce_cron_history_cleanup()', 'execute'), 'cleanup is server-only';
+  assert position('max(runid)' in pg_get_functiondef('public.ce_engine_tick()'::regprocedure)) > 0, 'tick reads only newest cron records';
+  raise notice 'PASS phase 1 live fixes';
+end $$;
 \echo CENTRAL ENGINE TESTS PASSED
