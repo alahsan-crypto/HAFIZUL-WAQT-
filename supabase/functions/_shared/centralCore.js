@@ -48,6 +48,7 @@ export function scrub(text, max = 300) {
 /** Which node a delivered job went through (for the queue -> provider link). */
 export function deliveryTarget(job, provider) {
   if (job?.kind === "hw_call") return "voice_call";
+  if (job?.channel === "telegram") return "telegram";
   if (job?.channel === "email") return "gmail";
   if (job?.channel === "push") return "push_service";
   if (provider === "webpush" || provider === "fcm") return "push_service";

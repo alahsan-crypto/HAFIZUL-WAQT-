@@ -37,3 +37,5 @@ jobs:
         run: supabase functions deploy notify-api push-receipt voice-call ops-health central-engine --no-verify-jwt --project-ref "$PROJECT_REF" --yes
       - name: Deploy notification functions
         run: supabase functions deploy notification-scheduler notification-dispatcher notification-test admin-notify messenger --project-ref "$PROJECT_REF" --yes
+      - name: Deploy the AL AHSAN NAMAZ Telegram bot (webhook secret / own session checks)
+        run: supabase functions deploy telegram-bot telegram-auth telegram-admin --no-verify-jwt --project-ref "$PROJECT_REF" --yes

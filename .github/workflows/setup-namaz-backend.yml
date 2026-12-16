@@ -46,6 +46,9 @@ jobs:
           METERED_DOMAIN: ${{ secrets.METERED_DOMAIN }}
           METERED_API_KEY: ${{ secrets.METERED_API_KEY }}
           FCM_SERVICE_ACCOUNT_JSON_IN: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          TELEGRAM_BOT_TOKEN_IN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_LOGIN_CLIENT_ID_IN: ${{ secrets.TELEGRAM_LOGIN_CLIENT_ID }}
+          TELEGRAM_LOGIN_CLIENT_SECRET_IN: ${{ secrets.TELEGRAM_LOGIN_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           curl -sS --fail-with-body "$API/secrets" -H "Authorization: Bearer $TOKEN" | jq -r '.[].name' > /tmp/have.txt
@@ -64,6 +67,15 @@ jobs:
           if [ -n "${METERED_DOMAIN:-}" ]; then add METERED_DOMAIN "$METERED_DOMAIN"; fi
           if [ -n "${METERED_API_KEY:-}" ]; then echo "::add-mask::$METERED_API_KEY"; add METERED_API_KEY "$METERED_API_KEY"; fi
           if [ -n "${FCM_SERVICE_ACCOUNT_JSON_IN:-}" ]; then echo "::add-mask::$FCM_SERVICE_ACCOUNT_JSON_IN"; add FCM_SERVICE_ACCOUNT_JSON "$FCM_SERVICE_ACCOUNT_JSON_IN"; fi
+          # AL AHSAN NAMAZ Telegram bot: token and Login client copied from GitHub secrets when present;
+          # the webhook secret is generated once here (Telegram sends it back on every update).
+          if [ -n "${TELEGRAM_BOT_TOKEN_IN:-}" ]; then
+            echo "::add-mask::$TELEGRAM_BOT_TOKEN_IN"; add TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN_IN"
+            has TELEGRAM_WEBHOOK_SECRET || { TW=$(openssl rand -hex 32); echo "::add-mask::$TW"; add TELEGRAM_WEBHOOK_SECRET "$TW"; }
+            echo "TG_BOT=1" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${TELEGRAM_LOGIN_CLIENT_ID_IN:-}" ]; then add TELEGRAM_LOGIN_CLIENT_ID "$TELEGRAM_LOGIN_CLIENT_ID_IN"; fi
+          if [ -n "${TELEGRAM_LOGIN_CLIENT_SECRET_IN:-}" ]; then echo "::add-mask::$TELEGRAM_LOGIN_CLIENT_SECRET_IN"; add TELEGRAM_LOGIN_CLIENT_SECRET "$TELEGRAM_LOGIN_CLIENT_SECRET_IN"; fi
           if ! has VAPID_PRIVATE_KEY; then
             npx --yes web-push generate-vapid-keys --json > /tmp/vapid.json
             PRIV=$(jq -r .privateKey /tmp/vapid.json); PUB=$(jq -r .publicKey /tmp/vapid.json)
@@ -103,6 +115,20 @@ jobs:
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @/tmp/q.json
           rm -f /tmp/q.json
           echo "Vault ready"
+
+      - name: Register the Telegram bot webhook
+        if: env.TG_BOT == '1'
+        run: |
+          set -euo pipefail
+          # New secrets reach the functions within seconds; try a few times.
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -sS -o /tmp/tg.json -w '%{http_code}' -X POST "https://${REF}.supabase.co/functions/v1/telegram-admin" \
+              -H "x-cron-secret: $CRON" -H "Content-Type: application/json" --data '{"action":"register"}' || echo 000)
+            if [ "$code" = 200 ]; then jq '{ok, bot, webhook_url, commands_ok}' /tmp/tg.json | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::Telegram webhook not registered yet (HTTP $code). Deploy the functions (Deploy Supabase functions workflow), then run this setup again."
+          jq '{ok, error}' /tmp/tg.json 2>/dev/null || true
 
       - name: Check
         run: |

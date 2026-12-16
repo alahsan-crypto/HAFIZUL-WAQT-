@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FcGoogle } from "react-icons/fc";
-import { FaGithub } from "react-icons/fa";
+import { FaGithub, FaTelegramPlane } from "react-icons/fa";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, inputCls } from "../components/ui";
+import { startTelegramLogin } from "../lib/telegram";
 
 const origin = () => window.location.origin;
 // Where to go after sign-in (?next=/admin). Only same-site paths are accepted.
@@ -25,6 +26,16 @@ function Shell({ title, children }) {
 function GoogleButton({ next = "/namaz" }) {
   const { t, lang, supabase } = useNamaz();
   const [busy, setBusy] = useState("");
+  // "Login with Telegram" appears only when the admin finished its BotFather setup (tg_public_config).
+  const [tgLogin, setTgLogin] = useState(false);
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.rpc("tg_public_config").then(({ data }) => setTgLogin(Boolean(data?.enabled && data?.login_configured)));
+  }, [supabase]);
+  const goTelegram = async () => {
+    setBusy("telegram");
+    try { await startTelegramLogin(supabase, "login", next); } catch (e) { toast.error(e.message); setBusy(""); }
+  };
   const go = async (provider) => {
     setBusy(provider);
     const options = { redirectTo: `${origin()}${next}` };
@@ -42,6 +53,7 @@ function GoogleButton({ next = "/namaz" }) {
       <div className="space-y-2">
         <Button variant="outline" className="w-full" onClick={() => go("google")} disabled={Boolean(busy)}><FcGoogle className="text-lg" />{t("continueGoogle")}</Button>
         <Button variant="outline" className="w-full" onClick={() => go("github")} disabled={Boolean(busy)}><FaGithub className="text-lg" />{lang === "bn" ? "GitHub দিয়ে চালিয়ে যান" : lang === "ar" ? "المتابعة عبر GitHub" : "Continue with GitHub"}</Button>
+        {tgLogin && <Button variant="outline" className="w-full" onClick={goTelegram} disabled={Boolean(busy)}><FaTelegramPlane className="text-lg text-[#229ED9]" />{lang === "bn" ? "Telegram দিয়ে চালিয়ে যান" : lang === "ar" ? "المتابعة عبر Telegram" : "Continue with Telegram"}</Button>}
       </div>
       <div className="my-4 flex items-center gap-3 text-xs text-gray-400"><span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />{t("or")}<span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" /></div>
     </>

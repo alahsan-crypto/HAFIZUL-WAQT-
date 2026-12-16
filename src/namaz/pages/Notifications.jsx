@@ -5,6 +5,7 @@ import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../components/ui";
 import OneTapReminder from "../components/OneTapReminder";
 import MyStateCard from "../components/MyStateCard";
+import TelegramConnect from "../components/TelegramConnect";
 import { useJamaat, announceJamaatChange } from "../hooks/useJamaat";
 import { BD_DISTRICTS, BD_DIVISIONS } from "../data/bangladesh";
 import { zonedDateString } from "../lib/prayer";
@@ -126,6 +127,8 @@ const Notifications = () => {
       </Card>
 
       <MyStateCard />
+
+      <TelegramConnect />
 
       {user && prefs && (
         <Card>

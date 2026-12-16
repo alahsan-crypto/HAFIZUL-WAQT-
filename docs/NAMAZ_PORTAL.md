@@ -160,3 +160,8 @@ These are implemented but **could not be tested end to end** because no producti
 - অ্যাপ খোলা থাকলে নতুন বার্তা Supabase Realtime-এ সঙ্গে সঙ্গে আসে, উপরে ভেসে ওঠে, শব্দ হয় (আজানের বার্তায় সংক্ষিপ্ত আজান, ~২৫ সেকেন্ড) ও ভাইব্রেট করে। অ্যাপ বন্ধ থাকলে Web Push ফোনের নিজস্ব নোটিফিকেশন শব্দে বাজে (ব্রাউজার বন্ধ অবস্থায় mp3 আজান বাজাতে দেয় না)।
 - অ্যাডমিন "ঘোষণা" পাঠালে তা সবার ইনবক্সে যায়।
 - Migration: `20261206000100_namaz_bell_inbox.sql` (`in_app_notifications`-এ `mirror_key`, `via`, `meta`, `actions`; realtime publication)।
+
+
+## Telegram bot
+
+The portal has an official Telegram bot (five prayer messages, commands, account linking, optional Login with Telegram, admin page). It uses the same queue and scheduler. See [TELEGRAM_BOT.md](TELEGRAM_BOT.md).
