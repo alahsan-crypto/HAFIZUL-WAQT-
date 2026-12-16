@@ -16,6 +16,7 @@ const Report = lazy(() => import("./pages/Report"));
 const JamaatCalendar = lazy(() => import("./pages/JamaatCalendar"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const MyMosque = lazy(() => import("./pages/MyMosque"));
+const TelegramCallback = lazy(() => import("./pages/TelegramCallback"));
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const auth = (name) => lazy(() => import("./pages/Auth").then((m) => ({ default: m[name] })));
 const Login = auth("NamazLogin");
@@ -67,6 +68,7 @@ export const namazRoute = {
     { path: "forgot-password", element: <S><Forgot /></S> },
     { path: "reset-password", element: <S><Reset /></S> },
     { path: "profile", element: <S><Profile /></S> },
+    { path: "telegram/callback", element: <S><TelegramCallback /></S> },
     { path: "admin/*", element: <RequireAdmin><S><AdminDashboard /></S></RequireAdmin> },
   ],
 };

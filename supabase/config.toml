@@ -54,3 +54,14 @@ verify_jwt = false
 # (the function verifies the admin JWT itself, so the gateway JWT check is off).
 [functions.central-engine]
 verify_jwt = false
+
+# AL AHSAN NAMAZ Telegram bot. The webhook checks Telegram's secret header itself; the login and
+# admin functions check the user's session (and the admin role / cron secret) themselves.
+[functions.telegram-bot]
+verify_jwt = false
+
+[functions.telegram-auth]
+verify_jwt = false
+
+[functions.telegram-admin]
+verify_jwt = false

@@ -9,6 +9,7 @@ import { jamaatPolicy, pickMosque } from "./jamaatCore.js";
 import { LEGACY_REMINDER_KINDS, activeRulesFor, planRuleJobsForUser } from "./ruleCore.js";
 import { planAttendanceJobsForUser } from "./attendanceCore.js";
 import { BRAIN_PRAYERS, learnProfile, normalizeBrain, planBrainJobsForUser } from "./brainCore.js";
+import { planTelegram, planTelegramAnnouncementRows } from "./telegramPlan.ts";
 
 const PAGE = 500;
 
@@ -73,6 +74,8 @@ export async function planDueAnnouncements(db: SupabaseClient, now = new Date(),
       .eq("id", a.id).is("notified_at", null).select("id");
     if (!claimed?.length) continue;
     inserted += await enqueue(db, planAnnouncementJobs(a, users, global, now));
+    // AL AHSAN NAMAZ Telegram bot: same announcement to connected chats (when its channels allow Telegram).
+    try { inserted += await planTelegramAnnouncementRows(db, a, now); } catch (e) { console.warn("telegram announcement", String((e as Error)?.message || e)); }
   }
   return inserted;
 }
@@ -233,9 +236,17 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
   }
 
   inserted += await planDueAnnouncements(db, now);
+  // AL AHSAN NAMAZ Telegram bot: five prayers (+ optional daily timetable / content) for connected chats,
+  // as rows of this same queue. A failure here never stops the rest of the schedule.
+  let telegram = 0;
+  try {
+    telegram = (await planTelegram(db, now, null, settings)).inserted;
+    inserted += telegram;
+    await db.rpc("tg_cleanup");
+  } catch (e) { await healthLog(db, "scheduler", "warning", `telegram not planned: ${String((e as Error)?.message || e)}`.slice(0, 300)); }
   const attendance = attSchedules?.length || 0;
-  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${calls ? `, prayer calls ${calls}` : ""}${moved ? `, moved ${moved}` : ""}${brain.enabled ? ", brain on" : ""}${rules.length ? `, rules ${rules.length}` : ""}${attendance ? `, attendance ${attendance}` : ""}`, { users, planned, inserted, moved, calls, lookahead, rules: rules.length, attendance, brain: brain.enabled });
-  return { ok: true, users, planned, inserted, calls, rulesMode, iftarMode, attendance, brain: brain.enabled };
+  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${calls ? `, prayer calls ${calls}` : ""}${moved ? `, moved ${moved}` : ""}${brain.enabled ? ", brain on" : ""}${rules.length ? `, rules ${rules.length}` : ""}${attendance ? `, attendance ${attendance}` : ""}`, { users, planned, inserted, moved, calls, lookahead, rules: rules.length, attendance, telegram, brain: brain.enabled });
+  return { ok: true, users, planned, inserted, calls, rulesMode, iftarMode, attendance, telegram, brain: brain.enabled };
 }
 
 /**

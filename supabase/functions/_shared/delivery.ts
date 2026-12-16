@@ -16,6 +16,9 @@ import { isChatJob, nativeTargets, webTargets } from "./deviceRouting.js";
 import { firebaseConfigured, sendFcm } from "./firebase.ts";
 import { applyRetryPolicy, deliveryTarget, makeTrace } from "./centralCore.js";
 import { recordTraces } from "./centralBrain.ts";
+import * as adhan from "npm:adhan@4.4.3";
+import { classifyTelegramError, contentMessage, createRateLimiter, dayTimes, esc, normalizeTgSettings, pickDailyContent, prayerMessage, telegramSkipReason, timetableMessage } from "./telegramCore.js";
+import { telegramConfigured, tgRequest } from "./telegramApi.ts";
 
 type Job = Record<string, any>;
 
@@ -369,7 +372,49 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     msg.text = `${msg.body}\n\n${siteUrl}${msg.link}`;
     return msg;
   };
+  // ---------------------------------------------------------------- Telegram (AL AHSAN NAMAZ bot)
+  const tgJobs = jobs.filter((j) => j.channel === "telegram");
+  const tgSettings = normalizeTgSettings(settings.telegram);
+  const tgUsers = [...new Set(tgJobs.map((j) => j.user_id).filter(Boolean))];
+  const [{ data: tgAccounts }, { data: tgPrefs }, { data: tgLocs }, { data: tgCalc }, { data: tgContent }, { data: tgOverrides }] = tgUsers.length
+    ? await Promise.all([
+      db.from("telegram_accounts").select("*").in("user_id", tgUsers).eq("is_active", true),
+      db.from("telegram_preferences").select("*").in("user_id", tgUsers),
+      db.from("user_locations").select("*").in("user_id", tgUsers).eq("is_default", true),
+      db.from("prayer_settings").select("*").in("user_id", tgUsers),
+      tgJobs.some((j) => j.kind === "tg_daily") ? db.from("telegram_content").select("*").eq("is_active", true) : Promise.resolve({ data: [] }),
+      tgJobs.some((j) => j.kind === "tg_timetable") ? db.from("prayer_time_overrides").select("*").eq("is_active", true) : Promise.resolve({ data: [] }),
+    ])
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }] as any[];
+  const tgAccount = (uid: string) => (tgAccounts || []).find((a: any) => a.user_id === uid) || null;
+  const tgPref = (uid: string) => (tgPrefs || []).find((p: any) => p.user_id === uid) || null;
+  const tgLimiter = createRateLimiter(25);
+  const renderTelegram = (job: Job) => {
+    const p = job.payload || {};
+    const lang = p.language === "en" ? "en" : "bn";
+    const tz = p.timezone || "Asia/Dhaka";
+    let html = "";
+    if (job.kind === "tg_prayer") {
+      html = prayerMessage({ prayer: p.prayer, at: new Date(p.prayer_time), tz, lang, location: { label: p.location }, date: p.date, templates: tgSettings.templates });
+    } else if (job.kind === "tg_timetable") {
+      const loc = (tgLocs || []).find((l: any) => l.user_id === job.user_id) || settings.default_location;
+      if (!loc) return null;
+      const calc = { ...(settings.default_calculation || {}), ...((tgCalc || []).find((c: any) => c.user_id === job.user_id) || {}) };
+      const times = dayTimes(adhan, { location: loc, settings: calc, overrides: tgOverrides || [], date: p.date });
+      html = timetableMessage({ times, date: p.date, tz: loc.timezone || tz, lang, location: loc, hijriOffset: Number(calc.hijri_offset_days || 0) });
+    } else if (job.kind === "tg_daily") {
+      html = contentMessage(pickDailyContent(tgContent || [], p.date), lang) || "";
+    } else if (job.kind === "tg_announcement") {
+      html = `📢 <b>${esc(p.title || "")}</b>\n\n${esc(p.body || "")}${p.link ? `\n\n${esc(/^https?:/.test(p.link) ? p.link : `${siteUrl}${p.link}`)}` : ""}`;
+    } else if (job.kind === "tg_test") {
+      html = lang === "en" ? "✅ <b>Test message</b>\nTelegram delivery from Al Ahsan Namaz works." : "✅ <b>পরীক্ষামূলক বার্তা</b>\nআল আহসান নামাজ থেকে Telegram-এ বার্তা পৌঁছাচ্ছে।";
+    }
+    if (!html) return null;
+    return { title: "AL AHSAN NAMAZ", body: html.replace(/<[^>]+>/g, ""), html, link: "/namaz" };
+  };
+
   const render = async (job: Job) => {
+    if (job.channel === "telegram") return renderTelegram(job) || { title: "", body: "", html: "" };
     if (job.kind === "hw_call") return renderAiCall(job.payload || {});
     if (job.kind === "chat_message") return renderChatMessage(job.payload || {});
     if (job.kind === "chat_call") return renderChatCall(job.payload || {});
@@ -444,6 +489,23 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
   };
 
   const send: Record<string, (job: Job, msg: any, ctx?: any) => Promise<any>> = {
+    telegram: async (job: Job, msg: any) => {
+      if (!telegramConfigured()) return { ok: false, permanent: true, provider: "telegram", error: "TELEGRAM_BOT_TOKEN missing" };
+      const account = tgAccount(job.user_id);
+      if (!account) return { ok: false, skipped: true, provider: "telegram", error: "Telegram সংযুক্ত নেই" };
+      if (!msg?.html) return { ok: false, permanent: true, provider: "telegram", error: "empty message (no content for this kind)" };
+      await tgLimiter();
+      const r = await tgRequest("sendMessage", { chat_id: account.chat_id, text: msg.html, parse_mode: "HTML", disable_web_page_preview: true });
+      if (r.ok) return { ok: true, provider: "telegram", id: String(r.body?.result?.message_id ?? ""), status: 200 };
+      const c = classifyTelegramError(r.status, r.body);
+      const error = `Telegram ${r.status || "network"}: ${String(r.body?.description || "error").slice(0, 200)}`;
+      if (c.blocked) {
+        const { error: bErr } = await db.rpc("tg_set_blocked", { _tg_user: account.telegram_user_id, _blocked: true });
+        if (bErr) console.warn("tg_set_blocked", bErr.message);
+      }
+      if (c.retryAfter) return { ok: false, provider: "telegram", status: r.status, error, defer_until: new Date(Date.now() + c.retryAfter * 1000).toISOString() };
+      return { ok: false, provider: "telegram", status: r.status || null, error, permanent: Boolean(c.permanent) };
+    },
     in_app: async (job: Job, msg: any) => {
       const { error } = await toInbox(job, msg, "in_app", true);
       return error ? { ok: false, error: error.message, provider: "in_app" } : { ok: true, provider: "in_app" };
@@ -451,6 +513,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     email: async (job: Job, msg: any, ctx: any) => {
       if (!gmailConfigured()) return { ok: false, permanent: true, provider: "gmail", error: "Gmail is not connected (GMAIL_* secrets missing)" };
       if (!ctx.email) return { ok: false, permanent: true, provider: "gmail", error: "user has no email" };
+      // Telegram-only accounts carry a reserved ".invalid" placeholder address: never mail it.
+      if (/\.invalid$/i.test(String(ctx.email))) return { ok: false, skipped: true, provider: "gmail", error: "no real email address (Telegram-only account)" };
       if (sentToday >= limit) {
         const error = `Gmail দৈনিক সীমা (${limit}) পূর্ণ`;
         // Announcements wait for tomorrow; time-bound reminders are skipped (they would arrive too late).
@@ -746,6 +810,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         brainReason: brainReason(job),
         hwReason: hwReason(job),
         chatReason: chatReason(job),
+        telegramReason: job.channel === "telegram" ? telegramSkipReason(job, { account: tgAccount(job.user_id), prefs: tgPref(job.user_id), settings: tgSettings }) : null,
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     outcome.update = applyRetryPolicy(job, outcome.update, cePolicy);

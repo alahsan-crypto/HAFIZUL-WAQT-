@@ -25,6 +25,8 @@ import OpsCenter from "./OpsCenter";
 import UserJobs from "./UserJobs";
 import RoutineAdmin from "./RoutineAdmin";
 import IntelligenceCenter from "./IntelligenceCenter";
+import TelegramAdmin from "./TelegramAdmin";
+import { FaTelegramPlane } from "react-icons/fa";
 import { OLD_ADMIN_PATHS } from "./adminHelpers";
 import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, STATUS_BN, TEMPLATE_BN } from "./labels";
 import { FiActivity, FiServer, FiCpu, FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiX, FiZap } from "react-icons/fi";
@@ -950,6 +952,7 @@ const MENU = [
   ...SIMPLE_PRAYERS.map((p) => [`prayer/${p}`, FiClock, SECTION_BN[p], p]),
   ["calendar", FiCalendar, "ক্যালেন্ডার", "Calendar"],
   ["routine", FiStar, "আমার ২৪ ঘণ্টা", "My 24 hours"],
+  ["telegram", FaTelegramPlane, "Telegram বট", "Telegram bot"],
 ];
 const MORE_MENU = [["users", FiUsers, "ব্যবহারকারী", "Users"], ["reports", FiBarChart2, "রিপোর্ট", "Reports"], ["settings", FiSettings, "সেটিংস", "Settings"]];
 const ALL_MENU = [...MENU, ...MORE_MENU];
@@ -1061,6 +1064,7 @@ const AdminDashboard = () => {
           <Route path="ops" element={<OpsCenter />} />
           <Route path="brain" element={<BrainAdmin />} />
           <Route path="intelligence" element={<IntelligenceCenter />} />
+          <Route path="telegram" element={<TelegramAdmin />} />
           <Route path="prayer/:prayer" element={<SimplePrayerAdmin />} />
           <Route path="prayer" element={<Navigate to="/namaz/admin/prayer/fajr" replace />} />
           <Route path="calendar/*" element={<Calendars />} />
